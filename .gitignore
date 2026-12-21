@@ -5,3 +5,8 @@ node_modules
 .DS_Store
 *.zip
 *.tsbuildinfo
+
+# trabalho local
+docs/superpowers/
+.superpowers/
+.local-content.json

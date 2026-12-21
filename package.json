@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/core.cjs && node tests/content-regression.cjs && node tests/media-security.cjs && node tests/security.cjs",
+    "test": "node tests/core.cjs && node tests/content-regression.cjs && node tests/media-security.cjs && node tests/security.cjs && node tests/fenda.cjs",
     "test:browser": "node tests/browser.cjs"
   },
   "dependencies": {

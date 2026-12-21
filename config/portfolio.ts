@@ -1,3 +1,5 @@
+import { PROFILE } from "./profile";
+
 export type Language = "en" | "pt";
 
 // `string` remains accepted for backwards compatibility with content saved by V2.
@@ -71,7 +73,7 @@ export type PortfolioContent = {
 };
 
 const i18n = (en: string, pt: string): LocalizedText => ({ en, pt });
-export const CONTACT_EMAIL = "Simohayha931@hotmail.com";
+export const CONTACT_EMAIL = PROFILE.email;
 
 // Upgrade example contact details without replacing the owner's other edits.
 export function contactEmail(value?: string) {
