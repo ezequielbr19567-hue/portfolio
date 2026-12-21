@@ -1,0 +1,42 @@
+import { ImageViewer } from "@/components/PortfolioMedia";
+import type { Language, LocalizedText } from "@/config/portfolio";
+import { PROFILE } from "@/config/profile";
+import { text } from "@/lib/i18n";
+import { featuredImage, type PageContent } from "@/lib/pageContent";
+import ProjectArt from "./ProjectArt";
+
+export default function Projects({ language, page }: { language: Language; page: PageContent }) {
+  const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  return (
+    <section id="projetos" className="section">
+      <h2>{t("Projetos", "Projects")}</h2>
+      {PROFILE.featured.map((project) => {
+        const image = page.status === "ok" && project.imageTitleMatch ? featuredImage(page.content, project.imageTitleMatch) : undefined;
+        const title = text(project.title, language);
+        const rows: [string, LocalizedText][] = [
+          [t("Problema", "Problem"), project.problem],
+          [t("O que fiz", "What I did"), project.action],
+          [t("Resultado", "Result"), project.result],
+        ];
+        return (
+          <article className="featured" key={project.id}>
+            <div className="featured-visual">
+              {image ? <ImageViewer src={image} alt={title} className="featured-image" language={language} /> : <ProjectArt id={project.id} />}
+            </div>
+            <div>
+              <h3>{title}</h3>
+              <dl>
+                {rows.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{text(value, language)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </article>
+        );
+      })}
+    </section>
+  );
+}

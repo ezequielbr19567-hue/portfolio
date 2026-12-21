@@ -48,5 +48,16 @@ function load(file,mocks={}){
    assert.ok(ratio(v(fg),v(bg))>=4.5,`${r}: ${fg}/${bg}`);
  }
 
+ // conteúdo da página
+ const {loadPageContent,featuredImage}=load('lib/pageContent.ts');
+ const saved={builderProjects:[{title:{pt:'Build a Bunker  — 27/07/2025',en:''},image:'/a.png'}],programmerProjects:[]};
+ assert.deepEqual(await loadPageContent(async()=>({content:saved,source:'saved'})),{status:'ok',content:saved});
+ assert.deepEqual(await loadPageContent(async()=>({content:saved,source:'default'})),{status:'unavailable'});
+ const quiet=console.error;console.error=()=>{};
+ assert.deepEqual(await loadPageContent(async()=>{throw new Error('x')}),{status:'unavailable'});
+ console.error=quiet;
+ assert.deepEqual(await loadPageContent(()=>new Promise(()=>{}),20),{status:'unavailable'});
+ assert.equal(featuredImage(saved,'Build a Bunker'),'/a.png');assert.equal(featuredImage(saved,'Outro'),undefined);
+
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

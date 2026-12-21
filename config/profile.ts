@@ -79,7 +79,7 @@ export const PROFILE: Profile = {
         "Aprendi com um colega, montei a minha automação ligada a uma planilha e adaptei para enviar por e-mail",
         "I learned from a coworker, built my own automation linked to a spreadsheet and adapted it to send e-mail",
       ),
-      result: t("2º entre cerca de 80 aprendizes, 106 votos, R$ 300", "2nd of about 80 apprentices, 106 votes, R$ 300 prize"),
+      result: t("2º entre cerca de 80 aprendizes, 106 votos, R$\u00a0300", "2nd of about 80 apprentices, 106 votes, R$\u00a0300 prize"),
     },
     {
       id: "planilha",

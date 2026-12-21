@@ -54,6 +54,21 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');assert.equal(await bp.getByRole('button',{name:'Arrastar a fenda'}).count(),0);assert.deepEqual(be,[]);await blocked.close();
  console.log('PASS realities: picker, saved choice, drag, keyboard, characters, 320px, blocked storage');
 
+ // provas, projetos, contato
+ await page.goto(base);await hydrated(page);
+ for(const [v,l] of [['3,6 mi','Build a Bunker'],['16','vendedores'],['2º','Power Automate'],['Bronze','OBMEP']])await page.locator('.proof',{hasText:v}).filter({hasText:l}).waitFor();
+ assert.equal(await page.locator('.featured').count(),3);
+ assert.equal(await page.locator('#contato a[href^="mailto:"]').first().getAttribute('href'),'mailto:ezequielbrfilho@hotmail.com');
+ const html=await page.content();for(const bad of ['YOUR NAME','antigo@example.com','discord.com','Dono de Teste'])assert.ok(!html.includes(bad),bad);
+ for(const [width,height] of [[1366,768],[390,844]]){await page.setViewportSize({width,height});await page.goto(base);
+  for(const el of [page.locator('#titulo'),page.locator('.tagline'),page.getByRole('link',{name:'Ver projetos'}),page.getByRole('link',{name:'Falar comigo'})]){const b=await el.boundingBox();assert.ok(b.y+b.height<=height,`dobra ${width}`);}
+  const last=await page.locator('.proof').last().boundingBox();assert.ok(last.y+last.height<=height*2,`provas ${width}`);}
+ await page.setViewportSize({width:1280,height:720});
+ const nojs=await (await browser.newContext({javaScriptEnabled:false,locale:'pt-BR'})).newPage();await nojs.goto(base);assert.equal(await nojs.locator('.proof').count(),4);await nojs.context().close();
+ await page.goto(base);await hydrated(page);await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
+ console.log('PASS proofs, projects, contact, fold, no-JS, skip link');
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando
