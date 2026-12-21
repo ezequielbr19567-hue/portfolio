@@ -1,6 +1,10 @@
 import Contact from "@/components/fenda/Contact";
 import Experience from "@/components/fenda/Experience";
 import Footer from "@/components/fenda/Footer";
+import Gallery from "@/components/fenda/Gallery";
+import GalleryRetry from "@/components/fenda/GalleryRetry";
+import Games from "@/components/fenda/Games";
+import MoreMedia from "@/components/fenda/MoreMedia";
 import Projects from "@/components/fenda/Projects";
 import Proofs from "@/components/fenda/Proofs";
 import Scene from "@/components/fenda/Scene";
@@ -8,7 +12,7 @@ import Skills from "@/components/fenda/Skills";
 import TopBar from "@/components/fenda/TopBar";
 import { PROFILE } from "@/config/profile";
 import { text } from "@/lib/i18n";
-import { loadPageContent } from "@/lib/pageContent";
+import { extraMedia, galleryItems, loadPageContent, visibleGames } from "@/lib/pageContent";
 import { pageFetcher } from "@/lib/pageFetcher";
 import { requestLanguage } from "@/lib/requestLanguage";
 
@@ -17,6 +21,8 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher())]);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  const content = page.status === "ok" ? page.content : null;
+  const games = content ? visibleGames(content) : [];
   return (
     <>
       <TopBar language={language} />
@@ -34,6 +40,15 @@ export default async function Home() {
         </section>
         <Proofs language={language} />
         <Projects language={language} page={page} />
+        {content ? (
+          <>
+            <Gallery language={language} items={galleryItems(content)} />
+            <MoreMedia language={language} media={extraMedia(content)} />
+            {games.length > 0 && <Games language={language} games={games} />}
+          </>
+        ) : (
+          <GalleryRetry language={language} />
+        )}
         <Experience language={language} />
         <Skills language={language} />
         <Contact language={language} page={page} />

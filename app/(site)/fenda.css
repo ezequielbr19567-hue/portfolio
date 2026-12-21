@@ -218,3 +218,30 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
   .featured:nth-of-type(even) .featured-visual { order: 0; }
   .zefim-pousado { position: static; display: block; width: min(260px, 70%); margin: 0 0 14px auto; }
 }
+
+/* ---------- Mundos, mais imagens, jogos ---------- */
+.section-wide { max-width: 1240px; }
+.worlds, .more, .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 40px clamp(18px, 2.5vw, 32px); margin: 0; padding: 0; list-style: none; align-items: start; }
+.worlds > li:first-child { grid-column: span 2; }
+.world { min-width: 0; }
+.world-media { display: grid; gap: 8px; margin-bottom: 14px; padding: 10px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 4px 24px 4px 24px; }
+.worlds h3, .more h3, .games h3 { text-transform: none; }
+.worlds p, .more p, .games p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+.world-highlight { font-weight: 700; }
+.world-image { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px 18px; }
+.islet-art { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; }
+.world details { margin-top: 10px; }
+.world summary { min-height: 28px; font-weight: 700; cursor: pointer; }
+.world dl { margin: 6px 0 0; }
+.world dt { font-weight: 750; font-size: 0.95rem; margin-top: 8px; }
+.world dd { margin: 2px 0 0; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.tags li { padding: 3px 10px; border: 1px solid var(--line); border-radius: 2px 10px; font-size: 0.85rem; color: var(--muted); }
+.game-numbers { display: flex; flex-wrap: wrap; gap: 4px 18px; font-weight: 700; }
+.retry { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.retry p { margin: 0; }
+.retry .btn:disabled { opacity: 0.6; cursor: progress; }
+
+@media (max-width: 700px) {
+  .worlds > li:first-child { grid-column: auto; }
+}

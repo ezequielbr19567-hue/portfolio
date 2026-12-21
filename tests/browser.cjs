@@ -69,6 +69,18 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
  console.log('PASS proofs, projects, contact, fold, no-JS, skip link');
 
+ // galeria e falha do banco
+ await page.goto(base);await hydrated(page);
+ assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
+ assert.ok(!(await page.content()).includes('Descreva este projeto.'));
+ assert.equal(await page.locator('#jogos').count(),0);assert.equal(await page.locator('#mais').count(),1);
+ const empty=serve(3001,{PORTFOLIO_FIXTURE_FILE:''});process.on('exit',()=>empty.kill());await ready('http://127.0.0.1:3001');
+ await page.goto('http://127.0.0.1:3001');await page.getByText('Os projetos não carregaram agora.').waitFor();
+ await page.getByRole('button',{name:'Tentar novamente'}).waitFor();assert.equal(await page.locator('.proof').count(),4);
+ assert.equal(await page.locator('.featured').count(),3);
+ for(const bad of ['Lobby Futurista','YOUR NAME'])assert.ok(!(await page.content()).includes(bad),bad);empty.kill();
+ console.log('PASS gallery, extra media, games hidden, database failure');
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando

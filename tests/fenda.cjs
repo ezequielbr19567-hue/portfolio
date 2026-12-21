@@ -59,5 +59,13 @@ function load(file,mocks={}){
  assert.deepEqual(await loadPageContent(()=>new Promise(()=>{}),20),{status:'unavailable'});
  assert.equal(featuredImage(saved,'Build a Bunker'),'/a.png');assert.equal(featuredImage(saved,'Outro'),undefined);
 
+ // galeria
+ const {galleryItems,cleanDescription,extraMedia,visibleGames}=load('lib/pageContent.ts');
+ const gal={builderProjects:[{title:'2022'},{title:'Lobby Hospital'}],programmerProjects:[{title:{pt:'Menu Inicial',en:''}},{title:{pt:'',en:''}}],media:[{type:'image',url:'/m.png',title:''},{type:'image',url:'  ',title:'x'},{type:'video',url:'https://youtu.be/x',title:''}],games:[{label:'vazio',url:'#'},{label:'com id',universeId:'12'}]};
+ assert.deepEqual(galleryItems(gal).map(p=>text(p.title,'pt')),['Lobby Hospital','2022','Menu Inicial']);
+ assert.equal(cleanDescription('Descreva este projeto.','pt'),'');assert.equal(cleanDescription({pt:'Descreva este projeto.',en:'Describe this project.'},'en'),'');
+ assert.equal(cleanDescription({pt:'Low Poly',en:''},'pt'),'Low Poly');
+ assert.deepEqual(extraMedia(gal).map(m=>m.url),['/m.png','https://youtu.be/x']);
+ assert.deepEqual(visibleGames(gal).map(g=>g.label),['com id']);
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,4 +1,4 @@
-import type { PortfolioContent } from "@/config/portfolio";
+import type { Language, LocalizedText, MediaItem, PortfolioCard, PortfolioContent, RobloxGame } from "@/config/portfolio";
 import { text } from "./i18n";
 import { safeMediaUrl } from "./urls";
 
@@ -30,4 +30,33 @@ export function featuredImage(content: PortfolioContent, match: string): string 
     (item) => text(item.title, "pt").includes(match) || text(item.title, "en").includes(match),
   );
   return safeMediaUrl(card?.image) || undefined;
+}
+
+/** Textos que o painel preenche sozinho em um item novo. */
+const PLACEHOLDERS = new Set(["Descreva este projeto.", "Describe this project.", "Descreva sua contribuição.", "Describe your contribution."]);
+
+/** Construções da mais recente para a mais antiga; depois, os sistemas que têm título. */
+export function galleryItems(content: PortfolioContent): PortfolioCard[] {
+  const systems = content.programmerProjects.filter((item) => (text(item.title, "pt") || text(item.title, "en")).trim());
+  return [...[...content.builderProjects].reverse(), ...systems];
+}
+
+export function cleanDescription(value: LocalizedText, language: Language): string {
+  const result = text(value, language).trim();
+  return PLACEHOLDERS.has(result) ? "" : result;
+}
+
+export function extraMedia(content: PortfolioContent): MediaItem[] {
+  return content.media.filter((item) => Boolean(item.url?.trim()));
+}
+
+export function visibleGames(content: PortfolioContent): RobloxGame[] {
+  return content.games.filter((game) =>
+    Boolean(
+      game.universeId?.trim() ||
+        (game.url && game.url !== "#") ||
+        game.image?.trim() ||
+        (typeof game.manualVisits === "number" && game.manualVisits > 0),
+    ),
+  );
 }
