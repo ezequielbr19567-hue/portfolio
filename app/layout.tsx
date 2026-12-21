@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import "./globals.css";
-import "./portfolio.css";
+import { cookies } from "next/headers";
+import { PROFILE } from "@/config/profile";
+import { parseReality } from "@/lib/reality";
+import { requestLanguage } from "@/lib/requestLanguage";
 
 export const metadata: Metadata = {
   icons: { icon: "/brand.png", apple: "/brand.png" },
@@ -13,10 +15,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const language = await requestLanguage();
+  const reality = parseReality((await cookies()).get("reality")?.value);
   return (
-    <html lang="en">
-      <body>{children}<noscript><div className="noScriptNotice">Ative o JavaScript para explorar o portfólio. Contato: <a href="mailto:Simohayha931@hotmail.com">Simohayha931@hotmail.com</a></div></noscript></body>
+    <html lang={language === "pt" ? "pt-BR" : "en"} data-reality={reality} suppressHydrationWarning>
+      <body>
+        {children}
+        <noscript>
+          <div className="noScriptNotice">
+            {language === "pt" ? "Algumas animações precisam de JavaScript. Contato: " : "Some animations need JavaScript. Contact: "}
+            <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
+          </div>
+        </noscript>
+      </body>
     </html>
   );
 }

@@ -23,5 +23,16 @@ function load(file,mocks={}){
  assert.deepEqual(PROFILE.skills.map(s=>text(s,'pt')),['Excel','Power Automate','Lua (Luau)','Roblox Studio','Atendimento ao cliente']);
  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}|\b1\d anos\b|E\.E\.E\.M|Escola Estadual/i.test(JSON.stringify(PROFILE)));
 
+
+ // idioma e realidade
+ const {pickLanguage}=load('lib/i18n.ts');
+ assert.equal(pickLanguage(undefined,null),'pt');
+ assert.equal(pickLanguage('en','pt-BR,pt;q=0.9'),'en');
+ assert.equal(pickLanguage(undefined,'fr-FR,en-US;q=0.8,pt;q=0.7'),'en');
+ assert.equal(pickLanguage('xx','ja'),'pt');
+ const {parseReality,REALITIES}=load('lib/reality.ts');
+ assert.deepEqual([...REALITIES],['ceu','vazio','planta']);
+ assert.equal(parseReality('vazio'),'vazio');assert.equal(parseReality('<x>'),'ceu');assert.equal(parseReality(undefined),'ceu');
+
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,75 +1,51 @@
-const {chromium}=require('playwright');
-const assert=require('node:assert/strict'),fs=require('fs'),ts=require('typescript');
-const project=__dirname+'/..';
-const m={exports:{}};new Function('exports',ts.transpileModule(fs.readFileSync(project+'/config/portfolio.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m.exports);
-const content=structuredClone(m.exports.defaultPortfolio);content.owner.username='@saved_owner';content.owner.heroTitleTop={en:'Saved world',pt:'Mundo salvo'};
-content.links.email='mailto:seuemail@exemplo.com';
-const mediaContent=structuredClone(content);mediaContent.builderProjects[0].image='/brand.png';mediaContent.media=[{title:'Video test',type:'video',url:'https://youtu.be/dQw4w9WgXcQ'}];mediaContent.games=[{label:'No link game',role:'Builder',contribution:'Test fixture',image:'/brand.png'}];
-const emptyContent=structuredClone(content);emptyContent.builderProjects=[];emptyContent.programmerProjects=[];emptyContent.prices=[];emptyContent.media=[];emptyContent.games=[];
-const server=require('child_process').spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3000'],{cwd:project,stdio:'ignore'});process.on('exit',()=>server.kill());
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const root=path.join(__dirname,'..'),base='http://127.0.0.1:3000';
+const fixture=path.join(root,'tests/fixtures/content.json');
+function serve(port,extra){return require('node:child_process').spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(port)],{cwd:root,stdio:'ignore',env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'',SUPABASE_SERVICE_ROLE_KEY:'',SUPABASE_SECRET_KEY:'',...extra}});}
+const content=JSON.parse(fs.readFileSync(fixture,'utf8'));
+const hydrated=p=>p.locator('html[data-hydrated]').waitFor();
+async function ready(url){for(let i=0;i<80;i++){try{await fetch(url);return}catch{await new Promise(r=>setTimeout(r,250))}}}
+const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
 (async()=>{
- for(let i=0;i<80;i++){try{await fetch('http://127.0.0.1:3000');break}catch{await new Promise(r=>setTimeout(r,250));}}
- const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{})});
- const response=await fetch('http://127.0.0.1:3000');assert.equal(response.headers.get('x-frame-options'),'DENY');assert.equal(response.headers.get('x-content-type-options'),'nosniff');assert.ok(response.headers.get('content-security-policy').includes("object-src 'none'"));assert.ok(!response.headers.get('content-security-policy').includes('unsafe-eval'));
- assert.equal((await fetch('http://127.0.0.1:3000/api/admin/content')).status,401);
- assert.equal((await fetch('http://127.0.0.1:3000/api/admin/content',{method:'POST',headers:{Origin:'https://attacker.example','Content-Type':'application/json'},body:'{}'})).status,403);
- assert.equal((await fetch('http://127.0.0.1:3000/api/visit',{method:'POST',headers:{Origin:'https://attacker.example'}})).status,403);
- console.log('PASS production security headers, unauthorized admin read, and cross-site write rejection');
- const ctx=await browser.newContext({viewport:{width:390,height:844},locale:'pt-BR'});const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let mode='transient',calls=0;
- await page.route('**/api/content',async r=>{
-   calls++;
-   if(mode==='offline'||(mode==='transient'&&calls<3))return r.fulfill({status:503,json:{error:'temporary'}});
-   if(mode==='slow')await new Promise(r=>setTimeout(r,6800));
-   if(mode==='stalled')await new Promise(r=>setTimeout(r,16000));
-   return r.fulfill({json:mode==='default'?{source:'default',content:m.exports.defaultPortfolio}:mode==='unchanged'?{source:'saved',content:m.exports.defaultPortfolio}:{source:'saved',content:mode==='media'?mediaContent:mode==='empty'?emptyContent:content}});
- });
- await page.route('**/api/reviews',r=>r.fulfill({json:{configured:false,reviews:[]}}));await page.route('**/api/visit',r=>r.fulfill({json:{visits:123}}));
- await page.addInitScript(()=>{
-   window.sawDefault=false;
-   new MutationObserver(()=>{if(document.querySelector('.brand')?.textContent.includes('@your_username'))window.sawDefault=true}).observe(document,{childList:true,subtree:true});
- });
- await page.goto('http://127.0.0.1:3000');await page.getByRole('link',{name:'@saved_owner'}).waitFor();assert.equal(calls,3);assert.equal(await page.evaluate(()=>window.sawDefault),false);console.log('PASS automatic recovery after two 503s, no default flash');
- mode='offline';await page.reload();await page.getByRole('link',{name:'@saved_owner'}).waitFor();await page.getByText('Mostrando a última versão disponível.',{exact:false}).waitFor();console.log('PASS confirmed cached content survives offline reload');
- assert.equal(await page.locator('.emailCard').getAttribute('href'),'mailto:Simohayha931@hotmail.com');console.log('PASS new email with legacy saved content and cache');
- await page.evaluate(()=>localStorage.removeItem('portfolio-confirmed-content-v1'));await page.reload();await page.getByRole('link',{name:'@your_username'}).waitFor();await page.getByText('Versão padrão temporária.',{exact:false}).waitFor();assert.equal(await page.locator('.portfolioLoader').count(),0);
- mode='ok';await page.getByRole('button',{name:'Tentar novamente'}).click();await page.getByRole('link',{name:'@saved_owner'}).waitFor();console.log('PASS first visit shows temporary default and manual retry restores saved content');
- await page.evaluate(()=>localStorage.removeItem('portfolio-confirmed-content-v1'));mode='slow';await page.reload();await page.getByRole('link',{name:'@saved_owner'}).waitFor({timeout:16000});assert.equal(await page.evaluate(()=>window.sawDefault),false);console.log('PASS response slower than old six-second timeout');
- for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}console.log('PASS layout 320/390/768/1440');
- for(const nextMode of ['default','unchanged']) {
-  mode=nextMode;await page.evaluate(()=>localStorage.clear());await page.reload();
-  await page.getByRole('link',{name:'@your_username'}).waitFor();assert.equal(await page.locator('.portfolioLoader').count(),0);
- }
- console.log('PASS confirmed default and saved content identical to base both open');
- assert.equal(await page.locator('.emailCard').getAttribute('href'),'mailto:Simohayha931@hotmail.com');
- assert.equal(await page.locator('.reviewDisclosure').getAttribute('open'),null);
- await page.screenshot({path:project+'/docs/previews/v15-desktop.png',fullPage:true});
- await page.setViewportSize({width:390,height:844});await page.screenshot({path:project+'/docs/previews/v15-mobile.png',fullPage:true});
- await page.getByRole('button',{name:'Menu'}).click();assert.equal(await page.getByRole('button',{name:'Fechar'}).getAttribute('aria-expanded'),'true');await page.keyboard.press('Escape');
- await page.getByRole('button',{name:'EN',exact:true}).click();await page.getByRole('link',{name:"Let's talk ↗"}).waitFor();await page.getByRole('button',{name:'PT',exact:true}).click();
- const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{Object.defineProperty(window,'localStorage',{get(){throw new Error('blocked')}})});
- const blockedPage=await blocked.newPage();await blockedPage.route('**/api/content',r=>r.fulfill({json:{source:'default',content:m.exports.defaultPortfolio}}));await blockedPage.goto('http://127.0.0.1:3000');await blockedPage.getByRole('link',{name:'@your_username'}).waitFor();await blocked.close();
- console.log('PASS language switch, mobile menu Escape, and blocked localStorage');
- await ctx.grantPermissions(['clipboard-read','clipboard-write']);await page.getByRole('button',{name:'Copiar endereço de e-mail'}).click();await page.getByRole('button',{name:'E-mail copiado ✓'}).waitFor();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'Simohayha931@hotmail.com');
- await page.locator('.reviewDisclosure > summary').click();assert.equal(await page.locator('.reviewDisclosure').getAttribute('open'),'');await page.locator('.reviewDisclosure > summary').click();
- mode='media';await page.reload();await page.getByRole('link',{name:'@saved_owner'}).waitFor();
- assert.equal(await page.locator('iframe').count(),0);assert.equal(await page.locator('article.gameCard').count(),1);
- const trigger=page.getByRole('button',{name:'Ampliar: Lobby Futurista'}).first();await trigger.click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
- await page.route('https://www.youtube-nocookie.com/**',r=>r.fulfill({contentType:'text/html',body:'<p>Test player</p>'}));await page.getByRole('button',{name:'Carregar vídeo: Video test'}).click();await page.locator('iframe').waitFor();assert.equal(await page.locator('iframe').getAttribute('sandbox'),'allow-scripts allow-same-origin allow-presentation');
- console.log('PASS clipboard, collapsed review form, keyboard lightbox, lazy sandboxed video and game without link');
- mode='empty';await page.reload();await page.getByRole('link',{name:'@saved_owner'}).waitFor();for(const id of ['builder','programming','pricing'])assert.equal(await page.locator('#'+id+', a[href="#'+id+'"]').count(),0);
- console.log('PASS empty sections do not produce broken navigation');
- mode='stalled';await page.evaluate(()=>localStorage.clear());await page.reload();
- await page.getByRole('link',{name:'@your_username'}).waitFor({timeout:16000});
- await page.getByText('Versão padrão temporária.',{exact:false}).waitFor();
- assert.equal(await page.locator('a[href="mailto:Simohayha931@hotmail.com"]').count(),1);
- mode='ok';await page.getByRole('button',{name:'Tentar novamente'}).click();await page.getByRole('link',{name:'@saved_owner'}).waitFor();console.log('PASS stalled provider exits loader and can recover');
+ await ready(base);
+ const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
+
+ // cabeçalhos de segurança e APIs protegidas
+ const response=await fetch(base);
+ assert.equal(response.headers.get('x-frame-options'),'DENY');
+ assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+ assert.ok(response.headers.get('content-security-policy').includes("object-src 'none'"));
+ assert.ok(!response.headers.get('content-security-policy').includes('unsafe-eval'));
+ assert.equal((await fetch(base+'/api/admin/content')).status,401);
+ assert.equal((await fetch(base+'/api/admin/content',{method:'POST',headers:{Origin:'https://attacker.example','Content-Type':'application/json'},body:'{}'})).status,403);
+ assert.equal((await fetch(base+'/api/visit',{method:'POST',headers:{Origin:'https://attacker.example'}})).status,403);
+ console.log('PASS security headers, unauthorized admin read, cross-site write rejection');
+
+ const ctx=await browser.newContext({locale:'pt-BR'});const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+
+ // idioma
+ await page.goto(base);await hydrated(page);
+ assert.equal(await page.locator('html').getAttribute('lang'),'pt-BR');
+ assert.equal(await page.locator('#titulo').innerText(),'Ezequiel Brasil Pothin Filho');
+ await page.getByRole('button',{name:'EN',exact:true}).click();await page.locator('html[lang="en"]').waitFor();
+ await page.getByRole('button',{name:'PT',exact:true}).click();await page.locator('html[lang="pt-BR"]').waitFor();
+ console.log('PASS language switch');
+
+ // === novas seções do site entram acima desta linha ===
+
+ // painel /dev continua funcionando
+ const dev=await ctx.newPage();dev.on('pageerror',e=>errors.push(e.message));
  let adminFails=true,statsWrites=0;
- await page.route('**/api/admin/session',r=>r.fulfill({json:{authenticated:true}}));
- await page.route('**/api/admin/content',r=>r.request().method()==='POST'?r.fulfill({json:{ok:true}}):r.fulfill(adminFails?{status:503,json:{error:'offline'}}:{json:{content}}));
- await page.route('**/api/admin/stats',r=>{if(r.request().method()==='POST')statsWrites++;return r.fulfill({json:{visits:123,configured:true}})});
- await page.route('**/api/admin/reviews',r=>r.fulfill({json:{reviews:[],approvedCount:0}}));
- await page.goto('http://127.0.0.1:3000/dev');await page.getByRole('heading',{name:'Configurações indisponíveis'}).waitFor();assert.equal(await page.getByRole('button',{name:'Salvar tudo'}).count(),0);
- adminFails=false;await page.getByRole('button',{name:'Tentar novamente'}).click();await page.getByRole('button',{name:'Salvar tudo'}).waitFor();await page.getByRole('button',{name:'Salvar tudo'}).click();await page.getByText('Configurações salvas. As próximas aberturas',{exact:false}).waitFor();assert.equal(statsWrites,0);console.log('PASS admin blocks fallback edits, recovers, and preserves live visit counter');
- assert.deepEqual(errors,[]);await browser.close();server.kill();
-})().catch(e=>{console.error(e);process.exit(1)});
+ await dev.route('**/api/admin/session',r=>r.fulfill({json:{authenticated:true}}));
+ await dev.route('**/api/admin/content',r=>r.request().method()==='POST'?r.fulfill({json:{ok:true}}):r.fulfill(adminFails?{status:503,json:{error:'offline'}}:{json:{content}}));
+ await dev.route('**/api/admin/stats',r=>{if(r.request().method()==='POST')statsWrites++;return r.fulfill({json:{visits:123,configured:true}})});
+ await dev.route('**/api/admin/reviews',r=>r.fulfill({json:{reviews:[],approvedCount:0}}));
+ await dev.goto(base+'/dev');await dev.getByRole('heading',{name:'Configurações indisponíveis'}).waitFor();
+ assert.equal(await dev.getByRole('button',{name:'Salvar tudo'}).count(),0);
+ adminFails=false;await dev.getByRole('button',{name:'Tentar novamente'}).click();
+ await dev.getByRole('button',{name:'Salvar tudo'}).waitFor();await dev.getByRole('button',{name:'Salvar tudo'}).click();
+ await dev.getByText('Configurações salvas. As próximas aberturas',{exact:false}).waitFor();assert.equal(statsWrites,0);
+ console.log('PASS admin blocks fallback edits, recovers, preserves visit counter');
+
+ assert.deepEqual(errors,[]);await browser.close();server.kill();process.exit(0);
+})().catch(e=>{console.error(e);server.kill();process.exit(1)});

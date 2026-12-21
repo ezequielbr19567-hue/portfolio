@@ -1,0 +1,28 @@
+import TopBar from "@/components/fenda/TopBar";
+import { PROFILE } from "@/config/profile";
+import { text } from "@/lib/i18n";
+import { requestLanguage } from "@/lib/requestLanguage";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const language = await requestLanguage();
+  const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  return (
+    <>
+      <TopBar language={language} />
+      <main>
+        <section className="hero">
+          <div className="hero-text">
+            <h1 id="titulo" tabIndex={-1}>{PROFILE.name}</h1>
+            <p className="tagline">{text(PROFILE.tagline, language)}</p>
+            <p className="hero-actions">
+              <a className="btn btn-primary" href="#projetos">{t("Ver projetos", "See projects")}</a>
+              <a className="btn" href="#contato">{t("Falar comigo", "Get in touch")}</a>
+            </p>
+          </div>
+        </section>
+      </main>
+    </>
+  );
+}
