@@ -1,7 +1,11 @@
+import { cookies } from "next/headers";
 import type { Language } from "@/config/portfolio";
+import { parseReality } from "@/lib/reality";
 import LanguageSwitch from "./LanguageSwitch";
+import RealityPicker from "./RealityPicker";
 
-export default function TopBar({ language }: { language: Language }) {
+export default async function TopBar({ language }: { language: Language }) {
+  const reality = parseReality((await cookies()).get("reality")?.value);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   return (
     <header className="topbar">
@@ -13,6 +17,7 @@ export default function TopBar({ language }: { language: Language }) {
       </nav>
       <div className="topbar-controls">
         <LanguageSwitch language={language} />
+        <RealityPicker language={language} initial={reality} />
       </div>
     </header>
   );

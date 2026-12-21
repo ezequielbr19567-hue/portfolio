@@ -1,3 +1,4 @@
+import Scene from "@/components/fenda/Scene";
 import TopBar from "@/components/fenda/TopBar";
 import { PROFILE } from "@/config/profile";
 import { text } from "@/lib/i18n";
@@ -21,8 +22,12 @@ export default async function Home() {
               <a className="btn" href="#contato">{t("Falar comigo", "Get in touch")}</a>
             </p>
           </div>
+          <Scene language={language} />
         </section>
       </main>
+      <svg className="edge-crack" viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="10,0 5,14 12,27 3,43 11,58 6,73 12,86 8,100" />
+      </svg>
     </>
   );
 }

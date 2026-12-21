@@ -34,5 +34,19 @@ function load(file,mocks={}){
  assert.deepEqual([...REALITIES],['ceu','vazio','planta']);
  assert.equal(parseReality('vazio'),'vazio');assert.equal(parseReality('<x>'),'ceu');assert.equal(parseReality(undefined),'ceu');
 
+ // realidades: arraste e contraste
+ const {dragResult}=load('lib/reality.ts');
+ assert.equal(dragResult('ceu',0.61),'vazio');assert.equal(dragResult('ceu',0.6),'ceu');
+ assert.equal(dragResult('vazio',0.9),'ceu');assert.equal(dragResult('planta',1),'planta');
+ const css=fs.readFileSync(path.join(root,'app/(site)/fenda.css'),'utf8');
+ const lum=h=>{const c=[0,2,4].map(i=>parseInt(h.slice(1+i,3+i),16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+ const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+0.05)/(y+0.05)};
+ for(const r of REALITIES){
+  const block=css.match(new RegExp(`\\[data-reality="${r}"\\]\\s*\\{([^}]*)\\}`))[1];
+  const v=n=>block.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6})`))[1];
+  for(const [fg,bg] of [['ink','bg'],['muted','bg'],['ink','surface'],['muted','surface'],['accent-ink','accent'],['accent','bg']])
+   assert.ok(ratio(v(fg),v(bg))>=4.5,`${r}: ${fg}/${bg}`);
+ }
+
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

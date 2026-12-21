@@ -31,6 +31,29 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.getByRole('button',{name:'PT',exact:true}).click();await page.locator('html[lang="pt-BR"]').waitFor();
  console.log('PASS language switch');
 
+ // realidades: seletor, arraste, personagens
+ const settled=(p,v)=>p.waitForFunction(v=>document.documentElement.dataset.reality===v&&!('switching' in document.documentElement.dataset),v);
+ await page.getByRole('radio',{name:'Vazio'}).click();await settled(page,'vazio');
+ await page.reload();await hydrated(page);await settled(page,'vazio');
+ await page.getByRole('radio',{name:'Céu'}).click();await settled(page,'ceu');
+ const handle=page.getByRole('button',{name:'Arrastar a fenda'});
+ const hb=await handle.boundingBox();assert.ok(hb.width>=24&&hb.height>=24);
+ assert.equal(await page.locator('.scene-stage').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+ const stage=await page.locator('.scene-stage').boundingBox();
+ const reveal=()=>page.locator('.scene-stage').evaluate(e=>getComputedStyle(e).getPropertyValue('--reveal').trim());
+ const drag=async(f,cancel)=>{const b=await handle.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2,before=await reveal();await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-stage.width*f,y,{steps:8});assert.notEqual(await reveal(),before,'a alça não foi pega');if(cancel)await page.keyboard.press('Escape');await page.mouse.up();};
+ await drag(0.3);await settled(page,'ceu');
+ await drag(0.75,true);await settled(page,'ceu');
+ await drag(0.75);await settled(page,'vazio');
+ await handle.press('Enter');await settled(page,'ceu');
+ await handle.click();await settled(page,'ceu');
+ for(const name of ['Zefim, o dragão','Risco, a fenda que ri'])await page.getByRole('button',{name}).first().click();
+ await page.setViewportSize({width:320,height:700});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral em 320px');
+ await page.setViewportSize({width:1280,height:720});
+ const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
+ const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');assert.equal(await bp.getByRole('button',{name:'Arrastar a fenda'}).count(),0);assert.deepEqual(be,[]);await blocked.close();
+ console.log('PASS realities: picker, saved choice, drag, keyboard, characters, 320px, blocked storage');
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando
