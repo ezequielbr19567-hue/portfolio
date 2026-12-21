@@ -19,7 +19,7 @@ Verificações realizadas em 17/09/2026:
 | Normalização de vídeo | Testados MP4 local, YouTube e Streamable /e/ |
 | Rota POST de avaliações | Testada diretamente com Supabase simulado: foto opcional, status pendente, rejeição de nota, texto, identidade e arquivo inválidos |
 
-A primeira rodada encontrou overflow causado pelos brilhos decorativos; corrigido com contenção horizontal da decoração. As verificações de largura passaram depois da correção. Prévia mobile em `previews/preview-390.png` e desktop em `previews/preview-1440.png`, ambas inspecionadas visualmente.
+A primeira rodada encontrou overflow causado pelos brilhos decorativos; corrigido com contenção horizontal da decoração. As verificações de largura passaram depois da correção. Prévia mobile em `docs/previews/preview-390.png` e desktop em `docs/previews/preview-1440.png`, ambas inspecionadas visualmente.
 
 ## Reproduzir
 

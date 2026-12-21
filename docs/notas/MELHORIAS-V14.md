@@ -27,6 +27,6 @@
 
 Execute `npm ci`, `npm test` e `npm run build`. A suíte `tests/browser.cjs` usa Playwright instalado no ambiente; `PLAYWRIGHT_CHANNEL=msedge` permite usar o Edge instalado. Ela testa falhas transitórias, cache, primeira visita sem cache, respostas lentas, dados padrão, bloqueio de localStorage, idiomas, menu, dimensões 320/390/768/1440 e proteção do painel.
 
-As capturas `previews/v14-desktop.png` e `previews/v14-mobile.png` usam conteúdo de exemplo e APIs simuladas, não representam seus dados de produção.
+As capturas `docs/previews/v14-desktop.png` e `docs/previews/v14-mobile.png` usam conteúdo de exemplo e APIs simuladas, não representam seus dados de produção.
 
 Não exige migração SQL nem novas variáveis. Para publicar as alterações, é necessário implantar esta versão na hospedagem existente. A disponibilidade também depende da hospedagem, do Supabase e da rede; estas mudanças não garantem disponibilidade absoluta. Em uma primeira visita durante indisponibilidade do banco, sem cache confirmado, aparece recuperação em vez de dados possivelmente errados.

@@ -1,61 +1,29 @@
-# Versão V15 — design, contato e segurança
+# Portfólio — Roblox Studio / Luau
 
-Comece por `MELHORIAS-V15.md`: pesquisa aplicada, melhorias visuais, contato por e-mail, proteções e testes. As capturas atuais estão em `previews/v15-desktop.png` e `previews/v15-mobile.png`.
+Site de portfólio com painel de administração, avaliações de clientes e conteúdo em português e inglês.
 
-Para validar: `npm ci`, `npm test`, `npm run build`. Use Node.js 22 atualizado. O workflow do GitHub executa testes, build e auditoria das dependências de produção em pushes e pull requests.
+## Recursos
 
-# Versão V13 — carregamento confiável
+- Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
+- Modo desenvolvedor para editar o conteúdo pelo próprio site
+- Avaliações com moderação e upload de imagens
+- Contador de visitas
 
-Comece por `MELHORIAS-V13.md`. A V13 corrige o retorno indevido ao conteúdo padrão e protege a edição das configurações. Os testes atuais estão em `VALIDACAO-V13.md`. As notas e prévias da V12 abaixo são históricas.
+## Tecnologias
 
-# Versão V12
+Next.js 15, React 19, TypeScript, Supabase e Vercel.
 
-Leia `MELHORIAS-V12.md` para as mudanças, pesquisa, configuração e orientações de conteúdo. Veja `VALIDACAO.md` para os testes e limitações. As prévias estão em `previews/`.
+## Como rodar
 
-# Portfólio Roblox Studio — V10
+Requer Node.js 22.
 
-Versão com correções de mídia e acabamento do contato público.
+1. `npm ci`
+2. Copie `.env.example` para `.env.local` e preencha as variáveis.
+3. Execute os scripts de `supabase/` no SQL Editor do seu projeto Supabase.
+4. `npm run dev`
 
-## Ajustes desta versão
+## Testes
 
-- Corrige vídeos na seção **Mídia** para links do YouTube normal, `youtu.be`, Shorts, Live, Embed, Vimeo, Google Drive, Streamable e arquivos MP4/WEBM/OGG.
-- O campo **Vídeo opcional** dos projetos agora é realmente exibido no portfólio público.
-- Imagens de projetos, mídia, jogos e avaliações passam a usar encaixe completo (`contain`) para evitar cortes mostrando apenas um canto da imagem.
-- Mantém fundo escuro ao redor de imagens com proporções diferentes, em vez de cortar a imagem.
-- Remove **Perfil Roblox** da área pública de contato; o contato fica somente pelo Discord.
-- Mantém o botão de perfil Roblox no hero, separado da área de contato.
-- Mantém EN/PT, avaliações, moderação, upload por arquivo, Supabase, contador e `/dev`.
+`npm test` e `npm run build`. O GitHub Actions executa os dois a cada push.
 
-Não é necessário executar SQL novo nem alterar variáveis da Vercel.
-
-## Links de vídeo aceitos
-
-Exemplos:
-
-```text
-https://www.youtube.com/watch?v=VIDEO_ID
-https://youtu.be/VIDEO_ID
-https://www.youtube.com/shorts/VIDEO_ID
-https://www.youtube.com/live/VIDEO_ID
-https://vimeo.com/123456789
-https://drive.google.com/file/d/ARQUIVO/view
-https://streamable.com/VIDEO_ID
-https://site.com/video.mp4
-```
-
-Alguns vídeos do YouTube podem bloquear incorporação por configuração do próprio autor. Nesses casos, use outro vídeo ou um arquivo MP4 público.
-
-## V11 — tela de carregamento
-
-A página pública agora fica coberta por uma tela de carregamento até terminar de buscar:
-
-- conteúdo salvo no modo desenvolvedor;
-- preferência de idioma;
-- contador de visitas;
-- dados dos jogos configurados;
-- avaliações e média de estrelas.
-
-Isso evita o "flash" do conteúdo padrão antes das configurações salvas no Supabase aparecerem.
-A transição usa a mesma identidade visual vermelho/azul do portfólio e some suavemente quando os dados estão prontos.
-
-Não é necessário executar SQL novo ou alterar variáveis de ambiente.
+Histórico de versões em [`docs/notas/`](docs/notas/).

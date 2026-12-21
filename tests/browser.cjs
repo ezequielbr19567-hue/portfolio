@@ -43,8 +43,8 @@ const server=require('child_process').spawn(process.execPath,['node_modules/next
  console.log('PASS confirmed default and saved content identical to base both open');
  assert.equal(await page.locator('.emailCard').getAttribute('href'),'mailto:Simohayha931@hotmail.com');
  assert.equal(await page.locator('.reviewDisclosure').getAttribute('open'),null);
- await page.screenshot({path:project+'/previews/v15-desktop.png',fullPage:true});
- await page.setViewportSize({width:390,height:844});await page.screenshot({path:project+'/previews/v15-mobile.png',fullPage:true});
+ await page.screenshot({path:project+'/docs/previews/v15-desktop.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:project+'/docs/previews/v15-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Menu'}).click();assert.equal(await page.getByRole('button',{name:'Fechar'}).getAttribute('aria-expanded'),'true');await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'EN',exact:true}).click();await page.getByRole('link',{name:"Let's talk ↗"}).waitFor();await page.getByRole('button',{name:'PT',exact:true}).click();
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{Object.defineProperty(window,'localStorage',{get(){throw new Error('blocked')}})});

@@ -52,7 +52,7 @@ Fontes: [OWASP: CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_
 - Layout sem rolagem horizontal em 320, 390, 768 e 1440 px; prévias desktop e celular revisadas visualmente.
 - Combinações principais de texto/fundo medidas entre 4,61:1 e 9,06:1. Não é uma certificação de conformidade de todo o site.
 
-Capturas: `previews/v15-desktop.png` e `previews/v15-mobile.png`.
+Capturas: `docs/previews/v15-desktop.png` e `docs/previews/v15-mobile.png`.
 
 ## Publicar e manter
 
