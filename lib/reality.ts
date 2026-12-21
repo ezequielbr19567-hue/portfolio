@@ -10,3 +10,9 @@ export function dragResult(current: Reality, fraction: number): Reality {
   if (current === "planta" || fraction <= 0.6) return current;
   return current === "ceu" ? "vazio" : "ceu";
 }
+
+/** Preferência de movimento: a escolha salva vale mais que a do sistema. */
+export function initialMotion(saved: string | null, reducedMotion: boolean): "on" | "off" {
+  if (saved === "on" || saved === "off") return saved;
+  return reducedMotion ? "off" : "on";
+}

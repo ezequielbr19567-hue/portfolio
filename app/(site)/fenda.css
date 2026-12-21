@@ -151,7 +151,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .noScriptNotice { margin: 0; padding: 12px clamp(16px, 4vw, 56px); background: var(--surface); color: var(--ink); border-top: 1.5px solid var(--line); font-family: system-ui, sans-serif; font-size: 0.9rem; }
 
 /* ---------- Pular para os projetos ---------- */
-.skip-link { position: absolute; left: 12px; top: -60px; z-index: 50; padding: 10px 16px; background: var(--accent); color: var(--accent-ink) !important; font-weight: 750; border-radius: 3px 14px; }
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 120; padding: 10px 16px; background: var(--accent); color: var(--accent-ink) !important; font-weight: 750; border-radius: 3px 14px; }
 .skip-link:focus { top: 12px; }
 
 /* ---------- Provas: penduradas na linha da pipa ---------- */
@@ -245,3 +245,69 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 @media (max-width: 700px) {
   .worlds > li:first-child { grid-column: auto; }
 }
+
+/* ---------- Botões de som e movimento ---------- */
+.toggle { display: inline-flex; align-items: center; gap: 6px; }
+.toggle svg { width: 15px; height: 15px; fill: currentColor; }
+.toggle .toggle-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* ---------- Ilha: atalhos e profundidade ---------- */
+.scene-art { translate: calc(var(--px, 0) * 6px) calc(var(--py, 0) * 4px); }
+.zefim-flutua { translate: calc(var(--px, 0) * 16px) calc(var(--py, 0) * 11px); }
+.risco { translate: calc(var(--px, 0) * -9px) calc(var(--py, 0) * -6px); }
+.scene-art, .zefim-flutua, .risco, .pin { transition: translate 0.25s ease-out; }
+.pin { position: absolute; z-index: 3; display: grid; place-items: center; width: 28px; height: 28px; margin: -14px 0 0 -14px; translate: calc(var(--px, 0) * 6px) calc(var(--py, 0) * 4px); }
+.pin-mark { width: 13px; height: 13px; rotate: 45deg; background: var(--ribbon); border: 2.5px solid var(--surface); box-shadow: 0 0 0 1.5px var(--ink); transition: scale 0.2s; }
+.pin:hover .pin-mark, .pin:focus-visible .pin-mark { scale: 1.4; }
+.pin-label { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; white-space: nowrap; padding: 5px 12px; border-radius: 3px 14px; background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.pin:hover .pin-label, .pin:focus-visible .pin-label { opacity: 1; }
+[data-motion="off"] .scene-art, [data-motion="off"] .zefim, [data-motion="off"] .risco, [data-motion="off"] .pin { translate: none; }
+[data-motion="off"] .zefim.looping .zefim-art, [data-motion="off"] .risco.laughing .risco-art { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .scene-art, .zefim, .risco, .pin { translate: none !important; transition: none; }
+}
+
+/* ---------- Tela de carregamento: a fenda se desenha, ri e abre a página ---------- */
+@property --load { syntax: "<integer>"; initial-value: 0; inherits: false; }
+#intro { display: none; }
+html[data-intro="play"] #intro { display: block; position: fixed; inset: 0; z-index: 100; overflow: hidden; color: var(--ink); cursor: pointer; animation: intro-gone 0s linear 3.4s forwards; }
+.intro-half { position: absolute; inset: 0; background-color: var(--bg); background-image: radial-gradient(#ffffff70 1px, transparent 1.6px), radial-gradient(#c9a8ff80 1.6px, transparent 2.2px), radial-gradient(#ff5fae66 1.4px, transparent 2px); background-size: 97px 113px, 163px 151px, 241px 229px; background-position: 11px 17px, 71px 43px, 29px 131px; }
+.intro-name { position: absolute; left: clamp(20px, 6vw, 80px); top: clamp(22px, 7vh, 64px); margin: 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(1.4rem, 3.4vw, 2.4rem); font-weight: 750; animation: intro-fade 0.25s linear 2.8s forwards; }
+.intro-shards i { position: absolute; width: 11px; height: 11px; rotate: 45deg; background: #ffd24d; opacity: 0; animation: shard 3s ease-out 0.15s both; }
+.intro-shards i:nth-child(1) { left: 12%; top: 76%; }
+.intro-shards i:nth-child(2) { left: 30%; top: 34%; background: #38c6c0; animation-delay: 0.5s; width: 8px; height: 8px; }
+.intro-shards i:nth-child(3) { left: 52%; top: 82%; background: #ff5fae; animation-delay: 0.3s; }
+.intro-shards i:nth-child(4) { left: 68%; top: 30%; animation-delay: 0.8s; width: 7px; height: 7px; }
+.intro-shards i:nth-child(5) { left: 83%; top: 70%; background: #b47cff; animation-delay: 0.2s; width: 15px; height: 15px; }
+.intro-shards i:nth-child(6) { left: 91%; top: 18%; background: #38c6c0; animation-delay: 0.6s; }
+.intro-top { clip-path: polygon(0 0, 100% 0, 100% 38%, 93% 49%, 86% 48%, 79% 58%, 68% 57%, 61% 64%, 50% 61%, 42% 65%, 31% 57%, 24% 60%, 14% 50%, 9% 52%, 0 44%); animation: split-up 0.6s cubic-bezier(0.7, 0, 0.25, 1) 2.8s forwards; }
+.intro-bottom { clip-path: polygon(0 43.6%, 9% 51.6%, 14% 49.6%, 24% 59.6%, 31% 56.6%, 42% 64.6%, 50% 60.6%, 61% 63.6%, 68% 56.6%, 79% 57.6%, 86% 47.6%, 93% 48.6%, 100% 37.6%, 100% 100%, 0 100%); animation: split-down 0.6s cubic-bezier(0.7, 0, 0.25, 1) 2.8s forwards; }
+.intro-crack { position: absolute; inset: 0; width: 100%; height: 100%; animation: crack-draw 2.3s cubic-bezier(0.35, 0, 0.2, 1) 0.1s both, crack-laugh 0.32s ease-in-out 2.42s, intro-fade 0.25s linear 2.8s forwards; }
+.intro-crack polyline { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.crack-glow { stroke: #ff5fae; stroke-width: 20px; opacity: 0.28; animation: glow-open 0.35s ease-in 2.45s forwards; }
+.crack-core { stroke: #ff9dcb; stroke-width: 4px; animation: crack-open 0.35s ease-in 2.45s forwards; }
+.intro-flyer { position: absolute; left: 0; top: 20%; width: min(340px, 56vw); aspect-ratio: 380 / 240; animation: intro-fly 2.7s cubic-bezier(0.45, 0.15, 0.55, 0.85) 0.1s both, intro-fade 0.25s linear 2.8s forwards; }
+.intro-info { position: absolute; left: clamp(20px, 6vw, 80px); bottom: clamp(104px, 18vh, 170px); display: grid; margin: 0; font-weight: 700; animation: intro-fade 0.25s linear 2.8s forwards; }
+.intro-count { font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(3.5rem, 11vw, 7.5rem); line-height: 1; font-weight: 780; counter-reset: load var(--load); animation: intro-load 2.3s cubic-bezier(0.35, 0, 0.2, 1) 0.1s both; }
+.intro-count::after { content: counter(load) "%"; }
+.intro-actions { position: absolute; left: clamp(20px, 6vw, 80px); right: 20px; bottom: clamp(28px, 7vh, 64px); display: flex; flex-wrap: wrap; gap: 12px; animation: intro-fade 0.25s linear 2.8s forwards; }
+#intro.leaving .intro-top { animation: split-up 0.45s ease-in forwards; }
+#intro.leaving .intro-bottom { animation: split-down 0.45s ease-in forwards; }
+#intro.leaving .intro-name, #intro.leaving .intro-shards, #intro.leaving .intro-crack, #intro.leaving .intro-flyer, #intro.leaving .intro-info, #intro.leaving .intro-actions { animation: intro-fade 0.15s linear forwards; }
+/* Em tela em pé o sorriso fica mais raso, para não virar zigue-zague. */
+@media (max-aspect-ratio: 3/4) {
+  .intro-top { clip-path: polygon(0 0, 100% 0, 100% 44%, 93% 49.5%, 86% 49%, 79% 54%, 68% 53.5%, 61% 57%, 50% 55.5%, 42% 57.5%, 31% 53.5%, 24% 55%, 14% 50%, 9% 51%, 0 47%); }
+  .intro-bottom { clip-path: polygon(0 46.7%, 9% 50.7%, 14% 49.7%, 24% 54.7%, 31% 53.2%, 42% 57.2%, 50% 55.2%, 61% 56.7%, 68% 53.2%, 79% 53.7%, 86% 48.7%, 93% 49.2%, 100% 43.7%, 100% 100%, 0 100%); }
+  .intro-crack polyline { transform: scaleY(0.5); transform-box: view-box; transform-origin: 50% 50%; }
+}
+@keyframes crack-open { to { stroke-width: 16px; stroke: #ffe3f0; } }
+@keyframes glow-open { to { stroke-width: 64px; opacity: 0.45; } }
+@keyframes shard { 0% { opacity: 0; translate: 0 30px; } 25% { opacity: 0.9; } 80% { opacity: 0.9; } 100% { opacity: 0; translate: 14px -70px; } }
+@keyframes intro-gone { to { visibility: hidden; } }
+@keyframes intro-load { from { --load: 0; } to { --load: 100; } }
+@keyframes intro-fade { to { opacity: 0; } }
+@keyframes intro-fly { from { translate: -110% 40px; } 55% { translate: calc(50vw - 50%) -18px; } to { translate: 105vw 8px; } }
+@keyframes crack-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes crack-laugh { 30% { translate: 0 -12px; } 65% { translate: 0 7px; } }
+@keyframes split-up { to { transform: translateY(-68%); } }
+@keyframes split-down { to { transform: translateY(68%); } }

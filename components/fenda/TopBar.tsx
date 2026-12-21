@@ -2,10 +2,14 @@ import { cookies } from "next/headers";
 import type { Language } from "@/config/portfolio";
 import { parseReality } from "@/lib/reality";
 import LanguageSwitch from "./LanguageSwitch";
+import MotionToggle from "./MotionToggle";
+import SoundToggle from "./SoundToggle";
 import RealityPicker from "./RealityPicker";
 
 export default async function TopBar({ language }: { language: Language }) {
-  const reality = parseReality((await cookies()).get("reality")?.value);
+  const store = await cookies();
+  const reality = parseReality(store.get("reality")?.value);
+  const motion = store.get("motion")?.value ?? null;
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   return (
     <header className="topbar">
@@ -18,6 +22,10 @@ export default async function TopBar({ language }: { language: Language }) {
       <div className="topbar-controls">
         <LanguageSwitch language={language} />
         <RealityPicker language={language} initial={reality} />
+        <div className="switch">
+          <SoundToggle language={language} />
+          <MotionToggle language={language} saved={motion} />
+        </div>
       </div>
     </header>
   );

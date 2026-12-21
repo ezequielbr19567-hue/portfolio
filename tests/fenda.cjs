@@ -67,5 +67,19 @@ function load(file,mocks={}){
  assert.equal(cleanDescription({pt:'Low Poly',en:''},'pt'),'Low Poly');
  assert.deepEqual(extraMedia(gal).map(m=>m.url),['/m.png','https://youtu.be/x']);
  assert.deepEqual(visibleGames(gal).map(g=>g.label),['com id']);
+ // intro
+ const {INTRO_SCRIPT}=load('lib/intro.ts');
+ const runIntro=({seen=null,hash='',reduced=false,blocked=false,cookie=''}={})=>{const doc={documentElement:{dataset:{}},cookie};const store={getItem(){if(blocked)throw 1;return seen},setItem(){}};
+  new Function('document','location','sessionStorage','matchMedia',INTRO_SCRIPT)(doc,{hash},store,()=>({matches:reduced}));return doc.documentElement.dataset.intro;};
+ assert.equal(runIntro(),'play');for(const o of [{seen:'1'},{hash:'#contato'},{reduced:true},{blocked:true},{cookie:'motion=off'}])assert.equal(runIntro(o),undefined);
+ // som
+ const {createSoundEngine,MASTER_GAIN}=load('lib/sound.ts');
+ let created=0;const node=()=>new Proxy(function(){},{get:(_,k)=>k==='then'?undefined:k===Symbol.toPrimitive?()=>0:node(),apply:()=>node(),set:()=>true});
+ const engine=createSoundEngine(()=>{created++;return node()});
+ engine.setReality('vazio');engine.laugh();engine.play('pop');assert.equal(created,0);
+ assert.equal(engine.setEnabled(true),true);engine.laugh();engine.play('chirp');engine.play('whoosh');engine.setReality('planta');engine.setReality('ceu');assert.equal(engine.setEnabled(false),false);engine.setEnabled(true);assert.equal(created,1);
+ assert.ok(MASTER_GAIN<=0.2);assert.equal(createSoundEngine(()=>{throw new Error('sem áudio')}).setEnabled(true),false);engine.dispose();
+ const {initialMotion}=load('lib/reality.ts');
+ assert.equal(initialMotion(null,true),'off');assert.equal(initialMotion(null,false),'on');assert.equal(initialMotion('on',true),'on');
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

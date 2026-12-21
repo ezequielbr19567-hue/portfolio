@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { PROFILE } from "@/config/profile";
 import { parseReality } from "@/lib/reality";
 import { requestLanguage } from "@/lib/requestLanguage";
 
@@ -17,17 +16,13 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await requestLanguage();
-  const reality = parseReality((await cookies()).get("reality")?.value);
+  const store = await cookies();
+  const reality = parseReality(store.get("reality")?.value);
+  const motion = store.get("motion")?.value === "off" ? "off" : undefined;
   return (
-    <html lang={language === "pt" ? "pt-BR" : "en"} data-reality={reality} suppressHydrationWarning>
+    <html lang={language === "pt" ? "pt-BR" : "en"} data-reality={reality} data-motion={motion} suppressHydrationWarning>
       <body>
         {children}
-        <noscript>
-          <div className="noScriptNotice">
-            {language === "pt" ? "Algumas animações precisam de JavaScript. Contato: " : "Some animations need JavaScript. Contact: "}
-            <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
-          </div>
-        </noscript>
       </body>
     </html>
   );

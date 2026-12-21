@@ -3,6 +3,7 @@ import Experience from "@/components/fenda/Experience";
 import Footer from "@/components/fenda/Footer";
 import Gallery from "@/components/fenda/Gallery";
 import GalleryRetry from "@/components/fenda/GalleryRetry";
+import Intro from "@/components/fenda/Intro";
 import Games from "@/components/fenda/Games";
 import MoreMedia from "@/components/fenda/MoreMedia";
 import Projects from "@/components/fenda/Projects";
@@ -10,8 +11,10 @@ import Proofs from "@/components/fenda/Proofs";
 import Scene from "@/components/fenda/Scene";
 import Skills from "@/components/fenda/Skills";
 import TopBar from "@/components/fenda/TopBar";
+import Zefim from "@/components/fenda/Zefim";
 import { PROFILE } from "@/config/profile";
 import { text } from "@/lib/i18n";
+import { INTRO_SCRIPT } from "@/lib/intro";
 import { extraMedia, galleryItems, loadPageContent, visibleGames } from "@/lib/pageContent";
 import { pageFetcher } from "@/lib/pageFetcher";
 import { requestLanguage } from "@/lib/requestLanguage";
@@ -25,6 +28,10 @@ export default async function Home() {
   const games = content ? visibleGames(content) : [];
   return (
     <>
+      <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
+      <Intro language={language}>
+        <Zefim language={language} decorative />
+      </Intro>
       <TopBar language={language} />
       <main>
         <section className="hero">
@@ -54,6 +61,12 @@ export default async function Home() {
         <Contact language={language} page={page} />
       </main>
       <Footer language={language} />
+      <noscript>
+        <div className="noScriptNotice">
+          {t("Algumas animações precisam de JavaScript. Contato: ", "Some animations need JavaScript. Contact: ")}
+          <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
+        </div>
+      </noscript>
       <svg className="edge-crack" viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true">
         <polyline points="10,0 5,14 12,27 3,43 11,58 6,73 12,86 8,100" />
       </svg>

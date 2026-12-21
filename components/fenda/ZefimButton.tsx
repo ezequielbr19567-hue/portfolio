@@ -15,6 +15,7 @@ export default function ZefimButton({ language, pose, children }: { language: La
         setLooping(true);
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setLooping(false), 1200);
+        window.dispatchEvent(new CustomEvent("fenda:zefim"));
       }}
     >
       {children}

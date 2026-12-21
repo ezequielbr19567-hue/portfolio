@@ -21,7 +21,7 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal((await fetch(base+'/api/visit',{method:'POST',headers:{Origin:'https://attacker.example'}})).status,403);
  console.log('PASS security headers, unauthorized admin read, cross-site write rejection');
 
- const ctx=await browser.newContext({locale:'pt-BR'});const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const ctx=await browser.newContext({locale:'pt-BR'});await ctx.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 
  // idioma
  await page.goto(base);await hydrated(page);
@@ -80,6 +80,37 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await page.locator('.featured').count(),3);
  for(const bad of ['Lobby Futurista','YOUR NAME'])assert.ok(!(await page.content()).includes(bad),bad);empty.kill();
  console.log('PASS gallery, extra media, games hidden, database failure');
+
+ // tela de carregamento
+ const open=async(url=base,opts={})=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{window.audioCount=0;const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audioCount++}}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
+ let p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Pular'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');assert.equal(await p.evaluate(()=>window.audioCount),0);
+ await p.reload();assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
+ p=await open();await p.locator('#intro[data-ready]').waitFor();await p.keyboard.press('Escape');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});await p.context().close();
+ p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
+ p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Entrar com som'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
+ assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');await p.context().close();
+ for(const [url,opts] of [[base+'/#contato',{}],[base,{reducedMotion:'reduce'}]]){p=await open(url,opts);assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();}
+ console.log('PASS loading screen: skip, esc, auto, with sound, not on hash or reduced motion');
+
+ // som e movimento
+ p=await open(base+'/#titulo');await hydrated(p);const sound=p.getByRole('button',{name:'Som',exact:true});
+ assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await p.evaluate(()=>window.audioCount),0);
+ await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),1);
+ await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Risco, a fenda que ri'}).click();await p.getByRole('button',{name:'Zefim, o dragão'}).first().click();assert.equal(await p.evaluate(()=>window.audioCount),1);
+ await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
+ await p.getByRole('button',{name:'Movimento',exact:true}).click();await p.locator('html[data-motion="off"]').waitFor();
+ await p.reload();await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
+ p=await open(base,{reducedMotion:'reduce'});await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
+ console.log('PASS sound off by default, one audio context, motion saved');
+
+ // interação na ilha
+ await page.goto(base);await hydrated(page);
+ for(const [name,href] of [[/Build a Bunker/,'#projetos'],[/Onde trabalhei/,'#experiencia'],[/Fale comigo/,'#contato']])assert.equal(await page.locator('.scene-stage').getByRole('link',{name}).getAttribute('href'),href);
+ const box=await page.locator('.scene-stage').boundingBox();await page.mouse.move(box.x+box.width*0.9,box.y+box.height*0.8);
+ assert.ok(Number(await page.locator('.scene-stage').evaluate(e=>e.style.getPropertyValue('--px')))>0.5);
+ await page.locator('.scene-stage').getByRole('link',{name:/Onde trabalhei/}).click();await page.waitForURL(/#experiencia$/);
+ console.log('PASS island pins and parallax');
 
  // === novas seções do site entram acima desta linha ===
 

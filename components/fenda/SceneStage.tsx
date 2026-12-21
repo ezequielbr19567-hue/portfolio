@@ -44,6 +44,21 @@ export default function SceneStage({ language, initial, art, children }: Props) 
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** A ilha, o dragão e o risco acompanham o cursor de leve, em profundidades diferentes. */
+  function follow(event: PointerEvent<HTMLDivElement>) {
+    const element = stage.current;
+    if (!element || event.pointerType === "touch" || drag.current) return;
+    if (document.documentElement.dataset.motion === "off") return;
+    const box = element.getBoundingClientRect();
+    element.style.setProperty("--px", (((event.clientX - box.left) / box.width) * 2 - 1).toFixed(3));
+    element.style.setProperty("--py", (((event.clientY - box.top) / box.height) * 2 - 1).toFixed(3));
+  }
+
+  function rest() {
+    stage.current?.style.setProperty("--px", "0");
+    stage.current?.style.setProperty("--py", "0");
+  }
+
   function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, fraction: 0 };
@@ -58,7 +73,7 @@ export default function SceneStage({ language, initial, art, children }: Props) 
   }
 
   return (
-    <div className="scene-stage" ref={stage}>
+    <div className="scene-stage" ref={stage} onPointerMove={follow} onPointerLeave={rest}>
       <div className="scene-layer" role="img" aria-label={SCENE_DESCRIPTIONS[reality][language]}>
         {art}
       </div>
