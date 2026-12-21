@@ -4,14 +4,9 @@ import { parseReality } from "@/lib/reality";
 import { requestLanguage } from "@/lib/requestLanguage";
 
 export const metadata: Metadata = {
-  icons: { icon: "/brand.png", apple: "/brand.png" },
-  title: "Roblox Studio — Builder & Luau Portfolio",
-  description: "Mapas, ambientes e sistemas em Luau para Roblox. Explore projetos de construção e desenvolvimento e converse sobre seu próximo jogo.",
-  openGraph: {
-    type: "website",
-    title: "Roblox Studio — Builder & Luau Portfolio",
-    description: "Construção de mundos, direção visual e desenvolvimento em Luau.",
-  },
+  metadataBase: new URL("https://ezequielbr-portfolio.vercel.app"),
+  icons: { icon: "/favicon.svg" },
+  title: "Ezequiel",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

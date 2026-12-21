@@ -112,6 +112,25 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.locator('.scene-stage').getByRole('link',{name:/Onde trabalhei/}).click();await page.waitForURL(/#experiencia$/);
  console.log('PASS island pins and parallax');
 
+ // serviços: página separada, só Roblox, sem dado pessoal
+ {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));const scripts=[];
+ p.on('response',r=>{if(r.request().resourceType()==='script')scripts.push(r.text().catch(()=>''))});
+ await p.route('**/api/reviews',r=>r.request().method()==='POST'?r.fulfill({json:{ok:true}}):r.fulfill({json:{configured:true,reviews:[],average:null,count:0}}));
+ await p.goto(base+'/servicos');await hydrated(p);await p.waitForLoadState('networkidle');
+ assert.equal(await p.title(),'Mapas para Roblox | Ezequiel');assert.equal(await p.locator('h1').innerText(),'Mapas para Roblox');
+ const personal=/Pothin|ezequielbrfilho|linkedin|Vero Internet|Power Automate|OBMEP|Brasil/i;
+ const html=await p.content();assert.ok(!personal.test(html),'html '+(html.match(personal)||[])[0]);
+ for(const body of await Promise.all(scripts))assert.ok(!/Pothin|ezequielbrfilho|ezequiel-filho/.test(body),'dado pessoal no JavaScript');
+ assert.equal(await p.locator('a[href="/"], a[href^="/#"]').count(),0);assert.equal(await p.locator('#intro').count(),0);
+ for(const name of ['Mapas pequenos.','Mapas médios.','Mapas grandes','Sistemas'])await p.getByRole('heading',{name,exact:true}).waitFor();
+ assert.equal(await p.locator('a[href^="https://discord.com/"]').count(),1);assert.equal(await p.locator('.reviewScore').count(),0);
+ await p.locator('.reviewDisclosure > summary').click();
+ await p.getByLabel('Nick / nome').fill('Teste');await p.getByRole('button',{name:'4/5'}).click();
+ await p.locator('.reviewForm input[maxlength="90"]').fill('Mapa');await p.locator('.reviewForm textarea').fill('Bom trabalho');
+ await p.locator('.reviewSubmit').click();await p.locator('.reviewNotice.success').waitFor();
+ await p.setViewportSize({width:320,height:700});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=320),'sem rolagem lateral');
+ await c.close();console.log('PASS services page: separate, no personal data, prices, discord, review form');}
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando
@@ -123,7 +142,7 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await dev.route('**/api/admin/reviews',r=>r.fulfill({json:{reviews:[],approvedCount:0}}));
  await dev.goto(base+'/dev');await dev.getByRole('heading',{name:'Configurações indisponíveis'}).waitFor();
  assert.equal(await dev.getByRole('button',{name:'Salvar tudo'}).count(),0);
- adminFails=false;await dev.getByRole('button',{name:'Tentar novamente'}).click();
+ adminFails=false;await dev.getByRole('button',{name:'Tentar novamente'}).click();await dev.getByText('Não aparece mais no site').first().waitFor();
  await dev.getByRole('button',{name:'Salvar tudo'}).waitFor();await dev.getByRole('button',{name:'Salvar tudo'}).click();
  await dev.getByText('Configurações salvas. As próximas aberturas',{exact:false}).waitFor();assert.equal(statsWrites,0);
  console.log('PASS admin blocks fallback edits, recovers, preserves visit counter');

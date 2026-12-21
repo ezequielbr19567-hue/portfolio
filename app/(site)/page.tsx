@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Contact from "@/components/fenda/Contact";
 import Experience from "@/components/fenda/Experience";
 import Footer from "@/components/fenda/Footer";
@@ -21,6 +22,15 @@ import { requestLanguage } from "@/lib/requestLanguage";
 
 export const dynamic = "force-dynamic";
 
+const TITLE = "Ezequiel Brasil Pothin Filho: mapas, sistemas e automações";
+const DESCRIPTION = "Mapas no Roblox, automações e planilhas: projetos, resultados e contato.";
+
+export const metadata: Metadata = {
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { type: "website", title: TITLE, description: DESCRIPTION },
+};
+
 export default async function Home() {
   const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher())]);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
@@ -28,6 +38,7 @@ export default async function Home() {
   const games = content ? visibleGames(content) : [];
   return (
     <>
+      <a className="skip-link" href="/#projetos">{t("Ir para os projetos", "Skip to projects")}</a>
       <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
       <Intro language={language}>
         <Zefim language={language} decorative />

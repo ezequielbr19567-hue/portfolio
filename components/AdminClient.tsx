@@ -448,6 +448,7 @@ export default function AdminClient() {
 
         <section className="adminSection panel">
           <h2>Hero e identidade</h2>
+          <p className="adminHint">Não aparece mais no site: os textos do topo e as habilidades agora ficam em config/profile.ts.</p>
           <div className="adminGrid2">
             <label>Nome público <span className="sharedField">compartilhado</span><input className="adminInput" value={content.owner.displayName} onChange={(e) => setOwner("displayName", e.target.value)} /></label>
             <label>Username <span className="sharedField">compartilhado</span><input className="adminInput" value={content.owner.username} onChange={(e) => setOwner("username", e.target.value)} /></label>
@@ -471,6 +472,7 @@ export default function AdminClient() {
 
         <section className="adminSection panel">
           <h2>Skills</h2>
+          <p className="adminHint">Não aparece mais no site: os textos do topo e as habilidades agora ficam em config/profile.ts.</p>
           <label>
             Builder — uma skill por linha
             <textarea

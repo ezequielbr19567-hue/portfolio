@@ -1,15 +1,7 @@
-import { cookies } from "next/headers";
 import type { Language } from "@/config/portfolio";
-import { parseReality } from "@/lib/reality";
-import LanguageSwitch from "./LanguageSwitch";
-import MotionToggle from "./MotionToggle";
-import SoundToggle from "./SoundToggle";
-import RealityPicker from "./RealityPicker";
+import Controls from "./Controls";
 
-export default async function TopBar({ language }: { language: Language }) {
-  const store = await cookies();
-  const reality = parseReality(store.get("reality")?.value);
-  const motion = store.get("motion")?.value ?? null;
+export default function TopBar({ language }: { language: Language }) {
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   return (
     <header className="topbar">
@@ -19,14 +11,7 @@ export default async function TopBar({ language }: { language: Language }) {
         <a href="/#experiencia">{t("Experiência", "Experience")}</a>
         <a href="/#contato">{t("Contato", "Contact")}</a>
       </nav>
-      <div className="topbar-controls">
-        <LanguageSwitch language={language} />
-        <RealityPicker language={language} initial={reality} />
-        <div className="switch">
-          <SoundToggle language={language} />
-          <MotionToggle language={language} saved={motion} />
-        </div>
-      </div>
+      <Controls language={language} />
     </header>
   );
 }
