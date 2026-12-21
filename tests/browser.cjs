@@ -131,6 +131,28 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.setViewportSize({width:320,height:700});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=320),'sem rolagem lateral');
  await c.close();console.log('PASS services page: separate, no personal data, prices, discord, review form');}
 
+ // marca, título e prévia
+ await page.goto(base);await hydrated(page);assert.equal(await page.title(),'Ezequiel Brasil Pothin Filho: mapas, sistemas e automações');
+ assert.ok((await page.locator('link[rel="icon"]').first().getAttribute('href')).includes('favicon.svg'));
+ const og=new URL(await page.locator('meta[property="og:image"]').getAttribute('content'));
+ const img=await fetch(base+og.pathname+og.search);assert.equal(img.status,200);assert.equal(img.headers.get('content-type'),'image/png');
+ console.log('PASS title, favicon, share image');
+
+ // acessibilidade e peso
+ const {default:AxeBuilder}=require('@axe-core/playwright');
+ await page.evaluate(()=>sessionStorage.setItem('intro-seen','1'));
+ for(const r of ['ceu','vazio','planta'])for(const url of ['/','/servicos']){
+  await ctx.addCookies([{name:'reality',value:r,url:base}]);await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');
+  assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);}
+ await ctx.addCookies([{name:'reality',value:'ceu',url:base}]);await page.goto(base);await hydrated(page);
+ assert.ok(await page.locator('.scene-stage').evaluate(e=>e.outerHTML.length)<=150000);
+ await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
+ // zoom de 200% (metade da largura em pixels CSS) sem rolagem lateral
+ await page.setViewportSize({width:640,height:360});
+ for(const url of ['/','/servicos']){await page.goto(base+url);await hydrated(page);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=640),'rolagem lateral '+url);}
+ await page.setViewportSize({width:1280,height:720});
+ console.log('PASS axe in 3 realities, scene weight, keyboard start, 200% zoom');
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando

@@ -6,7 +6,7 @@ export default function Risco({ language }: { language: Language }) {
   return (
     <RiscoButton language={language}>
       <span className="risco-art" dangerouslySetInnerHTML={{ __html: RISCO_SVG }} />
-      <span className="risco-dim" aria-hidden="true">12 m</span>
+      <span className="risco-dim" aria-hidden="true" />
     </RiscoButton>
   );
 }

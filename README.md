@@ -1,9 +1,12 @@
 # Portfólio — Roblox Studio / Luau
 
-Site de portfólio com painel de administração, avaliações de clientes e conteúdo em português e inglês.
+Portfólio em três "realidades" (Céu, Vazio e Planta), com painel de administração, avaliações de clientes e conteúdo em português e inglês.
 
 ## Recursos
 
+- `/`: portfólio de currículo (dados fixos em `config/profile.ts`, galeria vinda do painel)
+- `/servicos`: valores, contato e avaliações para clientes de mapas, separada do currículo
+- Arte própria em SVG, som sintetizado no navegador (desligado por padrão) e botão para parar o movimento
 - Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
 - Modo desenvolvedor para editar o conteúdo pelo próprio site
 - Avaliações com moderação e upload de imagens
@@ -25,5 +28,9 @@ Requer Node.js 22.
 ## Testes
 
 `npm test` e `npm run build`. O GitHub Actions executa os dois a cada push.
+
+Testes no navegador (depois do build): `PLAYWRIGHT_CHANNEL=msedge npm run test:browser`.
+
+Sem Supabase, `PORTFOLIO_FIXTURE_FILE=tests/fixtures/content.json` mostra a página com conteúdo de teste.
 
 Histórico de versões em [`docs/notas/`](docs/notas/).

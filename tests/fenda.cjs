@@ -81,5 +81,9 @@ function load(file,mocks={}){
  assert.ok(MASTER_GAIN<=0.2);assert.equal(createSoundEngine(()=>{throw new Error('sem áudio')}).setEnabled(true),false);engine.dispose();
  const {initialMotion}=load('lib/reality.ts');
  assert.equal(initialMotion(null,true),'off');assert.equal(initialMotion(null,false),'on');assert.equal(initialMotion('on',true),'on');
+ // marca
+ assert.ok(!fs.existsSync(path.join(root,'public/brand.png')),'brand.png ainda existe');
+ const walk=d=>fs.readdirSync(path.join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):[d+'/'+e.name]);
+ for(const f of ['app','components','config','lib','public'].flatMap(walk))assert.ok(!/brand\.png|Simohayha931/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});
