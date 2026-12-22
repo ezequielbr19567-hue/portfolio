@@ -30,7 +30,10 @@ export function crossings(s: Scene, road: PathPt[], river: PathPt[], half = 0.08
 /** plantação em faixas: pinta o chão e levanta fileiras */
 export function plot(s: Scene, x: number, z: number, w: number, d: number, ry: number, soil: string, crop: number | null, h: number) {
   const cell = h >= 0.05 ? 'thatch' : 'crop';
-  const c = Math.cos(ry), q = Math.sin(ry), n = Math.round(w / 0.062); if (s.f.claim(x, z, w, d, ry, { steep: 0.5 }) === null) return false;
+  const c = Math.cos(ry), q = Math.sin(ry), n = Math.round(w / 0.062);
+  // lavoura inteira dentro do contorno, com folga: canto para fora ficaria no ar
+  if ([-1, 1].some((i) => [-1, 1].some((j) => !s.inside(x + (i * w * c + j * d * q) / 2, z + (j * d * c - i * w * q) / 2, 0.12)))) return false;
+  if (s.f.claim(x, z, w, d, ry, { steep: 0.5 }) === null) return false;
   s.paint.push((g) => { g.translate(x, z); g.rotate(-ry); g.fillStyle = soil; g.fillRect(-w / 2, -d / 2, w, d); g.fillStyle = 'rgba(50,34,20,.28)'; for (let i = 0; i < n; i++) g.fillRect(-w / 2 + (i * w) / n, -d / 2, (w / n) * 0.4, d); });
   if (crop !== null) for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
     const u = -w / 2 + ((i + 0.5) * w) / n, y = (v: number) => s.f.at(x + u * c + v * q, z - u * q + v * c), v0 = (j / 4 - 0.5) * d * 0.97, v1 = ((j + 1) / 4 - 0.5) * d * 0.97, e = (w / n) * 0.36;
@@ -128,9 +131,9 @@ export function* mundo(seed: number): Steps<Scene> {
   // fazenda
   s.put(-3.12, 1.98, -0.25, 0.56, 0.4, sized(() => barn(s.b)), { steep: 0.4 }); s.put(-2.72, 2.14, 0, 0.2, 0.2, sized(() => silo(s.b)), { steep: 0.4 }); s.home(-3.45, 1.32, 0.9, { bw: 3, bd: 2, floors: 1, skin: 'plaster', tint: 0xfaf2e2, roof: 'thatch' });
   if (s.put(-2.85, 0.3, 0.7, 0.32, 0.32, sized(() => windmill(s.b)), { steep: 0.4 })) s.mills.push({ x: -2.85, y: f.at(-2.85, 0.3) + 0.46 * U, z: 0.3, ry: 0.7 });
-  const P: [number, number, number, number, number, string, number | null, number][] = [[-4.15, 1.05, 0.72, 0.7, 0.1, '#b59a4e', 0xffe08a, 0.05], [-4.2, 1.95, 0.66, 0.85, 0.06, '#6b5136', 0xbfe08a, 0.035], [-3.55, 2.6, 0.62, 0.62, 0.04, '#b59a4e', 0xf6cf74, 0.055], [-2.85, 2.75, 0.6, 0.6, 0.0, '#5f4731', 0xd6f0a0, 0.03], [-3.42, 0.85, 0.46, 0.46, 0.12, '#75583b', 0xa6d07a, 0.03], [-3.2, 3.32, 0.95, 0.5, 0.02, '#7a5b3c', null, 0], [-4.3, 0.25, 0.62, 0.62, 0.2, '#a98f4a', 0xffe49a, 0.05]];
+  const P: [number, number, number, number, number, string, number | null, number][] = [[-4.15, 1.05, 0.72, 0.7, 0.1, '#b59a4e', 0xffe08a, 0.05], [-3.97, 1.9, 0.48, 0.72, 0.06, '#6b5136', 0xbfe08a, 0.035], [-3.46, 2.56, 0.54, 0.56, 0.04, '#b59a4e', 0xf6cf74, 0.055], [-2.85, 2.75, 0.6, 0.6, 0.0, '#5f4731', 0xd6f0a0, 0.03], [-3.42, 0.85, 0.46, 0.46, 0.12, '#75583b', 0xa6d07a, 0.03], [-2.6, 3.32, 0.8, 0.46, 0.02, '#7a5b3c', null, 0], [-4.3, 0.25, 0.62, 0.62, 0.2, '#a98f4a', 0xffe49a, 0.05]];
   P.forEach(([x, z, w, d, ry, soil, crop, h]) => plot(s, x, z, w, d, ry, soil, crop, h)); const g0 = (x: number, z: number) => f.at(x, z);
-  [[-3.02, 2.35, -2.35, 2.42], [-2.35, 2.42, -2.3, 1.65], [-3.85, 1.5, -3.8, 2.25]].forEach(([a, b, c, d]) => fence(s.b, a, b, c, d, g0)); for (let i = 0; i < 9; i++) { const x = -2.75 + r() * 0.38, z = 1.55 + r() * 0.32; s.sheep.push({ x, y: g0(x, z), z, ry: r() * 6.28, s: U }); } f.pad({ x: -2.55, z: 1.72, rx: 0.26, block: true, power: 0 });
+  [[-3.02, 2.35, -2.35, 2.42], [-2.35, 2.42, -2.3, 1.65], [-3.69, 1.5, -3.66, 2.25]].forEach(([a, b, c, d]) => fence(s.b, a, b, c, d, g0)); for (let i = 0; i < 9; i++) { const x = -2.75 + r() * 0.38, z = 1.55 + r() * 0.32; s.sheep.push({ x, y: g0(x, z), z, ry: r() * 6.28, s: U }); } f.pad({ x: -2.55, z: 1.72, rx: 0.26, block: true, power: 0 });
   for (let i = 0; i < 7; i++) { const x = -2.75 - r() * 0.5, z = 2.36 + r() * 0.06; s.b.tube(x, g0(x, z), z, 0.032, 0.032, 0.055, 8, 'thatch', 0xffe2a0, 1, 'thatch', 0xffe2a0); }
   yield;
   // mina: refugo e cristais de minério; vigia no alto da estrada

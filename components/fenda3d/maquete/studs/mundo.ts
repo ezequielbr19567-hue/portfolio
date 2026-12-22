@@ -49,8 +49,23 @@ const inside = (x: number, z: number): boolean => {
   return Math.hypot(px, pz) <= N * (1.01 + 0.016 * Math.sin(a * 5 + 1) + 0.012 * Math.sin(a * 8));
 };
 
+/** Córrego da serra: nasce na neve e desce até a queda, no fim da linha. */
+const BROOK: readonly Pt[] = [[-15.5, -31], [-12, -29.5], [-8.5, -26.5], [-8.5, -23]];
+/** Distância ao córrego e altura da água ali (cai em degraus de 2). */
+function brook(x: number, z: number): { d: number; h: number; half: number } {
+  let d = 1e9, at = 0, len = 0;
+  for (let i = 1; i < BROOK.length; i++) {
+    const [ax, az] = BROOK[i - 1]!, [bx, bz] = BROOK[i]!, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (l * l))), q = Math.hypot(x - ax - dx * u, z - az - dz * u);
+    if (q < d) { d = q; at = len + l * u; }
+    len += l;
+  }
+  const left = len - at;
+  return { d, h: left < 3.6 ? 12 : left < 7.4 ? 14 : 16, half: left < 2 ? 1.6 : 1 };
+}
+
 /** Relevo, água, estradas e cor de cada célula. */
-function land(x: number, z: number): Cell {
+export function land(x: number, z: number): Cell {
   const px = x + 0.5, pz = z + 0.5, r = hash(x, z);
   let h = 0;
   for (const [mx, mz, R, H] of [[-18, -32, 17, 21], [-29, -23, 13, 14], [-3, -34, 12, 14], [-37, -13, 9, 8], [8, -38, 9, 8]] as const) {
@@ -59,10 +74,14 @@ function land(x: number, z: number): Cell {
   }
   // a serra desce perto da borda: de costas, encosta em degraus e não um paredão
   h = Math.min(h, Math.max(0, N - Math.hypot(px, pz)) * 2.2 + 2);
+  // encosta de pedra que segura o córrego e desce em degraus para os lados
+  const br = brook(px, pz), stream = br.d < br.half && pz < -23;
+  if (br.d < 9) h = Math.max(h, br.h + 2.9 - Math.max(0, br.d - br.half - 1) * 2.2 - hash(x >> 1, z) * 0.8 * (br.d > br.half + 1.2 ? 1 : 0));
   h = Math.floor(h / 2) * 2;
   // patamares planos para a mina e a cachoeira
   if (px > -29 && px < -19) { if (pz > -20) h = 0; else if (pz > -25) h = Math.max(h, 8); }
-  if (px > -13 && px < -5 && pz > -30) { if (pz > -23) h = 0; else h = Math.max(h, 12); }
+  if (pz > -23 && (Math.hypot(px + 9, pz + 20) < 5 || pz > -17)) h = 0;
+  if (stream) return { h: br.h, c: r < 0.2 ? 0x9fe2fa : 0x4cc4ee, side: 0xc4eefb, water: true, stud: false, free: false };
   // morro do castelo e sua rampa
   const hill = px > 13 && px < 31 && pz > -33 && pz < -15 && Math.hypot(Math.max(0, Math.abs(px - 22) - 6), Math.max(0, Math.abs(pz + 24) - 6)) < 3.2;
   if (hill) h = 7;
@@ -73,7 +92,6 @@ function land(x: number, z: number): Cell {
   if (hill && x >= 21 && x < 23 && z >= -18 && z < -15) return { h, c: 0xd9b27c, side: ROCK[1], stud: false, free: false };
 
   if (h > 0) {
-    if (!hill && px > -11 && px < -7 && pz > -31 && pz < -23) return { h: 12, c: 0x35bde6, side: ROCK[1], water: true, stud: false, free: false };
     const c = hill ? GRASS[x + z & 1]! : h >= 16 ? 0xf2f6ff : h >= 4 ? ROCK[Math.floor(r * 3)]! : GRASS[Math.floor(r * 3)]!;
     return { h, c, side: h >= 16 ? 0xcdd6e6 : ROCK[(h >> 1) % 3]!, stud: true, free: !hill && h < 8 };
   }
@@ -226,7 +244,7 @@ export function* mundo(k: Kit): Steps<void> {
   yield;
   // ---------------- cachoeira ----------------
   rect(-14, -23, -4, -15);
-  for (let x = -11; x < -7; x++) {
+  for (let x = -10; x < -7; x++) {
     B(x, WATER, -23, 1, 12 - WATER + 0.05, 0.35, x & 1 ? 0x6fd0f5 : 0x49bdee);
     for (let i = 0; i < 5; i++) {
       k.mover(0xeafaff, (t, m) => {
@@ -238,7 +256,7 @@ export function* mundo(k: Kit): Steps<void> {
   for (let i = 0; i < 10; i++) {
     k.mover(0xffffff, (t, m) => {
       const f = (t * 0.8 + i * 0.31) % 1, s = 1.1 * (1 - f * 0.6);
-      m.makeScale(s, s * 0.7, s).setPosition(-11 + (i % 5) + Math.sin(i * 7) * 0.4, WATER + f * 1.2, -22 + f * 1.6 + (i > 4 ? 0.8 : 0));
+      m.makeScale(s, s * 0.7, s).setPosition(-10.7 + (i % 5) * 0.9 + Math.sin(i * 7) * 0.4, WATER + f * 1.2, -22 + f * 1.6 + (i > 4 ? 0.8 : 0));
     });
   }
 

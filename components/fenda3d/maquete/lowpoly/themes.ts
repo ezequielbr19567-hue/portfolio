@@ -214,7 +214,7 @@ function ilha(w: World): void {
 
   // píer com pescador e bote amarrado
   const deckY = SAND + 0.04;
-  const zE = cz + R * 0.82, zEnd = Rw * 0.86;
+  const zE = cz + R * 0.82, zEnd = Rw * 0.72;
   pier(w, [[-R * 0.18, zE], [-R * 0.18, zEnd]], 0.46, deckY, WATER, w.foam, 1);
   const fisher = folk(rnd, 0x2f74c8, 0xf3f0e6);
   fisher.beam([0.09, 0.17, 0.02], [0.14, 0.5, 0.5], 0.01, 0.007, 0x6b432c);
@@ -321,7 +321,7 @@ function cidade(w: World): void {
 
   // farol numa ponta de pedra, à beira-mar
   const [lx, lz] = [-Rw * 0.74, cz - Rw * 0.36];
-  for (const [dx, dz, r, h] of [[0, 0, 0.42, 0.62], [0.34, 0.1, 0.27, 0.4], [-0.2, -0.24, 0.2, 0.34], [0.1, 0.36, 0.18, 0.28]] as const) crag(m, lx + dx, -1.08, lz + dz, r, h, 8);
+  for (const [dx, dz, r, h] of [[0, 0, 0.42, 0.62], [0.34, 0.1, 0.27, 0.4], [0.02, -0.3, 0.2, 0.34], [0.1, 0.36, 0.18, 0.28]] as const) crag(m, lx + dx, -1.08, lz + dz, r, h, 8);
   lighthouse(w, lx, -0.46, lz);
   // espuma em volta da rocha, recortada pela borda da base para não sobrar no ar
   const surf = ring(lx, -0.965, lz, 0.6, 0.6, 24, 0, rnd, 0.15).map(([px, py, pz]): V => { const k = Math.min(1, (Rw * 0.94) / Math.hypot(px, pz)); return [px * k, py, pz * k]; });
@@ -340,10 +340,10 @@ function cidade(w: World): void {
 
   // porto: cais da rua principal e um píer lateral
   const deckY = PAVE, zE = cz + R * 0.96;
-  pier(w, [[0, zE], [0, Rw * 0.91]], 0.36, deckY, WATER, w.foam, 1);
-  pier(w, [[-R * 0.62, cz + R * 0.76], [-R * 0.76, Rw * 0.82]], 0.26, deckY, WATER, w.foam, 1);
+  pier(w, [[0, zE], [0, Rw * 0.8]], 0.36, deckY, WATER, w.foam, 1);
+  pier(w, [[-R * 0.62, cz + R * 0.76], [-R * 0.68, Rw * 0.66]], 0.26, deckY, WATER, w.foam, 1);
   w.actors.push(floating(ship(rnd, 0xf4ede0, 0x2f8f8c, true), Rw * 0.4, Rw * 0.74, 0.35, 0.8, 1));
-  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, false), -Rw * 0.3, Rw * 0.82, 0.2, 0.7, 3));
+  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, false), -Rw * 0.22, Rw * 0.74, 0.2, 0.62, 3));
 
   // moradores: a porta tem uns 0,21 de altura
   const P = 0.45;

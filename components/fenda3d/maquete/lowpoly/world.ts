@@ -543,7 +543,7 @@ function port(w: World): void {
   m.box(0.14, -0.74, shore + 0.25, 0.07, 0.06, 0.07, 0xb98852, 0xd6a96c);
 
   // navios na água
-  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, true), -0.74, shore + 0.56, -Math.PI / 2 - 0.25, 0.45, 0));
+  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, true), -0.7, shore + 0.46, -Math.PI / 2 - 0.12, 0.36, 0));
   w.actors.push(floating(ship(rnd, 0xf1e6cc, 0x2f8f8c, true), 0.82, 3.66, 0.12, 0.34, 2));
   w.actors.push(floating(ship(rnd, 0xf4ede0, 0x2f6fd6, false), 0.01, shore + 0.36, -Math.PI / 2, 0.3, 4));
   w.actors.push(floating(ship(rnd, 0xf4ede0, 0xe8a23a, false), 0.8, 2.86, -Math.PI / 2 - 0.15, 0.26, 1));

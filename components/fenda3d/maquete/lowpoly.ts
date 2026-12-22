@@ -80,6 +80,10 @@ function makeSea(rnd: () => number, Rw: number, slab: Mesher) {
   return { geo, move };
 }
 
+/** Luz somada: a borda some pela transparência; cor preta opaca viraria mancha fora da base (o fundo da tela é transparente). */
+const GLOW = [0.22, 0.11, 0.024, 1], BEAM = [1, 0.73, 0.26, 0.63], BEAM_LEN = 1.08;
+const faded = (c: number[]) => [c[0], c[1], c[2], 0];
+
 function makePools(pools: V[], r: number): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [];
   for (const [x, y, z] of pools) {
@@ -87,12 +91,12 @@ function makePools(pools: V[], r: number): THREE.BufferGeometry {
     for (let i = 0; i < 12; i++) {
       const a = o[i], b = o[(i + 1) % 12];
       pos.push(x, y + 0.012, z, ...a, ...b);
-      col.push(0.22, 0.11, 0.024, 0, 0, 0, 0, 0, 0);
+      col.push(...GLOW, ...faded(GLOW), ...faded(GLOW));
     }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   return g;
 }
 
@@ -293,12 +297,13 @@ export function* steps(opts: Opts): Steps<Maquete> {
   if (w.beacon) {
     const pos: number[] = [], col: number[] = [];
     for (const s of [-1, 1]) {
-      pos.push(0, 0, 0, s * 1.5, 0.24, 0.1, s * 1.5, -0.24, 0.1, 0, 0, 0, s * 1.5, 0, 0.34, s * 1.5, 0, -0.34);
-      col.push(0.36, 0.27, 0.1, 0, 0, 0, 0, 0, 0, 0.36, 0.27, 0.1, 0, 0, 0, 0, 0, 0);
+      const x = s * BEAM_LEN;
+      pos.push(0, 0, 0, x, 0.19, 0, x, -0.19, 0, 0, 0, 0, x, 0, 0.26, x, 0, -0.26);
+      for (let i = 0; i < 2; i++) col.push(...BEAM, ...faded(BEAM), ...faded(BEAM));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     beam = new THREE.Mesh(own(g), poolMat);
     beam.position.set(...w.beacon);
     beam.visible = false;

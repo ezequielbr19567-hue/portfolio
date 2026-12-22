@@ -152,12 +152,12 @@ export function arena(b: Batch, r = 0.86) {
   const N = 30, sq = 0.84, inn = 0.5, hs = [0, 0.17, 0.34, 0.49];
   const at = (a: number, q: number, y: number): V => [Math.sin(a) * q, y, Math.cos(a) * q * sq];
   for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2, c = ((i + 1) / N) * Math.PI * 2, low = i >= 9 && i <= 15 ? 2 : 3, gate = i === 0 || i === N / 2;
-    for (let f = 0; f < low; f++) {
+    const a = (i / N) * Math.PI * 2, c = ((i + 1) / N) * Math.PI * 2, gate = i === 0 || i === N / 2;
+    for (let f = 0; f < 3; f++) {
       const o = r - f * 0.018; b.quad(at(a, o, f ? hs[f] : -0.12), at(c, o, f ? hs[f] : -0.12), at(c, o, hs[f + 1]), at(a, o, hs[f + 1]), gate && !f ? 'gate' : 'arcade', 0xf6ead2);
       b.quad(at(a, o + 0.014, hs[f + 1] - 0.012), at(c, o + 0.014, hs[f + 1] - 0.012), at(c, o + 0.014, hs[f + 1] + 0.012), at(a, o + 0.014, hs[f + 1] + 0.012), 'plain', 0xd9ccb0); b.quad(at(a, o + 0.014, hs[f + 1] + 0.012), at(c, o + 0.014, hs[f + 1] + 0.012), at(c, o - 0.05, hs[f + 1] + 0.012), at(a, o - 0.05, hs[f + 1] + 0.012), 'plain', 0xcbbd9f);
     }
-    const top = hs[low], ri = r - 0.09; b.quad(at(c, ri, top - 0.12), at(a, ri, top - 0.12), at(a, ri, top + 0.012), at(c, ri, top + 0.012), 'stone', 0xdccfb2);
+    const top = hs[3], ri = r - 0.09; b.quad(at(c, ri, top - 0.12), at(a, ri, top - 0.12), at(a, ri, top + 0.012), at(c, ri, top + 0.012), 'stone', 0xdccfb2);
     for (let s = 0; s < 2; s++) { const q0 = mixr(inn * r, ri, s / 2), q1 = mixr(inn * r, ri, (s + 1) / 2), y0 = 0.1 + (top - 0.22) * (s / 2), y1 = 0.1 + (top - 0.22) * ((s + 1) / 2); b.quad(at(a, q0, y0), at(c, q0, y0), at(c, q1, y1), at(a, q1, y1), 'seats', 0xffffff, [0, 0, 1, 1]); }
     b.quad(at(a, inn * r, -0.02), at(c, inn * r, -0.02), at(c, inn * r, 0.1), at(a, inn * r, 0.1), 'plank', 0xb58c66);
   }
