@@ -18,7 +18,7 @@ export function applyReality(next: Reality, also?: () => void) {
     writeCookie("reality", next);
     window.dispatchEvent(new CustomEvent("fenda:reality", { detail: next }));
   };
-  const still = html.dataset.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = html.dataset.motion === "off" || (html.dataset.motion !== "on" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const start = (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition;
   if (still || !start) {
     swap();

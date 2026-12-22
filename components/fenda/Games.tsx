@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Language, RobloxGame } from "@/config/portfolio";
 import { text } from "@/lib/i18n";
+import { cleanDescription } from "@/lib/pageContent";
 import { safeExternalUrl, safeMediaUrl } from "@/lib/urls";
 
 type LiveGame = { id: number; name?: string; visits?: number; playing?: number };
@@ -44,7 +45,7 @@ export default function Games({ language, games }: { language: Language; games: 
               {image && <img className="world-image" src={image} alt="" loading="lazy" decoding="async" />}
               <h3>{href ? <a href={href} target="_blank" rel="noopener noreferrer">{name}</a> : name}</h3>
               <p>{text(game.role, language)}</p>
-              <p>{text(game.contribution, language)}</p>
+              {cleanDescription(game.contribution, language) && <p>{cleanDescription(game.contribution, language)}</p>}
               <p className="game-numbers">
                 <span>{format(stats?.visits ?? game.manualVisits)} {t("visitas", "visits")}</span>
                 <span>{format(stats?.playing)} {t("jogando agora", "playing now")}</span>

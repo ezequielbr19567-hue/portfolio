@@ -16,6 +16,11 @@ export default function Intro({ language, children }: { language: Language; chil
   function close(withSound = false) {
     const html = document.documentElement;
     if (closing.current || html.dataset.intro !== "play") return;
+    // O CSS já a escondeu (aparelho lento): só limpa, sem tirar o foco de quem está navegando.
+    if (root.current && getComputedStyle(root.current).visibility === "hidden") {
+      delete html.dataset.intro;
+      return;
+    }
     closing.current = true;
     if (withSound && setSound(true)) window.dispatchEvent(new CustomEvent("fenda:risco"));
     root.current?.classList.add("leaving");

@@ -85,5 +85,14 @@ function load(file,mocks={}){
  assert.ok(!fs.existsSync(path.join(root,'public/brand.png')),'brand.png ainda existe');
  const walk=d=>fs.readdirSync(path.join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):[d+'/'+e.name]);
  for(const f of ['app','components','config','lib','public'].flatMap(walk))assert.ok(!/brand\.png|Simohayha931/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
+ // revisão final: rota pública sem dados do dono e textos de preenchimento
+ {const {defaultPortfolio}=load('config/portfolio.ts');const stored=structuredClone(defaultPortfolio);
+ stored.links.email='mailto:antigo@example.com';stored.owner.displayName='Dono de Teste';
+ const route=load('app/api/content/route.ts',{'@/lib/contentStore':{getPublicPortfolioContent:async()=>({content:stored,source:'saved'})}});
+ const body=await (await route.GET()).json();
+ assert.ok(!/antigo@|Dono de Teste|ezequielbrfilho/.test(JSON.stringify(body)),'rota pública expõe e-mail ou dono');
+ assert.equal(body.source,'saved');assert.ok(load('lib/contentValidation.ts').isPortfolioContent(body.content));assert.equal(stored.owner.displayName,'Dono de Teste');
+ const {cleanDescription}=load('lib/pageContent.ts');
+ for(const filler of ['Descreva este pacote.','Describe this package.','Descrição','Description'])assert.equal(cleanDescription(filler,'pt'),'',filler);}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -33,7 +33,7 @@ export function featuredImage(content: PortfolioContent, match: string): string 
 }
 
 /** Textos que o painel preenche sozinho em um item novo. */
-const PLACEHOLDERS = new Set(["Descreva este projeto.", "Describe this project.", "Descreva sua contribuição.", "Describe your contribution."]);
+const PLACEHOLDERS = new Set(["Descreva este projeto.", "Describe this project.", "Descreva sua contribuição.", "Describe your contribution.", "Descreva este pacote.", "Describe this package.", "Descrição", "Description", "Item incluso", "Included item"]);
 
 /** Construções da mais recente para a mais antiga; depois, os sistemas que têm título. */
 export function galleryItems(content: PortfolioContent): PortfolioCard[] {

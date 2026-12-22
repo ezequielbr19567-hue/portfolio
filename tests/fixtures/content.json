@@ -16,26 +16,95 @@
     "discord": "https://discord.com/users/1",
     "email": "mailto:antigo@example.com"
   },
-  "builderSkills": ["Mapas"],
-  "programmerSkills": ["Luau"],
+  "builderSkills": [
+    "Mapas"
+  ],
+  "programmerSkills": [
+    "Luau"
+  ],
   "builderProjects": [
-    { "title": "2022", "description": "Uma construção antiga.", "tags": ["Antigo"] },
-    { "title": "99 noites na Lua — 31/07/2025", "description": "Lobby de teste.", "tags": [], "video": "https://youtu.be/dQw4w9WgXcQ" },
-    { "title": "Build a Bunker  — 27/07/2025", "description": "Mapa de teste.", "tags": ["Stud"], "image": "/projects/exemplo.svg" },
-    { "title": "Disaster Map", "description": "Descreva este projeto.", "tags": [] }
+    {
+      "title": "  ",
+      "description": "",
+      "tags": []
+    },
+    {
+      "title": "2022",
+      "description": "Uma construção antiga.",
+      "tags": [
+        "Antigo"
+      ]
+    },
+    {
+      "title": "99 noites na Lua — 31/07/2025",
+      "description": "Lobby de teste.",
+      "tags": [],
+      "video": "https://youtu.be/dQw4w9WgXcQ"
+    },
+    {
+      "title": "Build a Bunker  — 27/07/2025",
+      "description": "Mapa de teste.",
+      "tags": [
+        "Stud"
+      ],
+      "image": "/projects/exemplo.svg"
+    },
+    {
+      "title": "Disaster Map",
+      "description": "Descreva este projeto.",
+      "tags": []
+    }
   ],
   "programmerProjects": [
-    { "title": { "pt": "Menu Inicial", "en": "" }, "description": "Menu de teste.", "tags": [] },
-    { "title": { "pt": "", "en": "" }, "description": "", "tags": [] }
+    {
+      "title": {
+        "pt": "Menu Inicial",
+        "en": ""
+      },
+      "description": "Menu de teste.",
+      "tags": []
+    },
+    {
+      "title": {
+        "pt": "",
+        "en": ""
+      },
+      "description": "",
+      "tags": []
+    }
   ],
   "prices": [
-    { "title": "Mapas pequenos.", "price": "R$ 80", "description": "Lobby.", "features": [] },
-    { "title": "Mapas médios.", "price": "R$ 150", "description": "Mapa médio.", "features": [] },
-    { "title": "Mapas grandes", "price": "R$ 250+", "description": "Mapa grande.", "features": [] },
-    { "title": "Sistemas", "price": "Negociamos no DM.", "description": "Sistemas em Luau.", "features": [] }
+    {
+      "title": "Mapas pequenos.",
+      "price": "R$ 80",
+      "description": "Lobby.",
+      "features": []
+    },
+    {
+      "title": "Mapas médios.",
+      "price": "R$ 150",
+      "description": "Mapa médio.",
+      "features": []
+    },
+    {
+      "title": "Mapas grandes",
+      "price": "R$ 250+",
+      "description": "Mapa grande.",
+      "features": []
+    },
+    {
+      "title": "Sistemas",
+      "price": "Negociamos no DM.",
+      "description": "Sistemas em Luau.",
+      "features": []
+    }
   ],
   "media": [
-    { "title": "", "type": "image", "url": "/projects/exemplo.svg" }
+    {
+      "title": " ",
+      "type": "image",
+      "url": "/projects/exemplo.svg"
+    }
   ],
   "games": []
 }

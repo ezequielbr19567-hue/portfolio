@@ -12,7 +12,8 @@ export default function Gallery({ language, items }: { language: Language; items
       <h2>{t("Mundos que construí", "Worlds I've built")}</h2>
       <ul className="worlds">
         {items.map((item, index) => {
-          const title = text(item.title, language) || text(item.title, language === "pt" ? "en" : "pt");
+          const title = (text(item.title, language).trim() || text(item.title, language === "pt" ? "en" : "pt")).trim();
+          const name = title || t(`Construção ${index + 1}`, `Build ${index + 1}`);
           const description = cleanDescription(item.description, language);
           const highlight = item.highlight ? text(item.highlight, language) : "";
           const details = [
@@ -26,11 +27,11 @@ export default function Gallery({ language, items }: { language: Language; items
           return (
             <li className="world" key={`${title}-${index}`}>
               <div className="world-media">
-                {item.image ? <ImageViewer src={item.image} alt={title} className="world-image" language={language} /> : null}
-                {item.video ? <VideoPlayer url={item.video} title={title} language={language} /> : null}
+                {item.image ? <ImageViewer src={item.image} alt={name} className="world-image" language={language} /> : null}
+                {item.video ? <VideoPlayer url={item.video} title={name} language={language} /> : null}
                 {!item.image && !item.video ? <IsletArt /> : null}
               </div>
-              <h3>{title}</h3>
+              {title && <h3>{title}</h3>}
               {highlight && <p className="world-highlight">{highlight}</p>}
               {description && <p>{description}</p>}
               {details.length > 0 && (

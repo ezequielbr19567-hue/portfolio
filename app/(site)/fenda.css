@@ -140,7 +140,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 [data-motion="off"] .anim { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .anim, .zefim.looping .zefim-art, .risco.laughing .risco-art { animation: none !important; }
+  :root:not([data-motion="on"]) .anim, :root:not([data-motion="on"]) .zefim.looping .zefim-art, :root:not([data-motion="on"]) .risco.laughing .risco-art { animation: none !important; }
   .btn:hover { transform: none; }
 }
 
@@ -264,7 +264,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 [data-motion="off"] .scene-art, [data-motion="off"] .zefim, [data-motion="off"] .risco, [data-motion="off"] .pin { translate: none; }
 [data-motion="off"] .zefim.looping .zefim-art, [data-motion="off"] .risco.laughing .risco-art { animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .scene-art, .zefim, .risco, .pin { translate: none !important; transition: none; }
+  :root:not([data-motion="on"]) .scene-art, :root:not([data-motion="on"]) .zefim, :root:not([data-motion="on"]) .risco, :root:not([data-motion="on"]) .pin { translate: none !important; transition: none; }
 }
 
 /* ---------- Tela de carregamento: a fenda se desenha, ri e abre a página ---------- */
@@ -356,3 +356,10 @@ html[data-intro="play"] #intro { display: block; position: fixed; inset: 0; z-in
 .site main > .section:last-child { padding-bottom: clamp(40px, 6vw, 72px); }
 .risco-dim::before { content: "12 m"; }
 .world-media { grid-template-columns: minmax(0, 1fr); }
+
+/* Sem mouse não há "passar por cima": os atalhos mostram o nome. */
+@media (hover: none) {
+  .pin-label { opacity: 1; pointer-events: auto; padding: 3px 8px; font-size: 0.7rem; }
+  .pin-extra { display: none; }
+  .pin-below .pin-label { bottom: auto; top: calc(100% + 2px); }
+}

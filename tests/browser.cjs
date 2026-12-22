@@ -153,6 +153,27 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.setViewportSize({width:1280,height:720});
  console.log('PASS axe in 3 realities, scene weight, keyboard start, 200% zoom');
 
+ // revisão final: conteúdo incompleto, prévia de /servicos, atalhos no toque, movimento e foco
+ await page.goto(base);await hydrated(page);
+ assert.equal(await page.locator('h2,h3').evaluateAll(list=>list.filter(e=>!e.textContent.trim()).length),0,'título vazio');
+ assert.equal(await page.locator('.imageTrigger').evaluateAll(list=>list.filter(e=>/:\s*$/.test(e.getAttribute('aria-label'))||!e.querySelector('img').alt.trim()).length),0,'imagem sem nome');
+ await page.goto(base+'/servicos');
+ const card=new URL(await page.locator('meta[property="og:image"]').getAttribute('content'));
+ const cardImage=await fetch(base+card.pathname+card.search);assert.equal(cardImage.headers.get('content-type'),'image/png');
+ {const c=await browser.newContext({locale:'pt-BR',viewport:{width:390,height:844},hasTouch:true,isMobile:true});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
+ const p=await c.newPage();await p.goto(base);await hydrated(p);
+ const boxes=await p.locator('.pin-label').evaluateAll(list=>list.map(e=>{const r=e.getBoundingClientRect();return {shown:getComputedStyle(e).opacity==='1'&&r.width>0,l:r.left,r:r.right,t:r.top,b:r.bottom}}));
+ assert.equal(boxes.length,3);assert.ok(boxes.every(b=>b.shown),'atalho sem rótulo no toque');assert.ok(boxes.every(b=>b.l>=0&&b.r<=390),'rótulo fora da tela');
+ for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)assert.ok(boxes[i].r<=boxes[j].l||boxes[j].r<=boxes[i].l||boxes[i].b<=boxes[j].t||boxes[j].b<=boxes[i].t,`rótulos ${i} e ${j} sobrepostos`);
+ await c.close();}
+ {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});const p=await c.newPage();await p.goto(base);await hydrated(p);await p.locator('html[data-motion="off"]').waitFor();
+ await p.getByRole('button',{name:'Movimento',exact:true}).click();
+ assert.notEqual(await p.locator('.anim').first().evaluate(e=>getComputedStyle(e).animationName),'none','Movimento ligado não move nada');await c.close();}
+ {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
+ await p.evaluate(()=>{document.getElementById('intro').style.visibility='hidden';document.querySelector('.hero-actions a').focus()});await p.keyboard.press('Escape');await p.waitForTimeout(700);
+ assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Ver projetos','intro terminada ainda rouba o foco');await c.close();}
+ console.log('PASS review fixes: blank titles, services card, touch pins, motion override, late intro');
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando

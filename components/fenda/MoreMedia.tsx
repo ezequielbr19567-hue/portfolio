@@ -11,7 +11,7 @@ export default function MoreMedia({ language, media }: { language: Language; med
       <h2>{heading}</h2>
       <ul className="more">
         {media.map((item, index) => {
-          const title = text(item.title, language);
+          const title = text(item.title, language).trim();
           const description = item.description ? cleanDescription(item.description, language) : "";
           const name = title || `${heading} ${index + 1}`;
           return (
