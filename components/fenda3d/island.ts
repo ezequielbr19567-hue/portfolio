@@ -67,7 +67,8 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     object.traverse((child) => {
       if (child instanceof THREE.Mesh && child.name !== "hit") bounds.expandByObject(child);
     });
-    const top = bounds.getCenter(new THREE.Vector3()).setY(bounds.max.y);
+    // Na casa, o alto da caixa é a fumaça: o atalho desce para o telhado.
+    const top = bounds.getCenter(new THREE.Vector3()).setY(id === "house" ? THREE.MathUtils.lerp(bounds.min.y, bounds.max.y, 0.55) : bounds.max.y);
     return { object, local: object.worldToLocal(top) };
   });
 
