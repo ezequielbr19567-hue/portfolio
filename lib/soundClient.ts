@@ -1,35 +1,24 @@
-import { readCookie, writeCookie } from "./cookie";
 import { EVENTS, listen, type FlightState } from "./events";
 import { parseReality } from "./reality";
 import { createSoundEngine, type SoundEngine } from "./sound";
 
-/** Um único motor por aba. Desligado na primeira visita; depois vale a escolha guardada. */
-export const SOUND_EVENT = "fenda:sound";
-const SOUND_COOKIE = "sound";
 /** Abaixo disto o voo não bate asa audível. */
 const FAST = 0.45;
 /** Só boceja quem dormiu mais que isto, em ms. */
 const NAP = 10_000;
+/** Um único motor por aba, criado no primeiro gesto. */
 let engine: SoundEngine | null = null;
 let on = false;
 /** Vídeos do site tocando agora. */
 const playing = new Set<Element>();
 let sweep: ReturnType<typeof setInterval> | undefined;
 
-/** Ligado agora, ou ligado numa visita anterior e à espera do primeiro gesto. */
-export const isSoundOn = () => on || readCookie(SOUND_COOKIE) === "on";
-
-/** Chame a partir de um clique: os navegadores só liberam áudio depois de um gesto. */
-export function setSound(next: boolean) {
+/** Só dentro de um gesto: antes disso os navegadores não liberam áudio. */
+function startSound() {
   engine ??= createSoundEngine(() => new AudioContext());
-  if (next) {
-    engine.setReality(parseReality(document.documentElement.dataset.reality));
-    engine.duck(playing.size > 0);
-  }
-  on = engine.setEnabled(next);
-  writeCookie(SOUND_COOKIE, on ? "on" : "off");
-  window.dispatchEvent(new CustomEvent(SOUND_EVENT));
-  return on;
+  engine.setReality(parseReality(document.documentElement.dataset.reality));
+  engine.duck(playing.size > 0);
+  on = engine.setEnabled(true);
 }
 
 /** Abaixa o ambiente enquanto houver vídeo; um vídeo retirado da página não avisa, então conferimos. */
@@ -48,13 +37,12 @@ function refresh() {
 
 /** Liga o som aos acontecimentos da página; devolve a função que desliga a escuta. */
 export function listenForSounds() {
-  // Quem já ligou o som: ele volta no primeiro clique, toque ou tecla.
-  const resume = (event: Event) => {
-    if (readCookie(SOUND_COOKIE) !== "on" || (on && engine?.isRunning())) return;
-    // O botão de som decide sozinho, e Esc não libera áudio no navegador.
-    if ((event.target as Element | null)?.closest?.("[data-sound-toggle]")) return;
+  // Liga no primeiro clique, toque ou tecla; se o navegador recusar, o próximo gesto tenta de novo.
+  const start = (event: Event) => {
+    if (on && engine?.isRunning()) return;
+    // Esc não libera áudio no navegador.
     if ((event as KeyboardEvent).key === "Escape") return;
-    setSound(true);
+    startSound();
   };
   const pop = (event: Event) => {
     if ((event.target as Element | null)?.closest?.(".btn, .pin, .switch button, .toggle")) engine?.play("pop");
@@ -88,10 +76,10 @@ export function listenForSounds() {
   };
 
   const events: [EventTarget, string, EventListener, boolean?][] = [
-    [document, "click", resume, true],
-    [document, "pointerup", resume, true],
-    [document, "touchend", resume, true],
-    [document, "keydown", resume, true],
+    [document, "click", start, true],
+    [document, "pointerup", start, true],
+    [document, "touchend", start, true],
+    [document, "keydown", start, true],
     [document, "click", pop],
     [document, "visibilitychange", visibility],
     // Eventos de mídia não sobem: só a captura os enxerga.

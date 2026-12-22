@@ -14,14 +14,18 @@ const arrange=({hour,still})=>{
  if(!still)return;const mark=()=>{if(document.documentElement)document.documentElement.dataset.still='1';return document.documentElement};
  if(!mark())new MutationObserver((_,o)=>{if(mark())o.disconnect()}).observe(document,{childList:true});
 };
-const pick=reality=>({name:'reality-pick',value:reality+'.99999999999999',url:base});
+// Leva o relógio da página até a hora `h`, como quem volta para a aba.
+const turnTo=(p,h)=>p.evaluate(h=>{window.setHour(h);document.dispatchEvent(new Event('visibilitychange'))},h);
+// Guarda os contextos de áudio e o primeiro ganho (o volume geral) de cada um.
+const spyAudio=()=>{window.audio=[];const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audio.push(this)}createGain(){const g=super.createGain();this.master??=g;return g}}};
 async function ready(url){for(let i=0;i<80;i++){try{await fetch(url);return}catch{await new Promise(r=>setTimeout(r,250))}}}
 const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
 (async()=>{
  await ready(base);
  const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
  const plainContext=browser.newContext.bind(browser);
- browser.newContext=async({hour=12,still=false,...options}={})=>{const c=await plainContext(options);await c.addInitScript(arrange,{hour,still});return c};
+ // tantas páginas em um minuto passariam do limite de visitas da API: aqui elas não contam
+ browser.newContext=async({hour=12,still=false,...options}={})=>{const c=await plainContext(options);await c.addInitScript(arrange,{hour,still});await c.route('**/api/visit',r=>r.fulfill({json:{visits:null,configured:false}}));return c};
 
  // cabeçalhos de segurança e APIs protegidas
  const response=await fetch(base);
@@ -42,19 +46,37 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await page.locator('#titulo').innerText(),'Ezequiel Brasil Pothin Filho');
  await page.getByRole('button',{name:'EN',exact:true}).click();await page.locator('html[lang="en"]').waitFor();
  await page.getByRole('button',{name:'PT',exact:true}).click();await page.locator('html[lang="pt-BR"]').waitFor();
- console.log('PASS language switch');
+ // sem escolha guardada vale o idioma do aparelho; quem escolhe outro continua com ele
+ for(const [locale,lang,go,maps] of [['en-US','en','See projects','Roblox maps'],['en-GB','en','See projects','Roblox maps'],['pt-BR','pt-BR','Ver projetos','Mapas para Roblox'],['pt-PT','pt-BR','Ver projetos','Mapas para Roblox']])for(const phone of [{},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
+  const c=await browser.newContext({locale,...phone});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();
+  await p.goto(base);await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),lang,locale);await p.getByRole('link',{name:go}).waitFor();
+  await p.goto(base+'/servicos');await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),lang,locale);assert.equal(await p.locator('h1').innerText(),maps);
+  assert.ok(!(await c.cookies()).some(k=>k.name==='lang'),'o idioma do aparelho virou escolha');
+  if(locale==='en-US'){await p.getByRole('button',{name:'PT',exact:true}).click();await p.locator('html[lang="pt-BR"]').waitFor();await p.reload();await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),'pt-BR');}
+  await c.close();}
+ console.log('PASS language: follows the device, keeps the choice');
 
- // realidades: seletor e personagens 3D
+ // realidades: só a hora troca; o Risco reage ao toque e a fenda só espia
  const settled=(p,v)=>p.waitForFunction(v=>document.documentElement.dataset.reality===v&&!('switching' in document.documentElement.dataset),v);
- await page.getByRole('radio',{name:'Vazio'}).click();await settled(page,'vazio');
- await page.reload();await hydrated(page);await settled(page,'vazio');
- await page.getByRole('radio',{name:'Céu'}).click();await settled(page,'ceu');
- await island(page);
+ const reality=()=>page.locator('html').getAttribute('data-reality');
+ for(const path of ['','/servicos']){await page.goto(base+path);await hydrated(page);
+  assert.equal(await page.locator('.realities, input[type="radio"]').count(),0,'ainda há seletor de realidade');assert.equal(await page.getByRole('button',{name:/^(Som|Sound)$/}).count(),0,'ainda há botão de som');
+  assert.equal(await page.getByText(/^(Céu|Vazio|Planta)$/).count(),0);assert.equal(await reality(),'ceu');}
+ await page.goto(base);await hydrated(page);await island(page);
  assert.equal(await page.locator('.island-stage canvas').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+ await page.evaluate(()=>{window.log=[];for(const n of ['risco','tinido','reality'])addEventListener('fenda:'+n,()=>window.log.push(n))});
  const poke=page.getByRole('button',{name:'Cutucar o Risco'});
- await poke.click();await settled(page,'vazio');await poke.press('Enter');await settled(page,'planta');await poke.click();await settled(page,'ceu');
+ await poke.click();await page.waitForFunction(()=>window.log.includes('tinido'),null,{timeout:6000});await poke.press('Enter');await poke.click();
+ assert.equal(await page.evaluate(()=>window.log.filter(n=>n==='risco').length),3);
+ // o toque direto nele, dentro da ilha
+ {const laughs=()=>page.evaluate(()=>window.log.filter(n=>n==='risco').length),b=await page.locator('.island-stage canvas').boundingBox(),before=await laughs();let hit=false;
+  for(let y=.55;y<.95&&!hit;y+=.08)for(let x=.15;x<.6&&!hit;x+=.08){const at=[b.x+b.width*x,b.y+b.height*y];if(!await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('.island-stage canvas'),at))continue;await page.mouse.click(...at);hit=await laughs()>before;}
+  assert.ok(hit,'tocar o Risco na ilha não faz nada');}
  await page.getByRole('button',{name:'Chamar o Zefim'}).click();
- await page.getByLabel('Abrir a fenda').fill('90');assert.equal(await page.getByLabel('Abrir a fenda').inputValue(),'90');
+ for(const v of ['100','0','90']){await page.getByLabel('Abrir a fenda').fill(v);assert.equal(await page.getByLabel('Abrir a fenda').inputValue(),v);}
+ {await page.getByLabel('Abrir a fenda').fill('0');await page.locator('.island-stage').scrollIntoViewIfNeeded();const b=await page.locator('.island-stage canvas').boundingBox();await page.mouse.move(b.x+20,b.y+b.height-20);await page.mouse.down();await page.mouse.move(b.x+b.width-20,b.y+b.height-20,{steps:8});await page.mouse.up();
+ assert.ok(Number(await page.getByLabel('Abrir a fenda').inputValue())>60,'arrastar não abre a fenda');}
+ await page.waitForTimeout(300);assert.equal(await reality(),'ceu');assert.ok(!(await page.evaluate(()=>window.log)).includes('reality'),'algo além da hora trocou a realidade');
  const frames=()=>page.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
  const f0=await frames();await page.waitForTimeout(600);assert.ok(await frames()>f0+3,'3D parado com movimento ligado');
  await page.setViewportSize({width:320,height:700});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral em 320px');
@@ -65,8 +87,8 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  {const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)}});const p=await c.newPage();await p.goto(base);await hydrated(p);
  await p.locator('.island3d[data-state="fallback"]').waitFor();assert.ok(await p.locator('.island-art .poster-ceu').evaluate(e=>e.complete&&e.naturalWidth>0),'sem WebGL a imagem some');await c.close();}
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
- const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar ao pedido').first().check();assert.deepEqual(be,[]);await blocked.close();
- console.log('PASS realities, 3D island, still scenes for tests, no WebGL, 320px, blocked storage');
+ const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await settled(bp,'ceu');await bp.mouse.click(5,400);await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar ao pedido').first().check();assert.deepEqual(be,[]);await blocked.close();
+ console.log('PASS no theme or sound controls, Risco and rift keep the reality, 3D island, still scenes for tests, no WebGL, 320px, blocked storage');
 
  // provas, projetos, contato
  await page.goto(base);await hydrated(page);
@@ -98,32 +120,31 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  console.log('PASS gallery, extra media, games hidden, database failure');
 
  // tela de carregamento
- const open=async(url=base,opts={})=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{window.audioCount=0;const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audioCount++}}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
- let p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Pular'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
- assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');assert.equal(await p.evaluate(()=>window.audioCount),0);
+ const open=async(url=base,opts={})=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(spyAudio);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
+ const audio=p=>p.evaluate(()=>window.audio.map(a=>a.state)),volume=p=>p.evaluate(()=>window.audio[0].master.gain.value);
+ let p=await open();await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Entrar']);await p.locator('#intro button').click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
+ assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');assert.deepEqual(await audio(p),['running']);
  await p.reload();assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
- p=await open();await p.locator('#intro[data-ready]').waitFor();await p.keyboard.press('Escape');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});await p.context().close();
+ p=await open();await p.locator('#intro[data-ready]').waitFor();await p.keyboard.press('Escape');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});assert.deepEqual(await audio(p),[]);await p.context().close();
  p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
- p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Entrar com som'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
- assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');await p.context().close();
+ p=await open(base,{locale:'en-US'});await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Enter']);await p.context().close();
  p=await open(base+'/#contato');assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
  // quem pede menos movimento no aparelho recebe a mesma abertura, sem botão de movimento
  p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'play');
  assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'intro-hover');assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
  await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
- console.log('PASS loading screen: skip, esc, auto, sound, same for reduced motion, not on hash');
+ console.log('PASS loading screen: one button, esc, auto, same for reduced motion, not on hash');
 
- // som
- p=await open(base+'/#titulo');await hydrated(p);const sound=p.getByRole('button',{name:'Som',exact:true});
- assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await p.evaluate(()=>window.audioCount),0);
- await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),1);
- await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Cutucar o Risco'}).click();await p.getByRole('button',{name:'Chamar o Zefim'}).click();assert.equal(await p.evaluate(()=>window.audioCount),1);
- // a escolha vale depois de recarregar; o áudio só volta no primeiro gesto
- await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),0);
- await p.mouse.click(5,400);assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await sound.getAttribute('aria-pressed'),'true');
- await sound.click();await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
- await p.context().close();
- console.log('PASS sound off by default, one audio context, choice kept');
+ // som: liga sozinho no primeiro gesto, em qualquer lugar e em qualquer página; a escolha antiga não conta
+ for(const [path,gesture,opts] of [['/#titulo',p=>p.mouse.click(5,400)],['/#titulo',p=>p.keyboard.press('a')],['/servicos',p=>p.mouse.click(5,400)],['/servicos',p=>p.touchscreen.tap(5,400),{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]]){
+  p=await open('about:blank',opts);await p.context().addCookies([{name:'sound',value:'off',url:base}]);await p.goto(base+path);await hydrated(p);await p.waitForTimeout(300);assert.deepEqual(await audio(p),[],'áudio antes do gesto');
+  await gesture(p);await p.waitForFunction(()=>window.audio[0]?.state==='running',null,{timeout:3000});await gesture(p);await p.waitForTimeout(900);assert.deepEqual(await audio(p),['running']);
+  const loud=await volume(p);assert.ok(loud>0.05&&loud<=0.2,'volume '+loud);assert.ok(!(await p.context().cookies()).some(k=>k.name==='sound'),'cookie de som ficou');
+  // aba escondida cala; ao voltar, soa de novo
+  const hide=v=>p.evaluate(v=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>v});document.dispatchEvent(new Event('visibilitychange'))},v);
+  await hide(true);await p.waitForTimeout(900);assert.ok(await volume(p)<0.01,'aba escondida e tocando');await hide(false);await p.waitForTimeout(900);assert.ok(await volume(p)>0.05,'voltou muda');
+  await p.reload();await hydrated(p);assert.deepEqual(await audio(p),[]);await gesture(p);assert.equal((await audio(p)).length,1);await p.context().close();}
+ console.log('PASS sound starts on the first gesture anywhere, one context, quiet, silent when hidden');
 
  // interação na ilha
  await page.goto(base);await hydrated(page);await island(page);
@@ -155,6 +176,10 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
  await c.grantPermissions(['clipboard-read','clipboard-write']);await p.getByRole('button',{name:'Copiar pedido'}).click();await p.getByText('Pedido copiado.').waitFor();
  assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/Mapas pequenos.*Estimativa/);
+ // pacote sem estilo de mapa não tem maquete, e marcá-lo não troca a que está à vista
+ {const systems=p.locator('.price',{has:p.getByRole('heading',{name:'Sistemas',exact:true})});assert.equal(await p.locator('.price').count(),4);assert.equal(await p.getByRole('button',{name:'Ver maquete'}).count(),3);assert.equal(await systems.getByRole('button',{name:'Ver maquete'}).count(),0,'Sistemas tem maquete');
+ await p.getByRole('button',{name:'Ver maquete'}).nth(1).click();const label=await p.locator('.maquette canvas').getAttribute('aria-label');await systems.getByLabel('Adicionar ao pedido').check();
+ assert.match(label,/Mapas médios/);assert.equal(await p.locator('.maquette canvas').getAttribute('aria-label'),label);assert.equal(await p.locator('.price.chosen').count(),3);}
  await c.close();console.log('PASS services page: separate, no personal data, package builder, discord, review form');}
 
  // maquetes: cada pacote e cada estilo monta, de dia e de noite, sem erro
@@ -176,17 +201,17 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  // acessibilidade e peso
  const {default:AxeBuilder}=require('@axe-core/playwright');
  await page.evaluate(()=>sessionStorage.setItem('intro-seen','1'));
- for(const r of ['ceu','vazio','planta'])for(const url of ['/','/servicos']){
-  await ctx.addCookies([pick(r)]);await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');
-  assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);}
- await ctx.addCookies([pick('ceu')]);await page.goto(base);await hydrated(page);
+ for(const [r,hour] of [['ceu',12],['vazio',22]])for(const url of ['/','/servicos']){
+  const c=await browser.newContext({locale:'pt-BR',hour});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const page=await c.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');assert.equal(await page.locator('html').getAttribute('data-reality'),r);
+  assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);await c.close();}
+ await page.goto(base);await hydrated(page);
  assert.ok(await page.locator('.island-stage').evaluate(e=>e.outerHTML.length)<=150000);
  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
  // zoom de 200% (metade da largura em pixels CSS) sem rolagem lateral
  await page.setViewportSize({width:640,height:360});
  for(const url of ['/','/servicos']){await page.goto(base+url);await hydrated(page);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=640),'rolagem lateral '+url);}
  await page.setViewportSize({width:1280,height:720});
- console.log('PASS axe in 3 realities, scene weight, keyboard start, 200% zoom');
+ console.log('PASS axe by day and night, scene weight, keyboard start, 200% zoom');
 
  // revisão final: conteúdo incompleto, prévia de /servicos, atalhos no toque, movimento e foco
  await page.goto(base);await hydrated(page);
@@ -201,9 +226,9 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(boxes.length,3);assert.ok(boxes.every(b=>b.shown),'atalho sem rótulo no toque');assert.ok(boxes.every(b=>b.l>=0&&b.r<=390),'rótulo fora da tela');
  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)assert.ok(boxes[i].r<=boxes[j].l||boxes[j].r<=boxes[i].l||boxes[i].b<=boxes[j].t||boxes[j].b<=boxes[i].t,`rótulos ${i} e ${j} sobrepostos`);
  await c.close();}
- {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});await c.addCookies([{name:'motion',value:'off',url:base},{name:'reality',value:'planta',url:base}]);
+ {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});await c.addCookies([['motion','off'],['reality','planta'],['reality-pick','vazio.99999999999999'],['sound','off']].map(([name,value])=>({name,value,url:base})));
  const p=await c.newPage();await p.goto(base);await hydrated(p);await island(p);assert.equal(await p.locator('html').getAttribute('data-reality'),'ceu','cookie antigo ainda vale');
- assert.deepEqual((await c.cookies()).map(k=>k.name).filter(n=>n==='motion'||n==='reality'),[]);assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
+ assert.deepEqual((await c.cookies()).map(k=>k.name).filter(n=>n!=='lang'),[]);assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
  const n=await framesOf(p);await p.waitForTimeout(700);assert.ok(await framesOf(p)>n+3,'pedir menos movimento parou a ilha');
  assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]),['smooth','0.2s']);await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
@@ -224,7 +249,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
 
  // achados da revisão: abertura, ilha, abertura da fenda, maquete no celular
  {const fails=[];const open=async(opts={},seen=true)=>{const c=await browser.newContext({locale:'pt-BR',...opts});if(seen)await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});return c.newPage()};
- let p=await open({},false);await p.goto(base);await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Pular'}).focus();await p.waitForTimeout(4500);
+ let p=await open({},false);await p.goto(base);await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Entrar',exact:true}).focus();await p.waitForTimeout(4500);
  if(!await p.locator('#intro').isVisible())fails.push('abertura fecha com o foco do teclado dentro dela');
  else{await island(p);const [drawn,width]=await p.locator('.island-stage canvas').evaluate(e=>[e.dataset.drawn,String(e.width)]);if(drawn!==width)fails.push(`ilha em branco atrás da abertura (${drawn} de ${width})`);}
  await p.context().close();
@@ -233,7 +258,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  p=await open();await p.goto(base);await hydrated(p);await island(p);await p.evaluate(()=>window.scrollTo(0,500));await p.waitForTimeout(400);
  if(Number(await p.getByLabel('Abrir a fenda').inputValue())<=20)fails.push('o controle não acompanha a abertura pela rolagem');await p.context().close();
  p=await open({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await p.goto(base+'/servicos');await hydrated(p);
- await p.getByRole('button',{name:'Ver maquete'}).nth(3).click();await p.waitForTimeout(900);
+ await p.getByRole('button',{name:'Ver maquete'}).nth(2).click();await p.waitForTimeout(900);
  const view=await p.locator('.maquette canvas').boundingBox();if(!view||view.y+view.height<120||view.y>724)fails.push('ver maquete não mostra a maquete no celular');
  await p.getByLabel('Adicionar ao pedido').nth(3).check();await p.getByLabel('Adicionar ao pedido').nth(3).scrollIntoViewIfNeeded();await p.waitForTimeout(400);
  const sum=await p.locator('.builder-total').boundingBox();if(!sum||sum.y>844||sum.y+sum.height<0)fails.push('total fora da tela ao marcar no celular');await p.context().close();
@@ -249,28 +274,25 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  for(let i=0;i<10;i++){await p.keyboard.press('Tab');await p.waitForTimeout(350);const bad=await p.evaluate(()=>{const e=document.activeElement;if(!e.closest('.builder > .prices'))return null;const r=e.getBoundingClientRect(),s=document.querySelector('.builder-summary').getBoundingClientRect();return r.bottom>s.top+2&&r.top<s.bottom?e.textContent.trim()||'caixa':null});if(bad)hidden.push(bad)}
  assert.deepEqual(hidden,[],width+'px');await c.close();}console.log('PASS mobile order summary: keyboard focus stays visible');}
 
- // noite sozinha: já abre no Vazio, vira com a página aberta e respeita a escolha até a próxima virada
+ // noite sozinha: já abre no Vazio e vira com a página aberta
  {const enter=async(options,path='')=>{const c=await browser.newContext({locale:'pt-BR',...options});
  await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};window.seen=[];const look=()=>{const r=document.querySelector('.site h1')&&document.documentElement.dataset.reality;if(r&&window.seen.at(-1)!==r)window.seen.push(r);requestAnimationFrame(look)};look()});
  const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+path);await hydrated(p);return p;};
- const chosen=p=>p.locator('.realities input:checked').inputValue();const now=p=>p.locator('html').getAttribute('data-reality');
- const at=(p,h)=>p.evaluate(h=>{window.setHour(h);document.dispatchEvent(new Event('visibilitychange'))},h);
+ const now=p=>p.locator('html').getAttribute('data-reality');
+ const at=turnTo;
  for(const path of ['','/servicos'])for(const [hour,want] of [[19,'vazio'],[3,'vazio'],[6,'ceu'],[18,'ceu']]){const p=await enter({hour},path);
-  await p.waitForTimeout(200);assert.deepEqual(await p.evaluate(()=>window.seen),[want],`${hour}h ${path}: piscou`);assert.equal(await chosen(p),want);
-  assert.ok(!(await p.context().cookies()).some(k=>k.name==='reality-pick'),'a hora virou escolha');await p.context().close();}
+  await p.waitForTimeout(200);assert.deepEqual(await p.evaluate(()=>window.seen),[want],`${hour}h ${path}: piscou`);
+  assert.deepEqual(await p.context().cookies(),[],'a hora virou escolha');await p.context().close();}
  // às 19h anoitece na frente da pessoa; às 6h amanhece
- let p=await enter({hour:18});await at(p,19);await settled(p,'vazio');assert.equal(await chosen(p),'vazio');await at(p,6);await settled(p,'ceu');
+ let p=await enter({hour:18});await at(p,19);await settled(p,'vazio');await at(p,6);await settled(p,'ceu');
  // atualizar a página pelo React (troca de idioma) não desfaz a noite
  await at(p,19);await settled(p,'vazio');await p.getByRole('button',{name:'EN',exact:true}).click();await p.locator('html[lang="en"]').waitFor();assert.equal(await now(p),'vazio');await p.context().close();
- // a escolha sobrevive a recarregar e vence na virada, inclusive a Planta
- p=await enter({hour:20});await p.getByRole('radio',{name:'Planta'}).click();await settled(p,'planta');await p.reload();await hydrated(p);assert.deepEqual(await p.evaluate(()=>window.seen),['planta']);assert.equal(await chosen(p),'planta');
- await at(p,23);await p.waitForTimeout(200);assert.equal(await now(p),'planta');
- const expires=(await p.context().cookies()).find(k=>k.name==='reality-pick').expires-Date.now()/1000;assert.ok(expires>35000&&expires<=36000,'cookie vence em '+expires);await p.context().close();
- p=await enter({hour:12});await p.getByRole('radio',{name:'Planta'}).click();await settled(p,'planta');await at(p,19);await settled(p,'vazio');await p.context().close();
+ // uma escolha guardada pela versão antiga do site não segura a noite
+ p=await enter({hour:12});await p.context().addCookies([{name:'reality-pick',value:'ceu.99999999999999',url:base}]);await p.addInitScript(()=>window.setHour(20));await p.reload();await hydrated(p);await p.waitForTimeout(200);assert.deepEqual(await p.evaluate(()=>window.seen),['vazio']);await p.context().close();
  // quem está escrevendo não é interrompido
  p=await enter({hour:18},'/servicos');await p.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:[],average:null,count:0}}));await p.reload();await hydrated(p);await p.locator('.reviewDisclosure > summary').click();const nick=p.getByLabel('Nick / nome');await nick.fill('Teste');assert.ok(await nick.evaluate(e=>e===document.activeElement));await at(p,19);await p.waitForTimeout(200);assert.equal(await now(p),'ceu');
  await nick.blur();await at(p,19);await settled(p,'vazio');await p.context().close();
- console.log('PASS automatic night: no flash, turn with page open, manual pick until next turn');}
+ console.log('PASS automatic night: no flash, turn with page open, old picks ignored');}
 
  // descanso: a ilha acalma sem gestos por 12 s e acorda com qualquer gesto; parada, ainda mostra a realidade nova
  for(const [path,where] of [['','.island-stage canvas'],['/servicos','.character3d canvas'],['/servicos','.maquette canvas']]){const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base+path);await hydrated(p);await p.locator(where).scrollIntoViewIfNeeded();
@@ -334,20 +356,16 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   for(const y of [0,900,2000]){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),y);await p.waitForTimeout(700);
    const over=await p.evaluate(()=>{const r=document.createRange(),texts=[...document.querySelectorAll('.site :is(h1,h2,h3,p,li,a,button)')].map(e=>{r.selectNodeContents(e);return r.getBoundingClientRect()});
     return [...document.querySelectorAll('.risco-stars i:not([data-covered])')].filter(i=>{const s=i.getBoundingClientRect();return texts.some(t=>t.width&&s.right>t.left&&s.left<t.right&&s.bottom>t.top&&s.top<t.bottom)}).length});assert.equal(over,0,`estrela sobre texto em ${width}px, ${y}`);}
-  await p.locator('.realities label',{hasText:'Céu'}).click().catch(()=>p.getByRole('radio',{name:'Céu'}).check({force:true}));await settled(p,'ceu');assert.equal(await p.locator('.risco-stars').isVisible(),false,'estrela de dia');await p.context().close();}
+  await turnTo(p,6);await settled(p,'ceu');assert.equal(await p.locator('.risco-stars').isVisible(),false,'estrela de dia');await p.context().close();}
  console.log('PASS night opens by itself with stars off the text, day has none');
 
- // som ligado por toda parte: nenhum erro, um só contexto, volta depois de recarregar
+ // som por toda parte: nenhum erro, um só contexto, atravessa o anoitecer
  {const p=await fly('',{hour:18});const noise=[];p.on('console',m=>m.type()==='error'&&noise.push(m.text()));
-  await p.evaluate(()=>{window.audioCount=0;const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audioCount++}}});
-  await p.getByRole('button',{name:'Som',exact:true}).click();
-  for(const r of ['Vazio','Planta','Céu']){await p.getByRole('radio',{name:r}).click();await settled(p,{Vazio:'vazio',Planta:'planta','Céu':'ceu'}[r]);
+  await p.evaluate(spyAudio);await p.mouse.click(640,5);assert.deepEqual(await p.evaluate(()=>window.audio.map(a=>a.state)),['running']);
+  for(const [hour,want] of [[19,'vazio'],[6,'ceu'],[19,'vazio']]){await turnTo(p,hour);await settled(p,want);
    await p.evaluate(()=>{const e=(n,detail)=>window.dispatchEvent(new CustomEvent('fenda:'+n,{detail}));for(const state of ['loose','follow','perch','sleep','follow','return','home'])e('voo',{state});for(const n of ['pirueta','corta','tinido','risada','zefim','risco'])e(n);e('rapido',{speed:1});for(let index=0;index<24;index++)e('estrela',{index})});await p.waitForTimeout(500);}
-  await p.evaluate(()=>{window.setHour(19);document.dispatchEvent(new Event('visibilitychange'))});await settled(p,'vazio');await p.waitForTimeout(1900);
-  assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true','anoiteceu e o som parou');assert.equal(await p.evaluate(()=>window.audioCount),1);
-  await p.goto(base+'/servicos');await hydrated(p);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');
-  await p.getByRole('button',{name:'Som',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'false','um clique desliga');
-  assert.deepEqual(noise,[]);await p.context().close();console.log('PASS sound: every event in 3 realities without errors, survives nightfall and page change');}
+  await p.waitForTimeout(1900);assert.deepEqual(await p.evaluate(()=>window.audio.map(a=>[a.state,a.master.gain.value>0.05])),[['running',true]],'anoiteceu e o som parou');
+  assert.deepEqual(noise,[]);await p.context().close();console.log('PASS sound: every event by day and night without errors, survives nightfall');}
 
  // sem botão de movimento, em nenhuma página nem largura, e sem o CSS de movimento reduzido
  for(const path of ['','/servicos'])for(const width of [390,1280])for(const reducedMotion of ['no-preference','reduce']){const p=await fly(path,{viewport:{width,height:800},reducedMotion});
@@ -407,8 +425,8 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  // abertura com o celular deitado: tudo cabe sem rolar
  for(const [width,height] of [[568,320],[667,375],[844,390],[932,430]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
   const boxes=await p.locator('.intro-name, .intro-flyer, .intro-actions button').evaluateAll(l=>l.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}));
-  assert.equal(boxes.length,4);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
- console.log('PASS loading screen fits a phone on its side');
+  assert.equal(boxes.length,3);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
+ console.log('PASS loading screen fits a phone on its side');}
 
 
  // === novas seções do site entram acima desta linha ===

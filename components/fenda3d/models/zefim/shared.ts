@@ -1,8 +1,9 @@
-// Caixa de ferramentas do diorama: escultura (SDF), chanfros macios, um único material com três realidades.
+// Caixa de ferramentas do diorama: escultura (SDF), chanfros macios.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export type Reality = 'ceu' | 'vazio' | 'planta';
+import type { Reality } from '@/lib/reality';
+export type { Reality };
 export type V3 = [number, number, number];
 type Paint = THREE.ColorRepresentation | ((p: THREE.Vector3, n: THREE.Vector3, out: THREE.Color) => void);
 type Fx = [number, number, number, number] | ((p: THREE.Vector3, out: THREE.Vector4) => void);
@@ -178,95 +179,3 @@ export function sculpt(f: Sdf, min: V3, max: V3, h: number): THREE.BufferGeometr
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(T);
   return g;
 }
-
-// ---------- material único: dia, noite e planta ----------
-export type Uniforms = Record<string, { value: unknown }>;
-export interface MatOpts { vertexHead?: string; vertex?: string; normal?: string; fragHead?: string; frag?: string; emissive?: string; rough?: number; transparent?: boolean; night?: THREE.ColorRepresentation; rim?: number; side?: THREE.Side }
-const MODE: Record<Reality, number> = { ceu: 0, vazio: 1, planta: 2 };
-
-export class Rig {
-  uniforms: Uniforms = { uMode: { value: 0 }, uTime: { value: 0 } };
-  reality: Reality;
-  private geos = new Set<THREE.BufferGeometry>(); private mats = new Set<THREE.Material>();
-  private solids: { mesh: THREE.Mesh; mat: THREE.Material; angle: number; line?: THREE.LineSegments; vertex: MatOpts }[] = [];
-  private extras: (() => void)[] = [];
-  private specs = new Map<THREE.Material, MatOpts>();
-  private lines = new Map<THREE.Material, THREE.LineBasicMaterial>();
-  constructor(reality: Reality, uniforms: Uniforms = {}) { this.reality = reality; Object.assign(this.uniforms, uniforms); }
-
-  material(o: MatOpts = {}): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: o.rough ?? 0.52, metalness: 0, transparent: !!o.transparent, side: o.side ?? THREE.FrontSide, depthWrite: !o.transparent });
-    const night = new THREE.Color(o.night ?? 0x6a5bd0);
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, { uNight: { value: night }, uRim: { value: o.rim ?? 1 } });
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', `#include <common>\nattribute vec4 aFx; varying vec4 vFx; varying vec3 vObj; uniform float uTime;\n${o.vertexHead ?? ''}`)
-        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.normal ?? ''}`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFx = aFx; vObj = position;\n${o.vertex ?? ''}`);
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec4 vFx; varying vec3 vObj; uniform float uTime, uMode, uRim; uniform vec3 uNight;\n${o.fragHead ?? ''}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          ${o.frag ?? ''}
-          vec3 paint = diffuseColor.rgb; float lum = dot(paint, vec3(.3,.59,.11));
-          if (uMode > 1.5) diffuseColor.rgb = mix(vec3(.010,.050,.150), vec3(.026,.120,.310), sqrt(lum));
-          else if (uMode > .5) paint.b += paint.g * .6 * (1. - paint.r), diffuseColor.rgb = mix(paint, vec3(lum), .22) * uNight * .72 + vec3(.022,.0,.055);`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          { float fres = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 3.);
-            if (uMode > 1.5) { totalEmissiveRadiance += vec3(.42,.78,1.) * (smoothstep(.3,.95,fres) * .6 * uRim + vFx.x * .16);
-              if (vFx.w < -.5) { float c = vObj.z * 8.; float g = abs(fract(c) - .5) / max(fwidth(c), 1e-4); totalEmissiveRadiance += vec3(.30,.62,.9) * (1. - smoothstep(.4, 1.3, g)) * .5; } }
-            else if (uMode > .5) { totalEmissiveRadiance += paint * vFx.x * 1.25 + vec3(.52,.24,1.) * fres * .55 * uRim; }
-            else { totalEmissiveRadiance += paint * vFx.x * .3 + (paint * .5 + vec3(.5,.42,.32) * .3) * fres * .5 * uRim; }
-            ${o.emissive ?? ''} }`);
-    };
-    m.customProgramCacheKey = () => 'toy' + (o.vertexHead ?? '') + (o.vertex ?? '') + (o.normal ?? '') + (o.fragHead ?? '') + (o.frag ?? '') + (o.emissive ?? '');
-    this.mats.add(m); this.specs.set(m, o); return m;
-  }
-
-  mesh(geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, angle = 32): THREE.Mesh {
-    const mesh = new THREE.Mesh(geo, mat); parent.add(mesh); this.geos.add(geo);
-    this.solids.push({ mesh, mat, angle, vertex: this.specs.get(mat) ?? {} }); return mesh;
-  }
-  own(x: { dispose(): void }) { this.extras.push(() => x.dispose()); return x; }
-
-  set(r: Reality) {
-    this.reality = r; this.uniforms.uMode.value = MODE[r];
-    for (const s of this.solids) {
-      if (r === 'planta' && !s.line && s.angle < 180) s.line = this.trace(s.mesh, s.mat, s.angle, s.vertex);
-      if (s.line) s.line.visible = r === 'planta';
-    }
-  }
-  /** Linhas de planta: EdgesGeometry, com aFx copiado para acompanhar a mesma deformação da malha. */
-  private trace(mesh: THREE.Mesh, mat: THREE.Material, angle: number, o: MatOpts) {
-    const src = mesh.geometry, eg = new THREE.EdgesGeometry(src, angle), pos = src.attributes.position, fx = src.attributes.aFx, map = new Map<string, number>();
-    const key = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) => `${Math.round(a.getX(i) * 1e4)},${Math.round(a.getY(i) * 1e4)},${Math.round(a.getZ(i) * 1e4)}`;
-    if (fx) {
-      for (let i = 0; i < pos.count; i++) map.set(key(pos, i), i);
-      const ep = eg.attributes.position, f = new Float32Array(ep.count * 4);
-      for (let i = 0; i < ep.count; i++) { const k = map.get(key(ep, i)); if (k !== undefined) f.set([fx.getX(k), fx.getY(k), fx.getZ(k), fx.getW(k)], i * 4); }
-      // peças esculpidas (w = -1) ficam só com contorno e curvas de nível, sem arestas soltas
-      const keepP: number[] = [], keepF: number[] = [];
-      for (let i = 0; i < ep.count; i += 2) if (!(f[i * 4 + 3] < -0.5 && f[i * 4 + 7] < -0.5)) for (const j of [i, i + 1]) { keepP.push(ep.getX(j), ep.getY(j), ep.getZ(j)); keepF.push(f[j * 4], f[j * 4 + 1], f[j * 4 + 2], f[j * 4 + 3]); }
-      eg.setAttribute('position', new THREE.Float32BufferAttribute(keepP, 3)); eg.setAttribute('aFx', new THREE.Float32BufferAttribute(keepF, 4));
-    }
-    let lm = this.lines.get(mat);
-    if (!lm) {
-      lm = new THREE.LineBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.8 });
-      lm.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, this.uniforms);
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aFx; uniform float uTime;\n${o.vertexHead ?? ''}`)
-          .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertex ?? ''}`);
-      };
-      lm.customProgramCacheKey = () => 'toyline' + (o.vertexHead ?? '') + (o.vertex ?? '');
-      this.lines.set(mat, lm); this.mats.add(lm);
-    }
-    const line = new THREE.LineSegments(eg, lm); line.raycast = () => {}; line.frustumCulled = mesh.frustumCulled; mesh.add(line); this.geos.add(eg); return line;
-  }
-  dispose() { this.geos.forEach((g) => g.dispose()); this.mats.forEach((m) => m.dispose()); this.extras.forEach((f) => f()); this.geos.clear(); this.mats.clear(); this.extras.length = 0; }
-}
-
-/** GLSL do outro universo, visto pelas frestas do Risco e da ilha. */
-export const BEYOND = `float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-      float stars(vec2 p, float k){ vec2 g=floor(p), f=fract(p)-.5; float r=h21(g); vec2 o=vec2(fract(r*17.),fract(r*53.))-.5; return step(k,r)*smoothstep(.16,.0,length(f-o*.6)); }
-      vec3 beyond(vec2 p, vec2 v){ vec2 q=p-v*.35; float a=sin(q.x*3.1+uTime*.35+sin(q.y*4.+uTime*.2))*.5+.5, b=sin(q.y*6.-q.x*2.+uTime*.27+a*2.)*.5+.5;
-        vec3 c=mix(vec3(.10,.01,.30),vec3(.95,.06,.50),a*a*.85); c=mix(c,vec3(.30,.12,1.),b*.45); c+=vec3(1.,.45,.75)*pow(a*b,4.)*.9;
-        c+=vec3(1.,.9,1.)*(stars((p-v*.55)*11.,.80)+stars((p-v*1.0)*17.,.84)*.7); return c; }`;

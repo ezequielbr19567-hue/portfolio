@@ -10,7 +10,7 @@ const C = {
   cream: '#fff1da', coral: '#ff7b5a', teal: '#27b3a6', amber: '#ffb42e', violet: '#7b4ad0', red: '#d9364a', navy: '#2f3f7a', glass: '#6fd0ee', wood: '#b9753c', wood2: '#8a5230', white: '#fffaf0', concrete: '#cfd0dc', concrete2: '#9a9bb4', dark: '#2b2148', leaf: '#4fb653', leaf2: '#a5dc58', pink: '#ff8fb0',
 };
 
-// ---------- planta baixa ----------
+// ---------- traçado do chão ----------
 const outline = (a: number): P2 => { const r = 1 + 0.05 * Math.sin(3 * a + 1) + 0.035 * Math.sin(5 * a + 0.4); return [3.15 * r * Math.cos(a), 2.3 * r * Math.sin(a)]; };
 const A_FRONT = 1.86, A_BACK = -1.28; // pontas do sorriso
 const CRACK: P2[] = (() => {
@@ -317,11 +317,11 @@ export function create(opts: { reality: Reality }) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42,.80,.98), smoothstep(.35,1.,abs(vFx.z))*.8); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.90,.98,1.), max(foam*.9, smoothstep(2.85,3.4,vFx.w)*.75)); }
       else if (vFx.y > 1.5) { float k = sin(vFx.w*34.-uFlow*2.2); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.97,1.), smoothstep(.55,.8,k)*.75); }`,
     // noite: metade pessoal puxa para o verde-azulado, a dos jogos para o violeta; a rachadura banha a grama
-    emissive: `if (uMode > .5 && uMode < 1.5) { bool grass = vFx.y > .5 && vFx.y < 1.5; float side = 0.; if (grass) side = vFx.w < -1.5 ? 1. : -1.; else if (vFx.y < .5 && abs(vFx.z) < .01 && vFx.w > .5) side = vFx.w > 1.5 ? 1. : -1.;
+    emissive: `if (uMode > .5) { bool grass = vFx.y > .5 && vFx.y < 1.5; float side = 0.; if (grass) side = vFx.w < -1.5 ? 1. : -1.; else if (vFx.y < .5 && abs(vFx.z) < .01 && vFx.w > .5) side = vFx.w > 1.5 ? 1. : -1.;
       if (side < -.5) diffuseColor.rgb *= vec3(.8,1.85,.95); else if (side > .5) diffuseColor.rgb *= vec3(1.55,.68,1.2);
       if (grass) totalEmissiveRadiance += vec3(.55,.02,.36) * vFx.z * vFx.z * .3; }`,
   });
-  const core = rig.material({ side: THREE.DoubleSide, rim: 0, fragHead: BEYOND, frag: 'diffuseColor.rgb = vec3(.02,0.,.05);', emissive: `{ vec2 v = normalize(vViewPosition).xy; vec2 p = vec2(vObj.z*.9, vObj.y + vObj.x*.7); float e = vFx.y; if (uMode > 1.5) totalEmissiveRadiance = vec3(.05,.20,.42)*(.4+.6*e); else totalEmissiveRadiance = beyond(p, v)*1.05 + vec3(1.,.35,.75)*pow(e,3.)*1.1; }` });
+  const core = rig.material({ side: THREE.DoubleSide, rim: 0, fragHead: BEYOND, frag: 'diffuseColor.rgb = vec3(.02,0.,.05);', emissive: `{ vec2 v = normalize(vViewPosition).xy; vec2 p = vec2(vObj.z*.9, vObj.y + vObj.x*.7); float e = vFx.y; totalEmissiveRadiance = beyond(p, v)*1.05 + vec3(1.,.35,.75)*pow(e,3.)*1.1; }` });
 
   const group = new THREE.Group(), isle = new THREE.Group(), L = new THREE.Group(), R = new THREE.Group(); group.name = 'ilha'; group.add(isle); isle.add(L, R); isle.position.y = 0.25;
   // copa de árvore e nuvem saem do mesmo barro
@@ -336,13 +336,13 @@ export function create(opts: { reality: Reality }) {
   leftProps(left, blob); rightProps(right, blob); blob.dispose();
   left.base = new THREE.Matrix4(); right.base = new THREE.Matrix4();
   crumbs(left, [[-2.95, -1.0, 0.9, 0.2], [-2.2, -1.9, -0.6, 0.15]], 3); crumbs(right, [[1.25, -2.0, 2.0, 0.2], [2.0, -2.55, 1.5, 0.12]], 8);
-  rig.mesh(left.fuse(), mat, L, 22); rig.mesh(right.fuse(), mat, R, 22);
+  rig.mesh(left.fuse(), mat, L); rig.mesh(right.fuse(), mat, R);
 
   const spot = (name: string, parent: THREE.Object3D) => { const g = new THREE.Group(); g.name = name; parent.add(g); return g; };
   const gTower = spot('tower', L), gHouse = spot('house', L), gBunker = spot('bunker', R), bk = bunker();
-  rig.mesh(tower(), mat, gTower, 28); rig.mesh(house(), mat, gHouse, 28); rig.mesh(bk.body, mat, gBunker, 28);
+  rig.mesh(tower(), mat, gTower); rig.mesh(house(), mat, gHouse); rig.mesh(bk.body, mat, gBunker);
   const hinge = new THREE.Group(); bk.hinge.decompose(hinge.position, hinge.quaternion, hinge.scale); gBunker.add(hinge);
-  const lid = rig.mesh(bk.lid, mat, hinge, 28);
+  const lid = rig.mesh(bk.lid, mat, hinge);
 
   // alvos de toque maiores, invisíveis (o raycast ignora material.visible); usar intersectObjects(..., true) e subir até o grupo
   const ghost = new THREE.MeshBasicMaterial({ visible: false }); rig.own(ghost);
@@ -352,7 +352,7 @@ export function create(opts: { reality: Reality }) {
 
   // blocos que levitam, prestes a encaixar
   const fl = new Kit(); fl.box(0.266, 0.266, 0.266, 0.035, 0, 0, 0, C.amber, 0.9); fl.box(0.2, 0.2, 0.2, 0.03, 0.42, 0.24, 0.12, '#ff6f91', 0.7, 0.3, 0.5, 0.2);
-  const lift = rig.mesh(fl.fuse(), mat, R, 28);
+  const lift = rig.mesh(fl.fuse(), mat, R);
 
   // miolo da rachadura: véu do outro universo, fechado (chão, pontas e fundo) e preso às duas metades + cristais
   const cn = CRACK.length, lv: [number, number, number][] = [[0, 0.95, 0.72], [-0.9, 0.82, 0.3], [-1.5, 0.59, 0], [-2.2, 0.3, 0], [-2.75, 0.08, 0]];
@@ -362,13 +362,13 @@ export function create(opts: { reality: Reality }) {
   const vid = (r: number, i: number, s: number) => r * cn * 2 + i * 2 + s, quad = (a: number, b: number, c: number, d: number) => I.push(a, b, c, b, d, c);
   for (let i = 0; i < cn - 1; i++) { quad(vid(0, i, 0), mid0 + i, vid(0, i + 1, 0), mid0 + i + 1); quad(mid0 + i, vid(0, i, 1), mid0 + i + 1, vid(0, i + 1, 1)); quad(vid(4, i, 0), vid(4, i, 1), vid(4, i + 1, 0), vid(4, i + 1, 1)); }
   for (const i of [0, cn - 1]) for (let r = 0; r < lv.length - 1; r++) quad(vid(r, i, 0), vid(r, i, 1), vid(r + 1, i, 0), vid(r + 1, i, 1));
-  let m = 0; const veil = rig.mesh(skin(geom(new Array(nv * 3).fill(0), I), '#ff4fc0', (_p, o) => { o.set(1, E[m++], 0, 0); }), core, isle, 200);
+  let m = 0; const veil = rig.mesh(skin(geom(new Array(nv * 3).fill(0), I), '#ff4fc0', (_p, o) => { o.set(1, E[m++], 0, 0); }), core, isle);
   const cr = new Kit(), rr = rng(44); for (let i = 1; i < cn - 1; i++) { const p = CRACK[i], s = 0.045 + rr() * 0.06, g = new THREE.OctahedronGeometry(1, 0); cr.add(g, ['#ff7fd0', '#c79bff', '#ffe3fb'][i % 3], at(p[0], 0.02 + rr() * 0.42, p[1], rr() * 3, rr() * 3, rr() * 3, s, s * 1.8, s), [1.4, 0, 0, 0]); }
-  const shards = rig.mesh(cr.fuse(), mat, isle, 20);
+  const shards = rig.mesh(cr.fuse(), mat, isle);
 
   const clouds: THREE.Mesh[] = [], spots: [number, number, number, number, number][] = [[-2.75, -1.75, 1.35, 0.92, 0.3], [2.85, -2.3, 1.15, 0.8, -0.35], [-1.5, -2.35, -1.75, 0.85, 0.2], [2.9, 1.7, -1.6, 0.5, 0.1]];
   // a nuvem da queda d'água (índice 1) anda junto com a metade direita
-  spots.forEach(([x, y, z, s, ry], i) => { const c = rig.mesh(cloudGeo, mat, i === 1 ? R : group, 200); c.position.set(x, y - (i === 1 ? 0.15 : 0), z); c.rotation.y = ry; c.scale.setScalar(s); clouds.push(c); });
+  spots.forEach(([x, y, z, s, ry], i) => { const c = rig.mesh(cloudGeo, mat, i === 1 ? R : group); c.position.set(x, y - (i === 1 ? 0.15 : 0), z); c.rotation.y = ry; c.scale.setScalar(s); clouds.push(c); });
 
   const chord = new THREE.Vector2(CRACK[cn - 1][0] - CRACK[0][0], CRACK[cn - 1][1] - CRACK[0][1]).normalize(), nx = chord.y, nz = -chord.x;
   let open = 0;

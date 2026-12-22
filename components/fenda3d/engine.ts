@@ -31,7 +31,7 @@ export type ViewerOptions = {
   onPace?(average: number): void;
 };
 
-const SUN: Record<Reality, [number, number, number]> = { ceu: [0xfff2dd, 0x8a7a66, 2.2], vazio: [0xc9b6ff, 0x3a2470, 1.6], planta: [0xffffff, 0x1b4f8c, 1.4] };
+const SUN: Record<Reality, [number, number, number]> = { ceu: [0xfff2dd, 0x8a7a66, 2.2], vazio: [0xc9b6ff, 0x3a2470, 1.6] };
 
 /** Sem gesto por este tempo, a ilha, o Zefim de /servicos e a maquete descansam. */
 const CALM_AFTER = 12_000;

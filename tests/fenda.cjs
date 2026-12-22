@@ -31,13 +31,10 @@ function load(file,mocks={}){
  assert.equal(pickLanguage(undefined,'fr-FR,en-US;q=0.8,pt;q=0.7'),'en');
  assert.equal(pickLanguage('xx','ja'),'pt');
  const {parseReality,REALITIES}=load('lib/reality.ts');
- assert.deepEqual([...REALITIES],['ceu','vazio','planta']);
+ assert.deepEqual([...REALITIES],['ceu','vazio']);assert.equal(parseReality('planta'),'ceu');
  assert.equal(parseReality('vazio'),'vazio');assert.equal(parseReality('<x>'),'ceu');assert.equal(parseReality(undefined),'ceu');
 
- // realidades: arraste e contraste
- const {dragResult}=load('lib/reality.ts');
- assert.equal(dragResult('ceu',0.61),'vazio');assert.equal(dragResult('ceu',0.6),'ceu');
- assert.equal(dragResult('vazio',0.9),'ceu');assert.equal(dragResult('planta',1),'planta');
+ // realidades: contraste
  const css=fs.readFileSync(path.join(root,'app/(site)/fenda.css'),'utf8');
  const lum=h=>{const c=[0,2,4].map(i=>parseInt(h.slice(1+i,3+i),16)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
  const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+0.05)/(y+0.05)};
@@ -77,7 +74,7 @@ function load(file,mocks={}){
  let created=0;const node=()=>new Proxy(function(){},{get:(_,k)=>k==='then'?undefined:k===Symbol.toPrimitive?()=>0:node(),apply:()=>node(),set:()=>true});
  const engine=createSoundEngine(()=>{created++;return node()});
  engine.setReality('vazio');engine.laugh();engine.play('pop');assert.equal(created,0);
- assert.equal(engine.setEnabled(true),true);engine.laugh();engine.play('chirp');engine.play('whoosh');engine.setReality('planta');engine.setReality('ceu');assert.equal(engine.setEnabled(false),false);engine.setEnabled(true);assert.equal(created,1);
+ assert.equal(engine.setEnabled(true),true);engine.laugh();engine.play('chirp');engine.play('whoosh');engine.setReality('vazio');engine.setReality('ceu');assert.equal(engine.setEnabled(false),false);engine.setEnabled(true);assert.equal(created,1);
  assert.ok(MASTER_GAIN<=0.2);assert.equal(createSoundEngine(()=>{throw new Error('sem áudio')}).setEnabled(true),false);engine.dispose();
  // marca
  assert.ok(!fs.existsSync(path.join(root,'public/brand.png')),'brand.png ainda existe');
@@ -136,25 +133,24 @@ function load(file,mocks={}){
  for(const f of ['app','components','lib'].flatMap(walk).filter(f=>/\.(tsx?|css)$/.test(f)))
   assert.ok(!/prefers-reduced-motion|data-motion|dataset\.motion|Ativar movimento|Reduzir movimento/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  assert.ok(!fs.existsSync(path.join(root,'components/fenda/MotionToggle.tsx')));
- // noite sozinha das 19h às 6h; a escolha da pessoa vale até a próxima virada
- {const {realityForHour,nextTurn,pickValue,parsePick,PICK_COOKIE}=load('lib/reality.ts');
+ // noite sozinha das 19h às 6h; escolhas guardadas por versões antigas não valem mais
+ {const {realityForHour,nextTurn}=load('lib/reality.ts');
  for(let h=0;h<24;h++)assert.equal(realityForHour(h),h>=19||h<6?'vazio':'ceu',h+'h');
  const at=(d,h,m=0)=>new Date(2026,11,d,h,m);
  for(const [from,to] of [[at(22,12),at(22,19)],[at(22,18,59),at(22,19)],[at(22,19),at(23,6)],[at(22,23,30),at(23,6)],[at(23,0),at(23,6)],[at(23,5,59),at(23,6)],[at(23,6),at(23,19)],[at(31,20),new Date(2027,0,1,6)]])
   assert.equal(nextTurn(from).getTime(),to.getTime(),String(from));
- assert.equal(parsePick(pickValue('planta',1000),999),'planta');assert.equal(parsePick(pickValue('planta',1000),1000),null);
- for(const bad of [undefined,'','planta','xx.9999','planta.abc','planta.99 '])assert.equal(parsePick(bad,1),null,String(bad));
  // antes da pintura
  const {REALITY_SCRIPT}=load('lib/realityScript.ts');
  const paint=(date,cookie='')=>{const html={dataset:{reality:'ceu'}},written=[];const doc={documentElement:html,get cookie(){if(cookie===null)throw 1;return cookie},set cookie(v){written.push(v)}};
   new Function('document','Date',REALITY_SCRIPT)(doc,class extends Date{constructor(){super(date)}static now(){return +date}});return {reality:html.dataset.reality,written};};
  for(let h=0;h<24;h++)assert.equal(paint(at(22,h)).reality,realityForHour(h),h+'h');
- const until=nextTurn(at(22,20)).getTime();
- assert.equal(paint(at(22,20),`a=1; ${PICK_COOKIE}=${pickValue('ceu',until)}`).reality,'ceu');
- assert.equal(paint(at(23,7),`${PICK_COOKIE}=${pickValue('planta',until)}`).reality,'ceu');
  assert.equal(paint(at(22,20),null).reality,'vazio');
- const old=paint(at(22,12),'reality=planta; motion=off');assert.equal(old.reality,'ceu');
- for(const name of ['reality','motion'])assert.ok(old.written.some(v=>v.startsWith(name+'=;')&&/max-age=0/.test(v)),name+' não foi apagado');}
+ const old=paint(at(22,20),'reality=planta; reality-pick=ceu.99999999999999; motion=off; sound=off');assert.equal(old.reality,'vazio','escolha antiga ainda vale');
+ for(const name of ['reality','reality-pick','motion','sound'])assert.ok(old.written.some(v=>v.startsWith(name+'=;')&&/max-age=0/.test(v)),name+' não foi apagado');}
+ // sem seletor de realidade, sem botão de som e sem a terceira realidade; as maquetes ficam de fora desta conta
+ for(const gone of ['components/fenda/RealityPicker.tsx','components/fenda/SoundToggle.tsx','components/fenda/Controls.tsx','lib/realityNames.ts','public/art/ilha-planta.webp'])assert.ok(!fs.existsSync(path.join(root,gone)),gone+' ainda existe');
+ for(const f of ['app','components','lib','config'].flatMap(walk).filter(f=>/\.(tsx?|css)$/.test(f)&&!f.startsWith('components/fenda3d/maquete/')))
+  assert.ok(!/planta|blueprint|cianotipia|data-sound-toggle/i.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  // descanso: avisa uma vez ao parar e uma vez ao voltar
  {const {mock}=require('node:test');mock.timers.enable({apis:['setTimeout']});
  globalThis.window=new EventTarget();const {watchIdle}=load('lib/idle.ts');const log=[];

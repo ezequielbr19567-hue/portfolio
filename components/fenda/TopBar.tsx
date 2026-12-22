@@ -1,5 +1,5 @@
 import type { Language } from "@/config/portfolio";
-import Controls from "./Controls";
+import LanguageSwitch from "./LanguageSwitch";
 
 export default function TopBar({ language }: { language: Language }) {
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
@@ -12,7 +12,7 @@ export default function TopBar({ language }: { language: Language }) {
         <a href="/#contato">{t("Contato", "Contact")}</a>
         <a href="/servicos">{t("Jogos", "Games")}</a>
       </nav>
-      <Controls language={language} />
+      <LanguageSwitch language={language} />
     </header>
   );
 }

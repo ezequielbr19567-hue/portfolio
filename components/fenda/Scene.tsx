@@ -5,7 +5,7 @@ import IslandPins from "./IslandPins";
 
 export default function Scene({ language }: { language: Language }) {
   // Fotos da própria cena 3D: seguram o lugar até ela carregar e servem quando não há WebGL.
-  // As das outras realidades ficam escondidas e, por isso, não são baixadas.
+  // A da outra realidade fica escondida e, por isso, não é baixada.
   const art = REALITIES.map((reality) => (
     <img key={reality} className={`poster poster-${reality}`} src={`/art/ilha-${reality}.webp`} alt="" loading="lazy" width={960} height={700} />
   ));

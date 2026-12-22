@@ -78,25 +78,25 @@
       "title": "Mapas pequenos.",
       "price": "R$ 80",
       "description": "Lobby.",
-      "features": []
+      "features": ["Stud-Style", "Semi-Realismo", "Low Poly", "Realismo"]
     },
     {
       "title": "Mapas médios.",
       "price": "R$ 150",
       "description": "Mapa médio.",
-      "features": []
+      "features": ["Stud-Style", "Semi-Realismo", "Low Poly", "Realismo"]
     },
     {
       "title": "Mapas grandes",
       "price": "R$ 250+",
       "description": "Mapa grande.",
-      "features": []
+      "features": ["Stud-Style", "Semi-Realismo", "Low Poly", "Realismo"]
     },
     {
       "title": "Sistemas",
       "price": "Negociamos no DM.",
       "description": "Sistemas em Luau.",
-      "features": []
+      "features": ["Lógica de gameplay"]
     }
   ],
   "media": [

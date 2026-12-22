@@ -94,7 +94,6 @@ const LAYERS: Record<Reality, Layer[]> = {
   // air: [centro do filtro, Q, volume, quanto o centro balança]
   ceu: [{ air: [480, 0.7, 0.3, 220] }],
   vazio: [{ air: [520, 0.7, 0.34, 210] }, { drone: ["sine", 55, 0.18] }, { drone: ["triangle", 82.4, 0.05] }],
-  planta: [{ drone: ["sine", 110, 0.1] }, { air: [900, 0.5, 0.035, 120] }],
 };
 
 /** Todo o som é sintetizado aqui: nenhum arquivo de áudio para baixar. */

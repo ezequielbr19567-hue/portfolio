@@ -159,51 +159,11 @@ const MAKERS: Record<Reality, Record<string, Maker>> = {
       });
     },
   },
-  planta: {
-    // Traços de lápis no papel.
-    lapis: (random) => {
-      const list: [number, number, number][] = [];
-      let at = 0;
-      const count = whole(random, 3, 6);
-      for (let i = 0; i < count; i++) {
-        const length = between(random, 0.11, 0.24);
-        list.push([at, length, between(random, 0.08, 0.14)]);
-        at += length + between(random, 0.03, 0.1);
-      }
-      return [{ wave: "noise", at: 0, freq: [[0, between(random, 2600, 3600)], [at, between(random, 2600, 3600)]],
-        env: pulses(list), filter: { type: "bandpass", q: 1.4 }, pan: between(random, -0.4, 0.4) }];
-    },
-    // A régua desliza e encosta.
-    regua: (random) => {
-      const slide = between(random, 0.3, 0.55);
-      return [
-        { wave: "noise", at: 0, freq: [[0, 1400], [slide, 2600]], env: [[0, 0], [slide * 0.6, 0.07], [slide, 0]], filter: { type: "bandpass", q: 2.5 } },
-        { wave: "triangle", at: slide + 0.04, freq: [[0, 950], [0.05, 700]], env: pluck(0.07, 0.16, 0.004) },
-      ];
-    },
-    carimbo: (random) => [
-      { wave: "sine", at: 0, freq: [[0, between(random, 190, 230)], [0.13, 90]], env: pluck(0.16, 0.32) },
-      { wave: "noise", at: 0, freq: [[0, between(random, 1200, 1800)]], env: pluck(0.07, 0.18, 0.004), filter: { type: "bandpass", q: 1 } },
-    ],
-    papel: (random) => {
-      const length = between(random, 0.4, 0.8);
-      return [{ wave: "noise", at: 0, freq: [[0, 1500], [length, between(random, 4000, 5500)]],
-        env: [[0, 0], [length * 0.4, 0.09], [length * 0.55, 0.03], [length * 0.75, 0.07], [length, 0]],
-        filter: { type: "highpass", q: 0.6 }, pan: between(random, -0.5, 0.5) }];
-    },
-    compasso: (random) => {
-      const count = whole(random, 2, 3);
-      return Array.from({ length: count }, (_, i): Voice => ({
-        wave: "sine", at: i * 0.22, freq: [[0, random() < 0.5 ? 1760 : 2093]], env: pluck(0.07, 0.07, 0.004),
-      }));
-    },
-  },
 };
 
 export const TIMBRES: Record<Reality, string[]> = {
   ceu: Object.keys(MAKERS.ceu),
   vazio: Object.keys(MAKERS.vazio),
-  planta: Object.keys(MAKERS.planta),
 };
 
 /** Peso de cada passagem, na ordem de TIMBRES: depois do timbre da linha vem o da coluna. Nunca ele mesmo. */
@@ -224,23 +184,15 @@ export const TRANSITIONS: Record<Reality, number[][]> = {
     [6, 2, 4, 0, 0.6],
     [6, 3, 3, 1, 0],
   ],
-  planta: [
-    // lapis, regua, carimbo, papel, compasso
-    [0, 4, 2, 3, 2],
-    [6, 0, 1, 1, 3],
-    [4, 1, 0, 5, 1],
-    [6, 2, 2, 0, 1],
-    [6, 3, 1, 2, 0],
-  ],
 };
 
-const PAUSES: Record<Reality, Point> = { ceu: [1.6, 5], vazio: [1.8, 5.5], planta: [1.2, 3.8] };
+const PAUSES: Record<Reality, Point> = { ceu: [1.6, 5], vazio: [1.8, 5.5] };
 /** A coruja só volta depois de tantas frases. */
 const OWL_EVERY = 12;
 
 /** Sorteia as frases de um dia ou de uma noite, uma por chamada. */
 export function createComposer(reality: Reality, seed: number): () => Phrase {
-  const random = seeded(seed * 3 + ["ceu", "vazio", "planta"].indexOf(reality));
+  const random = seeded(seed * 3 + (reality === "vazio" ? 1 : 0));
   const mood: Mood = {
     root: rootFor(seed),
     cricket: between(random, 3800, 4800),

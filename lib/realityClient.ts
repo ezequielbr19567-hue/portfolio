@@ -1,19 +1,12 @@
-import { useEffect, useState } from "react";
-import { readCookie, writeCookie } from "./cookie";
-import { emit, EVENTS, listen } from "./events";
+import { emit, EVENTS } from "./events";
 import { isStill } from "./motion";
-import { nextTurn, parsePick, parseReality, PICK_COOKIE, pickValue, realityForHour, type Reality } from "./reality";
+import { nextTurn, realityForHour, type Reality } from "./reality";
 
 type StartViewTransition = (update: () => void) => { finished: Promise<void> };
 let latest = 0;
 
-/** Troca a realidade da página inteira. A escolha da pessoa ("manual") vale até a próxima virada, às 6h ou às 19h. */
-export function applyReality(next: Reality, origin: "manual" | "auto" = "manual") {
-  if (origin === "manual") {
-    const now = new Date();
-    const until = nextTurn(now).getTime();
-    writeCookie(PICK_COOKIE, pickValue(next, until), Math.ceil((until - now.getTime()) / 1000));
-  }
+/** Troca a realidade da página inteira. */
+function applyReality(next: Reality) {
   const html = document.documentElement;
   if (html.dataset.reality === next) return;
   const swap = () => {
@@ -43,8 +36,7 @@ export function watchClock() {
     const now = new Date();
     if (now.getTime() < turn || document.hidden || document.activeElement?.matches(TYPING)) return;
     turn = nextTurn(now).getTime();
-    // Uma escolha feita em outra aba depois da virada continua valendo.
-    applyReality(parsePick(readCookie(PICK_COOKIE), now.getTime()) ?? realityForHour(now.getHours()), "auto");
+    applyReality(realityForHour(now.getHours()));
   };
   const timer = window.setInterval(check, CHECK_EVERY);
   document.addEventListener("visibilitychange", check);
@@ -52,15 +44,4 @@ export function watchClock() {
     window.clearInterval(timer);
     document.removeEventListener("visibilitychange", check);
   };
-}
-
-/** Realidade atual, sincronizada com o atributo do <html>. */
-export function useReality(initial: Reality) {
-  const [reality, setReality] = useState(initial);
-  useEffect(() => {
-    const read = () => setReality(parseReality(document.documentElement.dataset.reality));
-    read();
-    return listen(EVENTS.reality, read);
-  }, []);
-  return [reality, setReality] as const;
 }

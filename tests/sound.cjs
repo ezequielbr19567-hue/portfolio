@@ -54,8 +54,8 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  assert.notDeepEqual(take('vazio',20261222,40),take('vazio',20261223,40),'cada noite soa diferente');
  assert.deepEqual([...TIMBRES.vazio],['grilo','sino','vento','madeira','coruja']);
  assert.deepEqual([...TIMBRES.ceu],['passaro','rajada','sino','folhas','gota']);
- assert.deepEqual([...TIMBRES.planta],['lapis','regua','carimbo','papel','compasso']);
- for(const reality of ['ceu','vazio','planta'])for(let seed=20261201;seed<20261209;seed++){
+ assert.deepEqual(Object.keys(TIMBRES),['ceu','vazio']);
+ for(const reality of ['ceu','vazio'])for(let seed=20261201;seed<20261209;seed++){
   const list=take(reality,seed,400);
   for(const timbre of TIMBRES[reality])assert.ok(list.some(p=>p.timbre===timbre),`${reality} sem ${timbre}`);
   assert.ok(list.every((p,i)=>!i||p.timbre!==list[i-1].timbre),'timbre repetido em seguida');
@@ -82,7 +82,7 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  assert.equal(createSoundEngine(()=>{throw new Error('sem áudio')}).setEnabled(true),false);t.engine.dispose();
 
  // no máximo 8 vozes, mesmo com tudo acontecendo ao mesmo tempo; e todas as noites têm frases
- for(const reality of ['ceu','vazio','planta']){
+ for(const reality of ['ceu','vazio']){
   t=make({today:()=>new Date(2026,11,22,21)});t.engine.setReality(reality);t.engine.setEnabled(true);
   const layers=audible(t.ctx).length;assert.ok(layers>=1&&layers<=3,`${reality}: camadas contínuas ${layers}`);
   run(t.ctx,90);assert.ok(audible(t.ctx).length-layers>=15,`${reality}: poucas frases`);
@@ -126,8 +126,8 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  assert.ok(t.ctx.nodes.some(n=>n.kind==='gain'&&n.gain.value===DUCK_GAIN),'ligar com vídeo tocando começa baixo');t.engine.dispose();
 
  // ligação com a página
- const element=(tag,{toggle=false,video=false}={})=>({tagName:tag,isConnected:true,paused:false,ended:false,muted:false,
-  closest(selector){return (toggle&&selector.includes('data-sound-toggle'))||(video&&selector.includes('videoPlayer'))?this:null;}});
+ const element=(tag,{video=false}={})=>({tagName:tag,isConnected:true,paused:false,ended:false,muted:false,
+  closest(selector){return video&&selector.includes('videoPlayer')?this:null;}});
  const page=(cookie='')=>{
   const jar=new Map(cookie?[cookie.split('=')]:[]);
   const document=Object.assign(new EventTarget(),{documentElement:{dataset:{reality:'ceu'}},hidden:false,activeElement:null});
@@ -137,26 +137,22 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
   const on=(target,type,el,extra={})=>{const e=Object.assign(new Event(type),extra);if(el)Object.defineProperty(e,'target',{value:el});target.dispatchEvent(e);};
   return{client,stop,document,jar,on,emit:(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail}))};
  };
- // primeira visita: desligado, e gesto nenhum liga
- let p=page();assert.equal(p.client.isSoundOn(),false);
- p.on(p.document,'click',element('DIV'));p.on(p.document,'keydown',element('DIV'),{key:'a'});assert.equal(contexts.length,0);
- assert.equal(p.client.setSound(true),true);assert.equal(p.jar.get('sound'),'on');
- assert.equal(p.client.setSound(false),false);assert.equal(p.jar.get('sound'),'off');assert.equal(p.client.isSoundOn(),false);p.stop();
- // quem já ligou: o botão mostra ligado e o som volta no primeiro gesto
- for(const [type,extra] of [['click',{}],['pointerup',{}],['touchend',{}],['keydown',{key:'a'}]]){
-  p=page('sound=on');assert.equal(p.client.isSoundOn(),true);assert.equal(contexts.length,0,'criou áudio sem gesto');
-  p.on(p.document,type,element('DIV'),extra);p.on(p.document,'click',element('DIV'));assert.equal(contexts.length,1,type);assert.equal(contexts[0].state,'running');p.stop();
+ // o som liga sozinho no primeiro gesto, em qualquer lugar; antes dele nada soa, e a escolha antiga não conta
+ let p;
+ for(const cookie of ['','sound=off','sound=on'])for(const [type,extra] of [['click',{}],['pointerup',{}],['touchend',{}],['keydown',{key:'a'}]]){
+  p=page(cookie);p.emit('fenda:risada');p.emit('fenda:zefim');assert.equal(contexts.length,0,'criou áudio sem gesto');
+  p.on(p.document,type,element('DIV'),extra);p.on(p.document,'click',element('DIV'));assert.equal(contexts.length,1,type);assert.equal(contexts[0].state,'running');
+  assert.equal([...p.jar].map(e=>e.join('=')).join(),cookie,'gravou escolha de som');p.stop();
  }
- p=page('sound=on');p.on(p.document,'keydown',element('DIV'),{key:'Escape'});assert.equal(contexts.length,0,'Esc não é gesto');
- p.on(p.document,'pointerup',element('BUTTON',{toggle:true}));p.on(p.document,'click',element('BUTTON',{toggle:true}));assert.equal(contexts.length,0,'o botão decide sozinho');
- p.client.setSound(!p.client.isSoundOn());assert.equal(p.jar.get('sound'),'off');p.on(p.document,'click',element('DIV'));assert.equal(contexts.length,0);p.stop();
+ p=page();p.on(p.document,'keydown',element('DIV'),{key:'Escape'});assert.equal(contexts.length,0,'Esc não é gesto');p.stop();
+ const begin=()=>{const q=page();q.on(q.document,'click',element('DIV'));return q;};
  // um gesto que o navegador não aceita: o próximo tenta de novo, no mesmo contexto
- p=page('sound=on');const allow=FakeContext.prototype.resume;FakeContext.prototype.resume=function(){return Promise.resolve();};
+ p=page();const allow=FakeContext.prototype.resume;FakeContext.prototype.resume=function(){return Promise.resolve();};
  p.on(p.document,'touchend',element('DIV'));assert.equal(contexts[0].state,'suspended');FakeContext.prototype.resume=allow;
  p.on(p.document,'click',element('DIV'));assert.equal(contexts.length,1);assert.equal(contexts[0].state,'running');p.stop();
 
  // um minuto de leitura (gesto, asas, pouso, às vezes um cochilo): o Zefim não vira um tique
- {const clock=performance.now;let now=0;performance.now=()=>now;p=page();p.client.setSound(true);const c=contexts[0];
+ {const clock=performance.now;let now=0;performance.now=()=>now;p=begin();const c=contexts[0];
   const pass=s=>{now+=s*1000;c.currentTime+=s;};const heard=fire=>{const before=audible(c).length;fire();return audible(c).length>before?1:0;};
   const voo=state=>heard(()=>p.emit('fenda:voo',{state}));const got={asas:0,pouso:0,suspiro:0,bocejo:0};
   pass(5);voo('loose');voo('follow');pass(20);const start=now;
@@ -170,7 +166,7 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
   performance.now=clock;p.stop();}
 
  // cada evento da tabela tem som
- p=page();p.client.setSound(true);const c=contexts[0];
+ p=begin();const c=contexts[0];
  // o relógio dos timers fica parado: o ambiente não agenda nada e só os eventos contam
  const quiet=(label,fire)=>{const before=audible(c).length;c.currentTime+=50;fire();return audible(c).length-before;};
  const yes=(label,fire)=>assert.ok(quiet(label,fire)>0,label+' sem som');
@@ -203,9 +199,9 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  p.document.activeElement=null;p.on(window,'focus');assert.equal(level(),1);
  // aba escondida cala; ao voltar, soa de novo
  p.document.hidden=true;p.on(p.document,'visibilitychange');assert.equal(master2.gain.value,0);
- p.document.hidden=false;p.on(p.document,'visibilitychange');assert.equal(master2.gain.value,MASTER_GAIN);assert.equal(p.jar.get('sound'),'on');
- // desligado, evento nenhum soa
- p.client.setSound(false);no('desligado',()=>{p.emit('fenda:risada');p.emit('fenda:estrela',{index:1});p.emit('fenda:pirueta');});
+ p.document.hidden=false;p.on(p.document,'visibilitychange');assert.equal(master2.gain.value,MASTER_GAIN);
+ // escondida, evento nenhum soa
+ p.document.hidden=true;p.on(p.document,'visibilitychange');no('aba escondida',()=>{p.emit('fenda:risada');p.emit('fenda:estrela',{index:1});p.emit('fenda:pirueta');});
  p.stop();assert.equal(contexts.length,1,'um único contexto por aba');
 
  mock.timers.reset();delete globalThis.window;delete globalThis.document;delete globalThis.AudioContext;

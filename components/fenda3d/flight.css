@@ -2,7 +2,6 @@
 .site { isolation: isolate; }
 .voo { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; contain: strict; --linha: #e0851a; --brilho: #ffd166; }
 [data-reality="vazio"] .voo { --linha: #ffd98a; --brilho: #ff8c2a; }
-[data-reality="planta"] .voo { --linha: #cfe1ff; --brilho: #ffd773; }
 /* Só enquanto se solta da casa ou volta a ela: acima da ilha, abaixo dos atalhos (3). */
 .voo[data-alto] { z-index: 2; }
 .voo canvas { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
@@ -11,8 +10,6 @@ html[data-voo] .voo svg { visibility: visible; }
 .voo path { fill: none; stroke-linecap: round; }
 .voo-linha, .voo-resto { stroke: var(--linha); stroke-width: 1.6px; }
 .voo-halo { stroke: var(--brilho); stroke-width: 6px; stroke-opacity: 0.28; }
-[data-reality="planta"] .voo-linha, [data-reality="planta"] .voo-resto { stroke-dasharray: 7 6; }
-[data-reality="planta"] .voo-halo { stroke-opacity: 0.12; }
 .voo-ponta path { fill: var(--linha); transition: scale 0.18s, fill 0.18s; }
 .voo-ponta[data-aceso] path { fill: var(--brilho); stroke: var(--brilho); stroke-width: 10px; stroke-opacity: 0.35; scale: 1.9; }
 .voo-caco { opacity: 0; }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Language } from "@/config/portfolio";
+import type { Reality } from "@/lib/reality";
 import type { Kind, Size, Style } from "./maquetteData";
 
 type Props = { language: Language; kind: Kind; size: Size; seed: number; style: Style; label: string; caption?: string; onFallback?: () => void };
@@ -33,7 +34,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
       viewer.onContext((lost) => setState(lost ? "lost" : "ready"));
       let model: ReturnType<typeof buildMaquette> | null = null;
       let yaw = 0.7;
-      let reality: "ceu" | "vazio" | "planta" = "ceu";
+      let reality: Reality = "ceu";
       viewer.onReality((next) => {
         reality = next;
         model?.setReality?.(next);

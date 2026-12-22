@@ -1,12 +1,12 @@
 # Portfólio — Roblox Studio / Luau
 
-Portfólio em três "realidades" (Céu, Vazio e Planta), com painel de administração, avaliações de clientes e conteúdo em português e inglês.
+Portfólio em duas "realidades", Céu de dia e Vazio das 19h às 6h (pela hora do aparelho), com painel de administração, avaliações de clientes e conteúdo em português e inglês (segue o idioma do aparelho; o botão PT/EN troca).
 
 ## Recursos
 
 - `/`: portfólio de currículo (dados fixos em `config/profile.ts`, galeria vinda do painel)
 - `/servicos`: valores, contato e avaliações para clientes de mapas, separada do currículo
-- Arte própria em SVG, som sintetizado no navegador (desligado por padrão)
+- Arte própria em SVG, som baixo sintetizado no navegador, que começa no primeiro clique, toque ou tecla
 - Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
 - Modo desenvolvedor para editar o conteúdo pelo próprio site
 - Avaliações com moderação e upload de imagens

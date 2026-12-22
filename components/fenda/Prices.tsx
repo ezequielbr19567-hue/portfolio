@@ -17,12 +17,17 @@ const STYLE_NAMES: Record<Style, { pt: string; en: string }> = {
   realista: { pt: "Realismo", en: "Realism" },
 };
 
+/** Estilos de mapa do pacote; sem nenhum (ex.: "Sistemas"), ele não tem maquete. */
+function stylesOf(item: PriceItem) {
+  return [...new Set(item.features.map((feature) => styleFor(text(feature, "pt"))).filter((style): style is Style => style !== null))];
+}
+
 /** Valores que viram pedido: marque os pacotes, veja a maquete no estilo escolhido e copie a mensagem. */
 export default function Prices({ language, prices }: { language: Language; prices: PriceItem[] }) {
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const keys = prices.map((item, index) => `${text(item.title, "pt")}-${index}`);
   const [picked, setPicked] = useState<string[]>([]);
-  const [shown, setShown] = useState(0);
+  const [shown, setShown] = useState(() => prices.findIndex((item) => stylesOf(item).length > 0));
   const [wanted, setWanted] = useState<Style>("studs");
   const [notice, setNotice] = useState("");
   const [no3d, setNo3d] = useState(false);
@@ -44,7 +49,7 @@ export default function Prices({ language, prices }: { language: Language; price
   function toggle(key: string, index: number) {
     const next = picked.includes(key) ? picked.filter((item) => item !== key) : [...picked, key];
     setPicked(next);
-    setShown(index);
+    if (stylesOf(prices[index]).length) setShown(index);
     setNotice("");
     try {
       localStorage.setItem(STORE, JSON.stringify(next));
@@ -63,11 +68,10 @@ export default function Prices({ language, prices }: { language: Language; price
   const chosen = prices.filter((_, index) => picked.includes(keys[index]));
   const total = sumPrices(chosen.map((item) => text(item.price, "pt")));
   const message = chosen.length ? orderText(language, chosen.map((item) => text(item.title, language)), total) : "";
-  const current = prices[Math.min(shown, prices.length - 1)];
-  const styles = [...new Set(current.features.map((feature) => styleFor(text(feature, "pt"))).filter((style): style is Style => style !== null))];
-  const style = styles.includes(wanted) ? wanted : (styles[0] ?? "semi");
-  const plan = planFor(Math.min(shown, prices.length - 1));
-  const currentName = text(current.title, language).replace(/[.\s]+$/, "");
+  const current = prices[shown];
+  const styles = current ? stylesOf(current) : [];
+  const style = styles.includes(wanted) ? wanted : styles[0];
+  const currentName = current ? text(current.title, language).replace(/[.\s]+$/, "") : "";
 
   return (
     <section id="precos" className="section section-wide">
@@ -94,7 +98,7 @@ export default function Prices({ language, prices }: { language: Language; price
                     <input type="checkbox" checked={chosenNow} onChange={() => toggle(keys[index], index)} />
                     {t("Adicionar ao pedido", "Add to order")}
                   </label>
-                  {!no3d && (
+                  {!no3d && stylesOf(item).length > 0 && (
                     <button type="button" className="btn" aria-pressed={shown === index} onClick={() => see(index)}>
                       {t("Ver maquete", "See model")}
                     </button>
@@ -105,25 +109,27 @@ export default function Prices({ language, prices }: { language: Language; price
           })}
         </ul>
         <div className="builder-panel">
-          <div className="builder-view" ref={view}>
-            <Maquette3D
-              language={language}
-              {...plan}
-              style={style}
-              label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`}
-              caption={`${currentName}. ${t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}`}
-              onFallback={() => setNo3d(true)}
-            />
-            {!no3d && styles.length > 0 && (
-              <div className="builder-styles" role="group" aria-label={t("Estilo do mapa", "Map style")}>
-                {styles.map((option) => (
-                  <button key={option} type="button" className="toggle" aria-pressed={style === option} onClick={() => setWanted(option)}>
-                    {STYLE_NAMES[option][language]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {style && (
+            <div className="builder-view" ref={view}>
+              <Maquette3D
+                language={language}
+                {...planFor(shown)}
+                style={style}
+                label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`}
+                caption={`${currentName}. ${t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}`}
+                onFallback={() => setNo3d(true)}
+              />
+              {!no3d && (
+                <div className="builder-styles" role="group" aria-label={t("Estilo do mapa", "Map style")}>
+                  {styles.map((option) => (
+                    <button key={option} type="button" className="toggle" aria-pressed={style === option} onClick={() => setWanted(option)}>
+                      {STYLE_NAMES[option][language]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="builder-summary">
             <p className="builder-total" aria-live="polite">
               {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package ticked yet.")}

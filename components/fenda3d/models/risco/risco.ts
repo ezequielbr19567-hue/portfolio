@@ -217,12 +217,13 @@ export function create(opts: { reality: Reality }) {
   const group = new THREE.Group(), rig = new THREE.Group();
   group.name = 'risco';
   group.add(rig);
-  const grin = kit.mesh(mouth(), { angle: 30 });
-  const eyes = [kit.mesh(eye(0.66, 0.26, -0.3, 11), { angle: 30 }), kit.mesh(eye(0.5, 0.17, 0.42, 23), { angle: 30 })];
+  const grin = kit.mesh(mouth());
+  const eyes = [kit.mesh(eye(0.66, 0.26, -0.3, 11)), kit.mesh(eye(0.5, 0.17, 0.42, 23))];
   const base = [new THREE.Vector3(-0.86, 1.02, 0.02), new THREE.Vector3(0.84, 1.2, 0.02)];
   const { b, of } = shards();
-  const cloud = kit.mesh(b, { dynamic: true, angle: 10 });
+  const cloud = kit.mesh(b);
   const pos = cloud.geometry.getAttribute('position') as THREE.BufferAttribute, out = pos.array as Float32Array, local = Float32Array.from(b.pos), bind = Uint8Array.from(of);
+  cloud.frustumCulled = false;
   pos.setUsage(THREE.DynamicDrawUsage);
   cloud.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3.4);
   const glow = kit.glowMesh(halo());
@@ -279,7 +280,9 @@ export function create(opts: { reality: Reality }) {
   update(0, { pointer: { x: 0, y: 0 }, still: true });
   last = 0;
   kit.set(opts.reality);
-  return { group, update, setReality: (r: Reality) => kit.set(r), dispose: () => kit.dispose(), poke() { pokeAt = last; },
+  return { group, update, setReality: (r: Reality) => kit.set(r), dispose: () => kit.dispose(),
+    /** Tocado, ele ri, estoura em cacos e se remonta com uma piscada. */
+    poke() { pokeAt = last; shatter.set(1); },
     /** 0..1, how hard the page is being scrolled: slow trembles, fast breaks him apart. He puts himself back. */
     setShatter(v: number) { shatter.set(v); },
     wink() { winkAt = last; } };

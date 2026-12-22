@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-export type Reality = 'ceu' | 'vazio' | 'planta';
+import type { Reality } from '@/lib/reality';
+export type { Reality };
 export type Ctx = { pointer: { x: number; y: number }; still: boolean };
 export type P3 = [number, number, number];
 /** Paint: a hex colour, or a function of the (untransformed) vertex position and face index. */
@@ -168,31 +169,7 @@ export function tubeRings(path: P3[], radius: number | number[], sides: number, 
   });
 }
 
-/** Vertex-index pairs of every hard edge of a triangle soup; stays valid while vertices are animated. */
-export function edgeIndex(pos: ArrayLike<number>, angle = 24): number[] {
-  const key = (i: number) => `${Math.round(pos[i * 3] * 1e3)},${Math.round(pos[i * 3 + 1] * 1e3)},${Math.round(pos[i * 3 + 2] * 1e3)}`;
-  const open = new Map<string, { a: number; b: number; n: THREE.Vector3 }>(), out: number[] = [];
-  const lim = Math.cos((angle * Math.PI) / 180);
-  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-  for (let i = 0; i < pos.length / 3; i += 3) {
-    A.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
-    B.set(pos[i * 3 + 3], pos[i * 3 + 4], pos[i * 3 + 5]).sub(A);
-    C.set(pos[i * 3 + 6], pos[i * 3 + 7], pos[i * 3 + 8]).sub(A);
-    const n = new THREE.Vector3().crossVectors(B, C).normalize();
-    const ks = [key(i), key(i + 1), key(i + 2)];
-    if (ks[0] === ks[1] || ks[1] === ks[2] || ks[0] === ks[2]) continue;
-    for (let e = 0; e < 3; e++) {
-      const k0 = ks[e], k1 = ks[(e + 1) % 3], id = k0 < k1 ? k0 + '|' + k1 : k1 + '|' + k0;
-      const hit = open.get(id);
-      if (!hit) open.set(id, { a: i + e, b: i + ((e + 1) % 3), n });
-      else { if (Math.abs(hit.n.dot(n)) < lim) out.push(hit.a, hit.b); open.delete(id); }
-    }
-  }
-  for (const e of open.values()) out.push(e.a, e.b);
-  return out;
-}
-
-/** Materials, blueprint lines and disposal for one model. */
+/** Material and disposal for one model. */
 export class Kit {
   readonly night = { value: 0 };
   /** shatter: how far the pieces are, how much they tremble and the clock of the tremble */
@@ -200,10 +177,6 @@ export class Kit {
   readonly jitter = { value: 0 };
   readonly clock = { value: 0 };
   readonly mat: THREE.MeshStandardMaterial;
-  readonly plan: THREE.MeshStandardMaterial;
-  readonly line: THREE.LineBasicMaterial;
-  private items: { mesh: THREE.Mesh; lines: THREE.LineSegments | null; angle: number; dynamic: boolean }[] = [];
-  private fx: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; inPlan: boolean }[] = [];
   private trash: { dispose(): void }[] = [];
   reality: Reality = 'ceu';
 
@@ -232,55 +205,18 @@ export class Kit {
           outgoingLight += mix(uRimDay * .16, uRimNight * .5, uNight) * rim;
           #include <opaque_fragment>`);
     };
-    this.plan = new THREE.MeshStandardMaterial({ color: 0x1c5596, flatShading: true, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 1.5 });
-    this.line = new THREE.LineBasicMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.85 });
-    this.plan.onBeforeCompile = loose;
-    this.line.onBeforeCompile = loose;
-    this.trash.push(this.mat, this.plan, this.line);
+    this.trash.push(this.mat);
   }
   own<T extends { dispose(): void }>(x: T) { this.trash.push(x); return x; }
-  mesh(b: Build, o: { angle?: number; dynamic?: boolean; lines?: boolean } = {}) {
-    const mesh = new THREE.Mesh(this.own(b.geometry()), this.mat);
-    this.items.push({ mesh, lines: null, angle: o.lines === false ? -1 : o.angle ?? 24, dynamic: !!o.dynamic });
-    if (o.dynamic) mesh.frustumCulled = false;
-    return mesh;
-  }
-  /** Second mesh over the same geometry (and the same blueprint lines). */
-  clone(src: THREE.Mesh) {
-    const from = this.items.find((i) => i.mesh === src)!, mesh = new THREE.Mesh(src.geometry, this.mat);
-    this.items.push({ mesh, lines: null, angle: from.angle, dynamic: from.dynamic });
-    return mesh;
-  }
+  mesh(b: Build) { return new THREE.Mesh(this.own(b.geometry()), this.mat); }
   /** Unlit, optionally translucent mesh (water, halos, light). */
-  glowMesh(g: THREE.BufferGeometry, o: { inPlan?: boolean; additive?: boolean; solid?: boolean } = {}) {
+  glowMesh(g: THREE.BufferGeometry, o: { additive?: boolean; solid?: boolean } = {}) {
     const mat = this.own(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: !o.solid, depthWrite: !!o.solid, side: THREE.DoubleSide, blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending, toneMapped: false }));
-    const mesh = new THREE.Mesh(this.own(g), mat);
-    this.fx.push({ mesh, mat, inPlan: !!o.inPlan });
-    return mesh;
+    return new THREE.Mesh(this.own(g), mat);
   }
   set(r: Reality) {
     this.reality = r;
     this.night.value = r === 'vazio' ? 1 : 0;
-    const plan = r === 'planta';
-    for (const it of this.items) {
-      it.mesh.material = plan ? this.plan : this.mat;
-      if (plan && !it.lines && it.angle >= 0) {
-        let g: THREE.BufferGeometry;
-        const p = it.mesh.geometry.getAttribute('position'), off = it.mesh.geometry.getAttribute('off');
-        if (it.dynamic || off) {
-          // shared attributes: the lines follow the animation and the shatter
-          g = new THREE.BufferGeometry().setAttribute('position', p);
-          if (off) g.setAttribute('off', off);
-          g.setIndex(edgeIndex(p.array, it.angle));
-        } else g = new THREE.EdgesGeometry(it.mesh.geometry, it.angle);
-        it.lines = new THREE.LineSegments(this.own(g), this.line);
-        it.lines.frustumCulled = !it.dynamic;
-        it.lines.raycast = () => {};
-        it.mesh.add(it.lines);
-      }
-      if (it.lines) it.lines.visible = plan;
-    }
-    for (const f of this.fx) f.mesh.visible = !plan || f.inPlan;
   }
   dispose() { for (const t of this.trash) t.dispose(); this.trash.length = 0; }
 }

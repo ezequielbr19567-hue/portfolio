@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Controls from "@/components/fenda/Controls";
 import Gallery from "@/components/fenda/Gallery";
 import GalleryRetry from "@/components/fenda/GalleryRetry";
 import Games from "@/components/fenda/Games";
+import LanguageSwitch from "@/components/fenda/LanguageSwitch";
 import MoreMedia from "@/components/fenda/MoreMedia";
 import Prices from "@/components/fenda/Prices";
 import Reviews from "@/components/fenda/Reviews";
@@ -39,7 +39,7 @@ export default async function Services() {
     <>
       <header className="topbar">
         <span className="topbar-name">Ezequiel</span>
-        <Controls language={language} />
+        <LanguageSwitch language={language} />
       </header>
       <main className="games-area">
         <section className="section services-hero">

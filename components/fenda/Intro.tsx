@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Language } from "@/config/portfolio";
-import { setSound } from "@/lib/soundClient";
 
 /** A costura da fenda: um sorriso torto que atravessa a tela. */
 const SEAM = "0,44 9,52 14,50 24,60 31,57 42,65 50,61 61,64 68,57 79,58 86,48 93,49 100,38";
@@ -20,7 +19,7 @@ export default function Intro({ language, children }: { language: Language; chil
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const percent = Math.round((lit.length / STAGES.length) * 100);
 
-  function close(withSound = false) {
+  function close() {
     const html = document.documentElement;
     if (closing.current || !html.dataset.intro) return;
     // O CSS já a escondeu (aparelho lento): só limpa, sem tirar o foco de quem está navegando.
@@ -29,7 +28,6 @@ export default function Intro({ language, children }: { language: Language; chil
       return;
     }
     closing.current = true;
-    if (withSound && setSound(true)) window.dispatchEvent(new CustomEvent("fenda:risco"));
     const finish = () => {
       delete html.dataset.intro;
       document.getElementById("titulo")?.focus({ preventScroll: true });
@@ -38,7 +36,7 @@ export default function Intro({ language, children }: { language: Language; chil
     window.setTimeout(finish, 450);
   }
 
-  /** Fecha sozinha, menos enquanto alguém está escolhendo um botão pelo teclado. */
+  /** Fecha sozinha, menos enquanto o foco do teclado está no botão. */
   function auto() {
     const focused = document.activeElement;
     if (focused && root.current?.contains(focused)) limit.current = window.setTimeout(auto, 500);
@@ -110,11 +108,17 @@ export default function Intro({ language, children }: { language: Language; chil
         <p className="intro-count" aria-hidden="true">{percent}%</p>
         <p className="intro-info">{t("Zefim está acendendo as brasas…", "Zefim is lighting the embers…")}</p>
         <div className="intro-actions">
-          <button type="button" className="btn btn-primary" onClick={(event) => { event.stopPropagation(); close(true); }}>
-            {t("Entrar com som", "Enter with sound")}
-          </button>
-          <button type="button" className="btn" onClick={(event) => { event.stopPropagation(); close(); }}>
-            {t("Pular", "Skip")}
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={(event) => {
+              event.stopPropagation();
+              // O clique já ligou o som: o Risco recebe a pessoa com uma risada.
+              window.dispatchEvent(new CustomEvent("fenda:risco"));
+              close();
+            }}
+          >
+            {t("Entrar", "Enter")}
           </button>
         </div>
       </div>

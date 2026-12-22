@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Language } from "@/config/portfolio";
-import { parseReality, REALITIES } from "@/lib/reality";
-import { applyReality } from "@/lib/realityClient";
 
 type Props = { language: Language; art: ReactNode; children: ReactNode };
 type Control = { open(amount: number): void; poke(who: "zefim" | "risco"): void };
@@ -78,11 +76,9 @@ export default function Island3D({ language, art, children }: Props) {
     if (current.moved) changeOpen(current.open + (delta / event.currentTarget.clientWidth) * 160);
   }
 
-  function nextReality() {
-    const now = parseReality(document.documentElement.dataset.reality);
-    control.current?.poke("risco");
-    window.dispatchEvent(new CustomEvent("fenda:risco"));
-    applyReality(REALITIES[(REALITIES.indexOf(now) + 1) % REALITIES.length]);
+  function poke(who: "zefim" | "risco") {
+    control.current?.poke(who);
+    window.dispatchEvent(new CustomEvent(`fenda:${who}`));
   }
 
   return (
@@ -104,17 +100,8 @@ export default function Island3D({ language, art, children }: Props) {
           <span>{t("Abrir a fenda", "Open the rift")}</span>
           <input type="range" min={0} max={100} value={open} disabled={state !== "ready"} onChange={(event) => changeOpen(Number(event.target.value))} />
         </label>
-        <button type="button" className="toggle" onClick={nextReality}>{t("Cutucar o Risco", "Poke Risco")}</button>
-        <button
-          type="button"
-          className="toggle"
-          onClick={() => {
-            control.current?.poke("zefim");
-            window.dispatchEvent(new CustomEvent("fenda:zefim"));
-          }}
-        >
-          {t("Chamar o Zefim", "Call Zefim")}
-        </button>
+        <button type="button" className="toggle" onClick={() => poke("risco")}>{t("Cutucar o Risco", "Poke Risco")}</button>
+        <button type="button" className="toggle" onClick={() => poke("zefim")}>{t("Chamar o Zefim", "Call Zefim")}</button>
       </div>
     </div>
   );

@@ -82,7 +82,7 @@ function pipe(pts: THREE.Vector3[], r: (u: number) => number, seg: number, sides
   return dress(g, paint, glow);
 }
 
-// ---------- material de pelúcia: céu, vazio e planta ----------
+// ---------- material de pelúcia: dia e noite ----------
 function material(uMode: { value: number }, map: THREE.Texture | null, rough: number, rim: number, side: THREE.Side = THREE.FrontSide) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: rough, metalness: 0, side });
   m.onBeforeCompile = (s) => {
@@ -93,29 +93,12 @@ function material(uMode: { value: number }, map: THREE.Texture | null, rough: nu
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vObj = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vObj; uniform float uMode, uRim;')
-      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
-        #ifdef USE_MAP
-          float ink3(vec2 uv) { return dot(texture2D(map, uv).rgb, vec3(.3,.59,.11)); }
-        #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 paint = diffuseColor.rgb; float lum = dot(paint, vec3(.3,.59,.11));
-        if (uMode > 1.5) diffuseColor.rgb = vec3(.006,.040,.130);
-        else if (uMode > .5) diffuseColor.rgb = paint * vec3(.66,.52,.72);`)
+        vec3 paint = diffuseColor.rgb;
+        if (uMode > .5) diffuseColor.rgb = paint * vec3(.66,.52,.72);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { float f = 1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), fres = f * f * sqrt(f);
-          if (uMode > 1.5) {
-            
-            #ifdef USE_MAP
-              vec2 dx = dFdx(vMapUv) * .8, dy = dFdy(vMapUv) * .8;
-              float edge = smoothstep(.03, .2, length(vec2(ink3(vMapUv + dx) - ink3(vMapUv - dx), ink3(vMapUv + dy) - ink3(vMapUv - dy))));
-            #else
-              float edge = 0.;
-            #endif
-            float c = vObj.x * 4.5, g = abs(fract(c) - .5) / max(fwidth(c), 1e-4);
-            float iso = (1. - smoothstep(.4, 1.5, g)) * .28 * (1. - smoothstep(.06, .16, fwidth(c)));
-            float ink = max(max(smoothstep(.22, .55, fres), edge * .9), max(iso, step(.6, vGlow) * .7));
-            totalEmissiveRadiance += vec3(.52,.78,1.) * ink * .85;
-          } else if (uMode > .5) totalEmissiveRadiance += paint * (.20 + vGlow) + vec3(.50,.32,1.) * fres * .7 * uRim;
+          if (uMode > .5) totalEmissiveRadiance += paint * (.20 + vGlow) + vec3(.50,.32,1.) * fres * .7 * uRim;
           else totalEmissiveRadiance += paint * (.09 + min(vGlow, .5) * .8) + (paint * .6 + vec3(.20,.14,.10)) * fres * .5 * uRim;
         }`);
   };
@@ -484,8 +467,8 @@ function streamers() {
 }
 
 export function create({ reality }: { reality: Reality }) {
-  const MODE: Record<Reality, number> = { ceu: 0, vazio: 1, planta: 2 };
-  const uMode = { value: MODE[reality] };
+  const modeOf = (r: Reality) => (r === 'vazio' ? 1 : 0);
+  const uMode = { value: modeOf(reality) };
   const sp = spine(), skinMap = bodyTexture(sp), wingMap = wingTexture();
   const matte = material(uMode, null, 0.93, 1);
   const bodyMat = material(uMode, skinMap, 0.93, 0.85);
@@ -626,7 +609,7 @@ export function create({ reality }: { reality: Reality }) {
   return {
     group,
     update,
-    setReality(r: Reality) { uMode.value = MODE[r]; },
+    setReality(r: Reality) { uMode.value = modeOf(r); },
     /** Onde estão agora a ponta da cauda e a cabeça, no mundo da cena em que ele está. */
     tail: (o: THREE.Vector3) => model.localToWorld(o.copy(tip)),
     head: (o: THREE.Vector3) => head.getWorldPosition(o),

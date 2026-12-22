@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { parseReality, REALITIES } from "@/lib/reality";
-import { applyReality } from "@/lib/realityClient";
+import { parseReality } from "@/lib/reality";
 import { createViewer, restWhenIdle } from "./engine";
 import { homeFor, setHome } from "./home";
 import { create as createIlha } from "./models/ilha/ilha";
@@ -197,8 +196,6 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     if (raycaster.intersectObject(villain, true).length) {
       risco.poke?.();
       window.dispatchEvent(new CustomEvent("fenda:risco"));
-      const now = parseReality(document.documentElement.dataset.reality);
-      applyReality(REALITIES[(REALITIES.indexOf(now) + 1) % REALITIES.length]);
     } else if (raycaster.intersectObject(dragon, true).length) {
       zefim.poke?.();
       window.dispatchEvent(new CustomEvent("fenda:zefim"));
