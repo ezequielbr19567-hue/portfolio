@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import type { Steps } from '../passos';
 import { Kit, type Part } from './kit';
 
 /** Meia largura do mundo, em studs miúdos. Uma pessoa mede 1,75: 1/50 do mapa. */
 export const N = 44;
-const DEPTH = 5, WATER = -0.7;
+const DEPTH = 3.8, WATER = -0.7;
 
 const GRASS = [0x6cc243, 0x66bb3e, 0x72c848] as const;
 const WOODS = [0x479a34, 0x3f8f30] as const;
@@ -45,7 +46,7 @@ const ROADS: readonly (readonly Pt[])[] = [
 const sea = (x: number, z: number): number => x * 0.55 + z * 0.83 + Math.sin(x * 0.3) * 1.2 - 27;
 const inside = (x: number, z: number): boolean => {
   const px = x + 0.5, pz = z + 0.5, a = Math.atan2(pz, px);
-  return Math.hypot(px / 1.04, pz / 0.98) <= N * (1 + 0.028 * Math.sin(a * 3 + 1) + 0.018 * Math.sin(a * 7));
+  return Math.hypot(px, pz) <= N * (1.01 + 0.016 * Math.sin(a * 5 + 1) + 0.012 * Math.sin(a * 8));
 };
 
 /** Relevo, água, estradas e cor de cada célula. */
@@ -57,7 +58,7 @@ function land(x: number, z: number): Cell {
     if (d < 1) h = Math.max(h, H * (1 - d ** 0.9) + hash(x >> 1, z >> 1) * 2.4);
   }
   // a serra desce perto da borda: de costas, encosta em degraus e não um paredão
-  h = Math.min(h, Math.max(0, N - Math.hypot(px / 1.04, pz / 0.98)) * 2.2 + 2);
+  h = Math.min(h, Math.max(0, N - Math.hypot(px, pz)) * 2.2 + 2);
   h = Math.floor(h / 2) * 2;
   // patamares planos para a mina e a cachoeira
   if (px > -29 && px < -19) { if (pz > -20) h = 0; else if (pz > -25) h = Math.max(h, 8); }
@@ -92,16 +93,18 @@ function land(x: number, z: number): Cell {
   return { h: 0, c: woods ? WOODS[x + z & 1]! : GRASS[Math.floor(r * 3)]!, side: 0x9a633a, stud: true, free: road > 2.2 && s < -3.5 && toSegment(px, pz, RIVER) > 4 };
 }
 
-export function mundo(k: Kit): void {
+export function* mundo(k: Kit): Steps<void> {
   const cells = new Map<number, Cell>();
   const key = (x: number, z: number): number => (x + 100) * 1000 + z + 100;
-  for (let x = -N - 4; x < N + 4; x++) for (let z = -N - 4; z < N + 4; z++) if (inside(x, z)) cells.set(key(x, z), land(x, z));
+  for (let x = -N - 4; x < N + 4; x++) { if (x % 12 === 0) yield; for (let z = -N - 4; z < N + 4; z++) if (inside(x, z)) cells.set(key(x, z), land(x, z)); }
 
   // ---------------- terreno ----------------
   const col = new THREE.Color();
   const tint = (hex: number, f = 1): THREE.Color => new THREE.Color(hex).multiplyScalar(f);
   const studs: [number, number, number, number][] = [];
+  let done = 0;
   for (const [id, cell] of cells) {
+    if (++done % 1200 === 0) yield;
     const x = Math.floor(id / 1000) - 100, z = (id % 1000) - 100;
     k.onFloor = cell.h <= 0;
     const top = tint(cell.c);
@@ -120,9 +123,9 @@ export function mundo(k: Kit): void {
       };
       if (nb) { wall(low, cell.h, cell.side); continue; }
       // borda do mapa: camadas de grama ou água, terra e rocha
-      if (cell.water) wall(-3, cell.h, cell.c);
-      else { wall(cell.h - 0.8, cell.h, cell.c); wall(-3, cell.h - 0.8, cell.h > 0 ? cell.side : (x + z) & 2 ? 0x9a633a : 0x87552f); }
-      wall(-DEPTH, -3, (x + z) & 2 ? 0x6a6470 : 0x5b5662);
+      if (cell.water) wall(-2.4, cell.h, cell.c);
+      else { wall(cell.h - 0.8, cell.h, cell.c); wall(-2.4, cell.h - 0.8, cell.h > 0 ? cell.side : (x + z) & 2 ? 0x9a633a : 0x87552f); }
+      wall(-DEPTH, -2.4, (x + z) & 2 ? 0x6a6470 : 0x5b5662);
     }
   }
   k.onFloor = false;
@@ -133,6 +136,7 @@ export function mundo(k: Kit): void {
     for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) { const c = cells.get(key(x, z)); if (c) c.free = false; }
   };
 
+  yield;
   // ---------------- pontes ----------------
   /** Ponte reta em arco sobre o rio: acha as duas margens e passa de uma à outra. */
   const bridge = (axis: 'x' | 'z', at: number, from: number, to: number): Pt => {
@@ -162,6 +166,7 @@ export function mundo(k: Kit): void {
   bridge('z', 1, -12, -3);
   bridge('x', 14, 7, 20);
 
+  yield;
   // ---------------- casas ----------------
   /** Casa miúda: corpo, telhado em degraus, porta e janelas. */
   const hut = (x: number, z: number, w: number, d: number, h: number, wall: number, roof: number, face: 1 | -1 = 1): void => {
@@ -202,6 +207,7 @@ export function mundo(k: Kit): void {
     for (let i = 0; i < 4; i++) B(x! - 0.2 + i * 0.6, 2.2, z! - 0.3, 0.6, 0.45, 1.7, i % 2 ? 0xfdf3e0 : c!);
   });
 
+  yield;
   // ---------------- praça ----------------
   const cx = -5, cz = 3;
   for (const [dx, dz, w, d] of [[-3, -3, 6, 1], [-3, 2, 6, 1], [-3, -2, 1, 4], [2, -2, 1, 4]] as const) B(cx + dx, 0, cz + dz, w, 0.9, d, 0x9aa0ab);
@@ -217,6 +223,7 @@ export function mundo(k: Kit): void {
   };
   for (const [x, z] of [[-11.5, -2.5], [1.5, -2.5], [-11.5, 8.5], [1.5, 8.5], [-22, 3], [-31, 3], [-39, 7], [7, 0], [5, 21], [-15.5, 27], [-20, -12], [10, -9], [20, -6], [16, 16], [34, -2]] as const) post(x, z);
 
+  yield;
   // ---------------- cachoeira ----------------
   rect(-14, -23, -4, -15);
   for (let x = -11; x < -7; x++) {
@@ -235,6 +242,7 @@ export function mundo(k: Kit): void {
     });
   }
 
+  yield;
   // ---------------- entrada da mina ----------------
   rect(-29, -20, -19, -15);
   B(-26.5, 0, -20.05, 5, 4.6, 0.2, 0x14111a);
@@ -245,6 +253,7 @@ export function mundo(k: Kit): void {
   B(-25.3, 0.5, -17.5, 2.6, 1.3, 1.8, 0x55525c); B(-24.9, 1.6, -17.2, 1.8, 0.7, 1.2, 0xffc21f);
   post(-28, -18.5); post(-20, -18.5);
 
+  yield;
   // ---------------- castelo ----------------
   const stone = 0xc9c3b4, stone2 = 0xb4ad9e, y0 = 7;
   rect(13, -33, 31, -8);
@@ -261,19 +270,20 @@ export function mundo(k: Kit): void {
     for (let i = 0; i < 4; i++) B(x - 0.4 + i * 0.5, y0 + 8 + i * 1.1, z - 0.4 + i * 0.5, 3.8 - i, 1.1, 3.8 - i, i % 2 ? 0xb83a28 : 0xd9482f);
     glow(x + 1.1, y0 + 4.5, z + 3, 0.8, 1.4, 0.15); glow(x + 1.1, y0 + 4.5, z - 0.15, 0.8, 1.4, 0.15);
   }
-  B(18, y0, -28, 8, 9, 6, stone);
-  crown(18, -28, 8, 6, y0 + 9);
-  B(20, y0 + 9, -27, 4, 4, 4, stone2);
-  for (let i = 0; i < 5; i++) B(19.4 + i * 0.55, y0 + 13 + i * 1.2, -27.6 + i * 0.55, 5.2 - i * 1.1, 1.2, 5.2 - i * 1.1, i % 2 ? 0x2d5284 : 0x3f6fb0);
+  B(18, y0, -28, 8, 8, 6, stone);
+  crown(18, -28, 8, 6, y0 + 8);
+  B(20, y0 + 8, -27, 4, 3, 4, stone2);
+  for (let i = 0; i < 5; i++) B(19.4 + i * 0.55, y0 + 11 + i, -27.6 + i * 0.55, 5.2 - i * 1.1, 1, 5.2 - i * 1.1, i % 2 ? 0x2d5284 : 0x3f6fb0);
   for (const x of [19, 21.6, 24.2]) for (const y of [y0 + 3, y0 + 6]) glow(x, y, -22, 0.9, 1.5, 0.15);
-  glow(21.5, y0 + 10.5, -23, 1, 1.5, 0.15);
+  glow(21.5, y0 + 9, -23, 1, 1.5, 0.15);
   const flag = (x: number, y: number, z: number, hex: number): void => {
-    B(x - 0.12, y, z - 0.12, 0.24, 3, 0.24, 0xe6e0d2);
-    for (let i = 0; i < 3; i++) k.mover(hex, (t, m) => { const w = Math.sin(t * 4 - i) * 0.12 * (i + 1); m.makeScale(0.7, 1.3 - i * 0.2, 0.2).setPosition(x + 0.45 + i * 0.7, y + 2.3 + w * 0.3, z + w); });
+    B(x - 0.12, y, z - 0.12, 0.24, 2.4, 0.24, 0xe6e0d2);
+    for (let i = 0; i < 3; i++) k.mover(hex, (t, m) => { const w = Math.sin(t * 4 - i) * 0.12 * (i + 1); m.makeScale(0.7, 1.3 - i * 0.2, 0.2).setPosition(x + 0.45 + i * 0.7, y + 1.7 + w * 0.3, z + w); });
   };
-  flag(22, y0 + 19, -25, 0xffc21f);
+  flag(22, y0 + 16, -25, 0xffc21f);
   flag(15.5, y0 + 12.4, -29.5, 0xe8412c); flag(29.5, y0 + 12.4, -29.5, 0xe8412c);
 
+  yield;
   // ---------------- arena ----------------
   const ax = 23, az = 2;
   rect(14, -7, 33, 11);
@@ -292,6 +302,7 @@ export function mundo(k: Kit): void {
   for (const dz of [-2.4, 1.6]) { B(ax - 8.8, 0, az + dz, 1.2, 5.5, 0.9, 0x8a3f2c); B(ax + 7.6, 0, az + dz, 1.2, 5.5, 0.9, 0x8a3f2c); }
   B(ax - 8.8, 5.5, az - 2.4, 1.2, 0.9, 4.9, 0xffc21f);
 
+  yield;
   // ---------------- fazenda ----------------
   rect(-31, 18, -2, 36);
   const fields: [number, number, number, number, number, number][] = [
@@ -325,6 +336,7 @@ export function mundo(k: Kit): void {
   B(wx - 0.4, 6.6, wz + 1, 0.8, 0.8, 1, 0x26242a);
   for (const [x, z] of [[-13, 34], [-27, 29], [-26, 30.4]] as const) B(x, 0, z, 1.3, 1.1, 1.3, 0xf2c94a, true);
 
+  yield;
   // ---------------- porto ----------------
   rect(-2, 20, 16, 38);
   const pier = (x: number, z0: number, z1: number): void => {
@@ -372,6 +384,7 @@ export function mundo(k: Kit): void {
     k.mover(done % 4 ? 0x6fd0f5 : 0xeafaff, (t, m) => { const s = Math.max(0.01, Math.sin(t * 1.4 + i)); m.makeScale(1.6 * s, 0.2, 0.45).setPosition(x + 0.5, WATER + 0.06, z + 0.5); });
   }
 
+  yield;
   // ---------------- floresta e bosques ----------------
   const tree = (x: number, z: number, y: number, s: number, kind: number): void => {
     const leaf = [0x2f8a34, 0x247029, 0x3ba03c, 0x1f6b3a][kind]!;
@@ -402,6 +415,7 @@ export function mundo(k: Kit): void {
     count++;
   }
 
+  yield;
   // ---------------- gente miúda ----------------
   const figure = (pose: (t: number) => THREE.Matrix4, shirt: number): void => k.rig(pose, [
     { o: [0, 0.27, 0], s: [0.6, 0.55, 0.35], c: 0x2f3b5c },
@@ -448,6 +462,7 @@ export function mundo(k: Kit): void {
   }
 
   // encaixes do terreno por último e embaralhados: se faltar orçamento, o corte fica espalhado
+  yield;
   studs.sort((a, b) => (b[1] > 0 ? 1 : 0) - (a[1] > 0 ? 1 : 0) || hash(a[0] | 0, a[2] | 0) - hash(b[0] | 0, b[2] | 0));
   for (const [x, y, z, hex] of studs) if (cells.get(key(Math.floor(x), Math.floor(z)))?.free !== false || y > 0 || hash(Math.floor(x) + 7, Math.floor(z)) < 0.6) k.stud(x, y, z, col.set(hex).getHex());
 }

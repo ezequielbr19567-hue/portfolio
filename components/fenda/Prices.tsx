@@ -115,6 +115,7 @@ export default function Prices({ language, prices }: { language: Language; price
                 language={language}
                 {...planFor(shown)}
                 style={style}
+                next={styles[(styles.indexOf(style) + 1) % styles.length]}
                 label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`}
                 caption={`${currentName}. ${t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}`}
                 onFallback={() => setNo3d(true)}

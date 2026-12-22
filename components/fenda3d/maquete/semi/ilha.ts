@@ -1,3 +1,4 @@
+import type { Steps } from '../passos';
 import { Scene, cyl, cone } from './kit';
 import { ground, stroke, disc, mottle, mix, road, smooth, sstep, css, type P2 } from './ground';
 import { palm, leafy, bush, rock, tuft, flower } from './nature';
@@ -8,7 +9,7 @@ import { house, pier, boats, bench, barrel, crate, fence, lamp, people, smoke, w
 /** tamanho de uma pessoa */
 const U = 0.4;
 
-export function ilha(s: Scene): number {
+export function* ilha(s: Scene): Steps<number> {
   const outline = (a: number) => 2.25 + Math.sin(a * 3 + 1) * 0.04;
   // contorno da ilha
   const coast = (a: number) => 1.5 + Math.sin(a * 2 + 0.6) * 0.14 + Math.sin(a * 5) * 0.07;
@@ -22,7 +23,7 @@ export function ilha(s: Scene): number {
   };
 
   const path: P2[] = smooth([[-0.16, 0.2], [0.02, 0.55], [0.1, 0.85], [0.14, 1.1]]);
-  ground(s, {
+  yield* ground(s, {
     outline, height, res: 72, tex: 768, bottom: -0.62,
     color: (x, z) => {
       const d = rel(x, z);
@@ -31,7 +32,7 @@ export function ilha(s: Scene): number {
       if (d < 1.04) return 0xf0d89c;
       return mix(0xd9c486, 0x4f8d8a, sstep(1.04, 1.34, d));
     },
-    paint: (g) => {
+    *paint(g) {
       mottle(g, s.rand, 1.4, 260, 0.08, (x, z) => rel(x, z) < 0.68);
       road(g, path, 0.2, s.rand, 0xb9975c, 0xe9cf94);
       disc(g, -0.16, 0.14, 0.22, css(0xdcc08a));

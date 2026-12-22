@@ -29,7 +29,8 @@ function load(file,mocks={}){
  assert.equal(pickLanguage(undefined,null),'pt');
  assert.equal(pickLanguage('en','pt-BR,pt;q=0.9'),'en');
  assert.equal(pickLanguage(undefined,'fr-FR,en-US;q=0.8,pt;q=0.7'),'en');
- assert.equal(pickLanguage('xx','ja'),'pt');
+ for(const other of ['ja','es-ES,es;q=0.9','fr','*'])assert.equal(pickLanguage('xx',other),'en',other);
+ assert.equal(pickLanguage(undefined,'pt-PT,en;q=0.8'),'pt');
  const {parseReality,REALITIES}=load('lib/reality.ts');
  assert.deepEqual([...REALITIES],['ceu','vazio']);assert.equal(parseReality('planta'),'ceu');
  assert.equal(parseReality('vazio'),'vazio');assert.equal(parseReality('<x>'),'ceu');assert.equal(parseReality(undefined),'ceu');
@@ -105,15 +106,25 @@ function load(file,mocks={}){
  assert.deepEqual(['Stud-Style','Semi-Realism','Semi-Realismo','Low Poly','Realism','Lógica de gameplay'].map(styleFor),['studs','semi','semi','lowpoly','realista',null]);
  assert.deepEqual([0,1,2,3,4].map(i=>planFor(i).kind),['ilha','cidade','mundo','bunker','ilha']);assert.equal(planFor(2).size,'g');}
  // maquetes: cada estilo tem o seu construtor (Realismo não é o Semi-Realismo repintado), sem sorteio nem arquivo sobrando
- {const calls=[];const fake=name=>({build:o=>{calls.push([name,o.kind,o.size,o.seed]);return {name}}});
- const {buildMaquette}=load('components/fenda3d/maquete/index.ts',Object.fromEntries(['studs','semi','lowpoly','realista'].map(n=>['./'+n,fake(n)])));
- for(const style of ['studs','semi','lowpoly','realista'])assert.equal(buildMaquette('mundo',25,'g',style).name,style,style);
+ {const calls=[];const fake=name=>({steps:function*(o){calls.push([name,o.kind,o.size,o.seed]);yield;return {name}}});const {finish}=load('components/fenda3d/maquete/passos.ts');
+ const {maquetteSteps}=load('components/fenda3d/maquete/index.ts',Object.fromEntries(['studs','semi','lowpoly','realista'].map(n=>['./'+n,fake(n)])));
+ for(const style of ['studs','semi','lowpoly','realista'])assert.equal(finish(maquetteSteps('mundo',25,'g',style)).name,style,style);
  assert.deepEqual(calls[3],['realista','mundo','g',25]);
  const dir=path.join(root,'components/fenda3d/maquete'),used=new Set();
  const follow=file=>{if(used.has(file))return;used.add(file);const source=fs.readFileSync(file,'utf8');assert.ok(!/Math\.random/.test(source),file);
   for(const [,from] of source.matchAll(/(?:from\s+|import\()['"](\.[^'"]+)['"]/g))follow(path.resolve(path.dirname(file),from+'.ts'))};
  follow(path.join(dir,'index.ts'));
  assert.deepEqual(walk('components/fenda3d/maquete').map(f=>path.resolve(root,f)).filter(f=>!used.has(f)),[],'arquivo de maquete sem uso');}
+ // oficina: monta aos pedaços, guarda as prontas, o pedido novo passa na frente e nada fica sem descarte
+ {const {createWorkshop}=load('components/fenda3d/oficina.ts');const log=[];
+ const make=(keep=4)=>createWorkshop({key:j=>j,keep,build:function*(j){log.push('monta '+j);for(let i=0;i<5;i++){const t=performance.now();while(performance.now()-t<5);yield}return {j,dispose(){log.push('solta '+j)}}},prepare:async m=>{log.push('prepara '+m.j)}});
+ let shop=make();let ticks=0;const beat=setInterval(()=>ticks++,1);const a=await shop.get('a');clearInterval(beat);assert.equal(a.j,'a');assert.ok(ticks>=2,'a montagem prendeu a página');assert.deepEqual(log,['monta a','prepara a']);
+ assert.equal(await shop.get('a'),a);assert.equal(log.length,2,'montou de novo o que já tinha');
+ log.length=0;const [x,y]=await Promise.all([shop.get('b'),shop.get('c')]);assert.deepEqual([x,y.j],[null,'c'],'o pedido antigo apareceu');
+ log.length=0;shop.warm('d');assert.equal((await shop.get('d')).j,'d');assert.deepEqual(log,['monta d','prepara d'],'adiantada montou duas vezes');
+ log.length=0;await shop.dispose();assert.deepEqual(log.sort(),['solta a','solta c','solta d']);
+ log.length=0;shop=make(2);for(const j of ['a','b','c'])await shop.get(j);assert.deepEqual(log.filter(l=>/solta/.test(l)),['solta a']);
+ shop.warm('e');const end=shop.dispose();await end;assert.equal(log.filter(l=>/monta/.test(l)).length,log.filter(l=>/solta/.test(l)).length+(log.includes('monta e')&&!log.includes('prepara e')?1:0));}
  // estimativa de preço dos pacotes
  {const {parsePrice,sumPrices,orderText}=load('lib/estimate.ts');
  assert.deepEqual(parsePrice(' R$ 80 ou 2500 Robux.'),{brl:80,robux:2500,from:false});
@@ -144,11 +155,15 @@ function load(file,mocks={}){
   assert.ok(!/prefers-reduced-motion|data-motion|dataset\.motion|Ativar movimento|Reduzir movimento/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  assert.ok(!fs.existsSync(path.join(root,'components/fenda/MotionToggle.tsx')));
  // noite sozinha das 19h às 6h; escolhas guardadas por versões antigas não valem mais
- {const {realityForHour,nextTurn}=load('lib/reality.ts');
+ {const {realityForHour}=load('lib/reality.ts');
  for(let h=0;h<24;h++)assert.equal(realityForHour(h),h>=19||h<6?'vazio':'ceu',h+'h');
  const at=(d,h,m=0)=>new Date(2026,11,d,h,m);
- for(const [from,to] of [[at(22,12),at(22,19)],[at(22,18,59),at(22,19)],[at(22,19),at(23,6)],[at(22,23,30),at(23,6)],[at(23,0),at(23,6)],[at(23,5,59),at(23,6)],[at(23,6),at(23,19)],[at(31,20),new Date(2027,0,1,6)]])
-  assert.equal(nextTurn(from).getTime(),to.getTime(),String(from));
+ // o relógio confere a hora ao montar e a cada volta: nenhuma virada entre o script e a montagem se perde
+ {const {mock}=require('node:test');mock.timers.enable({apis:['setInterval','Date'],now:at(22,19)});
+ const page=Object.assign(new EventTarget(),{documentElement:{dataset:{reality:'ceu'}},hidden:false,activeElement:null});globalThis.document=page;globalThis.window=Object.assign(new EventTarget(),{setInterval,clearInterval});
+ const now=()=>page.documentElement.dataset.reality;const stop=load('lib/realityClient.ts').watchClock();assert.equal(now(),'vazio','virada antes da montagem se perdeu');
+ mock.timers.setTime(+at(23,6));page.hidden=true;mock.timers.tick(15000);assert.equal(now(),'vazio');page.hidden=false;page.activeElement={matches:()=>true};mock.timers.tick(15000);assert.equal(now(),'vazio','interrompeu quem escreve');
+ page.activeElement=null;mock.timers.tick(15000);assert.equal(now(),'ceu');stop();mock.timers.reset();}
  // antes da pintura
  const {REALITY_SCRIPT}=load('lib/realityScript.ts');
  const paint=(date,cookie='')=>{const html={dataset:{reality:'ceu'}},written=[];const doc={documentElement:html,get cookie(){if(cookie===null)throw 1;return cookie},set cookie(v){written.push(v)}};

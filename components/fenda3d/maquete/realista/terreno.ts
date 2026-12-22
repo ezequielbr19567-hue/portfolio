@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from '../passos';
 import type { Field, PathPt } from './campo';
 import { clamp, glsl, mix, smooth, type Noise } from './ruido';
 
@@ -18,7 +19,7 @@ export function natural<M extends THREE.Material>(mat: M, sh: Shared, p: Patch):
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${p.normal ?? ''}`)
       // sol mais forte que o céu: sombras legíveis mesmo com a luz ambiente alta do site
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse*=1.5;reflectedLight.indirectDiffuse*=vec3(.5,.54,.62);')
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,(gl_FragColor.rgb-totalEmissiveRadiance)*vec3(.4,.42,.5)+totalEmissiveRadiance,uNight);\n${p.after ?? ''}\n{vec3 q=clamp(gl_FragColor.rgb,0.,1.);float l=dot(q,vec3(.3,.59,.11));q=mix(vec3(l),q,1.1);gl_FragColor.rgb=pow(max(q,0.),vec3(1.12))*1.1;float k=clamp(vHz*.5+.5,0.,1.);gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,k*k*.24);}`);
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,(gl_FragColor.rgb-totalEmissiveRadiance)*vec3(.52,.57,.72)+totalEmissiveRadiance+vec3(.1,.15,.34)*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.5),uNight);\n${p.after ?? ''}\n{vec3 q=clamp(gl_FragColor.rgb,0.,1.);float l=dot(q,vec3(.3,.59,.11));q=mix(vec3(l),q,1.1);gl_FragColor.rgb=pow(max(q,0.),vec3(1.12))*1.1;float k=clamp(vHz*.5+.5,0.,1.);gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze,k*k*.24);}`);
   };
   mat.customProgramCacheKey = () => 'realista-' + p.key;
   return mat;
@@ -27,9 +28,9 @@ export function natural<M extends THREE.Material>(mat: M, sh: Shared, p: Patch):
 export type Outline = (ang: number) => number;
 
 /** contorno irregular da maquete: superelipse larga com recortes naturais */
-export function outline(ax: number, az: number, n: Noise, wob = 0.05): Outline {
+export function outline(ax: number, az: number, n: Noise, wob = 0.05, k = 2.5): Outline {
   return (a) => {
-    const c = Math.abs(Math.cos(a)) / ax, s = Math.abs(Math.sin(a)) / az, r = Math.pow(c ** 2.5 + s ** 2.5, -1 / 2.5);
+    const c = Math.abs(Math.cos(a)) / ax, s = Math.abs(Math.sin(a)) / az, r = Math.pow(c ** k + s ** k, -1 / k);
     return r * (1 - wob * 0.5 + wob * n.fbm(Math.cos(a) * 2.2 + 7, Math.sin(a) * 2.2 + 3, 3) * 1.6);
   };
 }
@@ -41,18 +42,20 @@ function warp(u: number, v: number, out: Outline, ax: number, az: number): [numb
   return [x * k, z * k];
 }
 
-export function terrainMesh(f: Field, out: Outline, ax: number, az: number, NU: number, NV: number, deep: number): { geo: THREE.BufferGeometry; full: number; coarse: number } {
+export function* terrainMesh(f: Field, out: Outline, ax: number, az: number, NU: number, NV: number, deep: number): Steps<{ geo: THREE.BufferGeometry; full: number; coarse: number }> {
   const pos: number[] = [], nor: number[] = [], sk: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+  for (let j = 0; j <= NV; j++) { if (j % 24 === 23) yield; for (let i = 0; i <= NU; i++) {
     const [x, z] = warp((i / NU) * 2 - 1, (j / NV) * 2 - 1, out, ax, az), e = 0.05, y = f.at(x, z);
     const dx = f.at(x + e, z) - f.at(x - e, z), dz = f.at(x, z + e) - f.at(x, z - e), l = 1 / Math.hypot(dx, 2 * e, dz);
     pos.push(x, y, z); nor.push(-dx * l, 2 * e * l, -dz * l); sk.push(0);
-  }
+  } }
+  yield;
   const W = NU + 1, id = (i: number, j: number) => j * W + i;
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
     const a = id(i, j), b = id(i + 1, j), c = id(i, j + 1), d = id(i + 1, j + 1);
     if (Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) idx.push(a, c, d, a, d, b); else idx.push(a, c, b, b, c, d);
   }
+  yield;
   // corte lateral da terra
   const ring: number[] = [];
   for (let i = 0; i < NU; i++) ring.push(id(i, 0)); for (let j = 0; j < NV; j++) ring.push(id(NU, j)); for (let i = NU; i > 0; i--) ring.push(id(i, NV)); for (let j = NV; j > 0; j--) ring.push(id(0, j));

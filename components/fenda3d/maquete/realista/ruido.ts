@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from '../passos';
 
 /** gerador determinístico (mulberry32) */
 export function rng(seed: number): () => number {
@@ -42,7 +43,7 @@ export function makeNoise(seed: number): Noise {
 }
 
 /** textura de ruído que se repete: R manchas, G grão, BA inclinação das manchas (serve de relevo fino) */
-export function noiseTexture(seed: number): THREE.DataTexture {
+export function* noiseTexture(seed: number): Steps<THREE.DataTexture> {
   const N = 256, r = rng(seed + 77), f = new Float32Array(N * N), g = new Float32Array(N * N);
   const layer = (cells: number, amp: number, to: Float32Array) => {
     const l = new Float32Array(cells * cells); for (let i = 0; i < l.length; i++) l[i] = r() - 0.5;
@@ -56,8 +57,8 @@ export function noiseTexture(seed: number): THREE.DataTexture {
       }
     }
   };
-  [[4, 0.7], [8, 0.62], [16, 0.42], [32, 0.3], [64, 0.2], [128, 0.12]].forEach(([c, a]) => layer(c, a, f));
-  [[64, 0.6], [128, 0.7], [256, 0.5]].forEach(([c, a]) => layer(c, a, g));
+  for (const [c, a] of [[4, 0.7], [8, 0.62], [16, 0.42], [32, 0.3], [64, 0.2], [128, 0.12]]) { layer(c, a, f); yield; }
+  for (const [c, a] of [[64, 0.6], [128, 0.7], [256, 0.5]]) { layer(c, a, g); yield; }
   const d = new Uint8Array(N * N * 4), q = (v: number) => clamp(v) * 255;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, dx = f[y * N + ((x + 1) % N)] - f[y * N + ((x + N - 1) % N)], dy = f[((y + 1) % N) * N + x] - f[((y + N - 1) % N) * N + x];

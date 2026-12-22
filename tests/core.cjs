@@ -14,11 +14,6 @@ function load(file, mocks = {}) {
   return module.exports;
 }
 (async () => {
-  const {detectLanguage} = load('lib/i18n.ts');
-  assert.equal(detectLanguage(null,['pt-PT','en-US']),'pt');
-  assert.equal(detectLanguage(null,['fr-FR','en-GB','pt-BR']),'en');
-  assert.equal(detectLanguage('en',['pt-BR']),'en');
-  assert.equal(detectLanguage(null,['ja-JP']),'en');
   const {videoSource} = load('components/PortfolioMedia.tsx');
   assert.equal(videoSource('/projects/demo.mp4').kind,'file');
   assert.equal(videoSource('https://youtu.be/dQw4w9WgXcQ').url,'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
@@ -40,5 +35,5 @@ function load(file, mocks = {}) {
   assert.equal((await POST(request({description:'   '}))).status,400);
   assert.equal((await POST(request({identityType:'invalid'}))).status,400);
   assert.equal((await POST(request({image:new File(['x'],'x.txt',{type:'text/plain'})}))).status,400);
-  console.log('PASS: language negotiation, media URLs, optional review image, pending moderation, invalid rating/text/identity/file');
+  console.log('PASS: media URLs, optional review image, pending moderation, invalid rating/text/identity/file');
 })().catch(error=>{console.error(error);process.exitCode=1});

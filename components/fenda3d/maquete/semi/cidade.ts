@@ -1,35 +1,34 @@
+import type { Steps } from '../passos';
 import { Scene, type Color } from './kit';
 import { ground, stroke, disc, mottle, mix, paving, css, type P2 } from './ground';
 import { leafy, pine, bush, rock, tuft, flower } from './nature';
 import { house, lamp, bench, stall, fountain, crate, barrel, fence, people, smoke, walk, stand, type Actor } from './pieces';
-import { church, school, metro, METRO, gazebo, sign } from './landmarks';
+import { church, school, gateway, busStop, gazebo, sign } from './landmarks';
 import { car } from './vehicle';
 
 // Mapa médio: um bairro. Quatro ruas saem da praça e cada uma chega a um destino:
-// norte a igreja, oeste a escola, leste o metrô, sul o parque com coreto.
+// norte a igreja, oeste a escola, leste o portal por onde se entra na vila, sul o parque com coreto.
 
 const U = 0.26;
 const STREET = 0.46;
 
-export function cidade(s: Scene): number {
+export function* cidade(s: Scene): Steps<number> {
   const outline = (a: number) => 3.3 + Math.sin(a * 3 + 0.5) * 0.07 + Math.sin(a * 5 + 2) * 0.04;
-  const MX = 2.62;
-  // o poço do metrô olha para -x: o eixo z local aponta para a praça
-  const hole: [number, number, number, number] = [MX - METRO.z1 * U, MX - METRO.z0 * U, (-METRO.w / 2) * U, (METRO.w / 2) * U];
-  const streets: P2[][] = [[[0, 0], [0, -1.9]], [[0, 0], [-1.95, 0]], [[0, 0], [1.95, 0]], [[0, 0], [0, 1.85]]];
+  const GATE = 2.62;
+  const streets: P2[][] = [[[0, 0], [0, -1.9]], [[0, 0], [-1.95, 0]], [[0, 0], [3.5, 0]], [[0, 0], [0, 1.85]]];
 
-  ground(s, {
-    outline, res: 58, tex: 1280, bottom: -0.62, hole,
+  yield* ground(s, {
+    outline, res: 58, tex: 1280, bottom: -0.62,
     height: () => 0,
     color: (x, z) => mix(0x86bb4c, 0x9ecb55, 0.5 + 0.5 * Math.sin(x * 2.3) * Math.sin(z * 2.7)),
-    paint: (g) => {
+    *paint(g) {
       mottle(g, s.rand, 3.3, 500, 0.13, () => true);
       // calçadas, ruas e faixas
       for (const l of streets) stroke(g, l, STREET + 0.4, css(0x8f887c));
       for (const l of streets) stroke(g, l, STREET + 0.36, css(0xd8cfbc));
       // pátios dos destinos
       g.fillStyle = css(0xd8cfbc);
-      g.fillRect(1.65, -0.62, 1.3, 1.24);
+      g.fillRect(2.45, 0.2, 0.85, 0.42);
       g.fillRect(-2.2, -0.75, 0.7, 1.5);
       disc(g, 0, -1.95, 0.55, css(0xd8cfbc));
       // caminho em volta do parque
@@ -40,10 +39,12 @@ export function cidade(s: Scene): number {
       for (const l of streets) stroke(g, l, 0.022, css(0xf4e3a0), [0.11, 0.09]);
       // juntas da calçada
       g.strokeStyle = 'rgba(80,66,48,.3)'; g.lineWidth = 0.012;
-      for (let d = 0.95; d < 1.95; d += 0.14) for (const e of [-1, 1]) {
+      for (let d = 0.95; d < 3.3; d += 0.14) for (const e of [-1, 1]) {
+        if (d > 1.95 && e < 0) continue;
         const a = STREET / 2, b = STREET / 2 + 0.18;
         for (const q of [-1, 1]) {
           g.beginPath(); g.moveTo(e * d, q * a); g.lineTo(e * d, q * b); g.stroke();
+          if (d > 1.95) continue;
           g.beginPath(); g.moveTo(q * a, e * d); g.lineTo(q * b, e * d); g.stroke();
         }
       }
@@ -54,17 +55,16 @@ export function cidade(s: Scene): number {
         const o = -0.18 + k * 0.09;
         for (const e of [-1, 1]) { g.fillRect(e * 1.1 - 0.09, o - 0.022, 0.18, 0.044); g.fillRect(o - 0.022, e * 1.1 - 0.09, 0.044, 0.18); }
       }
-      // sombra suave na boca do metrô
-      g.fillStyle = 'rgba(40,30,20,.35)';
-      g.fillRect(hole[0] - 0.05, hole[2] - 0.1, hole[1] - hole[0] + 0.1, hole[3] - hole[2] + 0.2);
     },
   });
 
-  s.at(MX, 0, 0, -Math.PI / 2, U, () => metro(s));
+  s.at(GATE, 0, 0, Math.PI / 2, U, () => gateway(s, 1.2));
+  s.at(2.88, 0, 0.44, Math.PI, U, () => busStop(s));
   s.at(0, 0, -2.42, 0, U, () => church(s));
   s.at(-2.52, 0, 0, Math.PI / 2, U * 0.98, () => school(s, 'ESCOLA'));
   s.at(0, 0, 2.3, 0, U, () => gazebo(s, 0, 0));
 
+  yield;
   // casas e lojas: [x, z, giro, parede, telhado, extras]
   const P = Math.PI, Q = Math.PI / 4;
   const homes: [number, number, number, Color, Color, number?, Color?][] = [
@@ -92,6 +92,7 @@ export function cidade(s: Scene): number {
   s.at(-1.05, 0, 1.05, 3 * Q, U, () => sign(s, 'PADARIA', 0, 2.0, 1.34, 1.7, 0.42));
   s.at(1.05, 0, 1.05, -3 * Q, U, () => sign(s, 'CAFÉ', 0, 2.0, 1.34, 1.3, 0.42));
 
+  yield;
   // praça
   s.at(0, 0, 0, 0, U, () => {
     fountain(s, 0, 0);
@@ -105,11 +106,13 @@ export function cidade(s: Scene): number {
     for (const d of [5.9]) for (const e of [-1, 1]) { lamp(s, 1.55, e * d); lamp(s, e * d, -1.55); }
   });
 
+  yield;
   // carros estacionados junto à calçada
   s.at(-1.42, 0, 0.12, P / 2, U, () => car(s, 0xd0463b));
   s.at(0.12, 0, -1.45, P, U, () => car(s, 0x2f7fd1));
-  s.at(1.4, 0, -0.12, -P / 2, U, () => car(s, 0xf2b736));
+  s.at(2.02, 0, -0.12, -P / 2, U, () => car(s, 0xf2b736));
 
+  yield;
   // árvores, cercas e canteiros
   const trees: [number, number, number][] = [
     [0.48, -1.35, 0.55], [-0.48, -1.35, 0.55], [1.55, -0.45, 0.5], [-1.55, 0.46, 0.55], [-1.5, -0.46, 0.5], [1.5, 0.46, 0.5], [0.46, 1.45, 0.55], [-0.46, 1.45, 0.6],
@@ -138,18 +141,19 @@ export function cidade(s: Scene): number {
     flower(s, Math.sin(a) * 0.62, 0, 2.3 + Math.cos(a) * 0.62, 0.09);
   }
 
+  yield;
   // moradores
   const h = () => 0;
   const side = STREET / 2 + 0.1;
   const actors: Actor[] = [
-    walk([[side, -1.8], [side, -0.6], [0.6, -side], [1.9, -side]], h, 0.14, 0.1),
+    walk([[side, -1.8], [side, -0.6], [0.6, -side], [2.95, -side]], h, 0.14, 0.1),
     walk([[-side, -1.6], [-side, -0.6], [-0.6, -side], [-1.8, -side]], h, 0.12, 0.6),
     walk([[-1.8, side], [-0.6, side], [-side, 0.6], [-side, 1.8]], h, 0.15, 0.35),
     walk([[side, 2.0], [side, 0.6], [0.6, side], [1.75, side]], h, 0.13, 0.8),
     walk([[0.62, 0], [0, 0.62], [-0.62, 0], [0, -0.62]], h, 0.1, 0.2),
     walk([[0, 2.0], [0, 1.2], [0.35, 0.55]], h, 0.11, 0.5),
     stand(-0.5, 0, 0.45, 2.4), stand(-0.66, 0, 0.28, -0.7),
-    stand(0.34, 0, -0.55, 0.2), stand(1.75, 0, 0.32, -1.6),
+    stand(0.34, 0, -0.55, 0.2), stand(2.78, 0.02, 0.36, P),
     stand(-2.0, 0, 0.3, 1.2),
     stand(0.2, 0.08, 2.3, -2.6),
   ];

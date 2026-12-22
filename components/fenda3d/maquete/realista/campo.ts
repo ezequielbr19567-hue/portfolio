@@ -1,3 +1,4 @@
+import { finish, type Steps } from '../passos';
 import { clamp, mix, rng, smooth } from './ruido';
 
 export type P2 = [number, number];
@@ -29,9 +30,10 @@ export class Field {
     this.nx = Math.round((hx * 2) / cell) + 1; this.nz = Math.round((hz * 2) / cell) + 1;
     this.h = new Float32Array(this.nx * this.nz); this.occ = new Uint8Array(this.nx * this.nz); this.normals = new Uint8Array(this.nx * this.nz * 4);
   }
-  fill(fn: (x: number, z: number) => number) {
-    for (let j = 0, i = 0; j < this.nz; j++) for (let k = 0; k < this.nx; k++, i++) this.h[i] = fn(k * this.cell - this.hx, j * this.cell - this.hz);
+  *fillSteps(fn: (x: number, z: number) => number): Steps<void> {
+    for (let j = 0, i = 0; j < this.nz; j++) { for (let k = 0; k < this.nx; k++, i++) this.h[i] = fn(k * this.cell - this.hx, j * this.cell - this.hz); if (j % 16 === 15) yield; }
   }
+  fill(fn: (x: number, z: number) => number) { finish(this.fillSteps(fn)); }
   at(x: number, z: number): number {
     const u = clamp((x + this.hx) / this.cell, 0, this.nx - 1.001), v = clamp((z + this.hz) / this.cell, 0, this.nz - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = j * this.nx + i, h = this.h;
     return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + this.nx] * (1 - a) + h[o + this.nx + 1] * a) * b;
@@ -85,9 +87,11 @@ export class Field {
     best.forEach((d, i) => { const p = path[to.get(i)!]; fn(i, d, p.y, p.w); });
   }
   /** gotas de chuva que levam terra morro abaixo: abrem sulcos e cristas de montanha de verdade */
-  erode(seed: number, drops: number, x0: number, z0: number, x1: number, z1: number, min = 0.35) {
+  erode(seed: number, drops: number, x0: number, z0: number, x1: number, z1: number) { finish(this.erodeSteps(seed, drops, x0, z0, x1, z1)); }
+  *erodeSteps(seed: number, drops: number, x0: number, z0: number, x1: number, z1: number, min = 0.35): Steps<void> {
     const r = rng(seed + 5), h = this.h, W = this.nx, c = this.cell;
     for (let n = 0; n < drops; n++) {
+      if (n % 1000 === 999) yield;
       let x = (mix(x0, x1, r()) + this.hx) / c, z = (mix(z0, z1, r()) + this.hz) / c, dx = 0, dz = 0, v = 1, water = 1, sed = 0;
       for (let k = 0; k < 34; k++) {
         const i = x | 0, j = z | 0; if (i < 2 || j < 2 || i > W - 4 || j > this.nz - 4) break;
@@ -104,15 +108,17 @@ export class Field {
     }
   }
   /** normais finas (RG), reentrância (B) para sombrear vales, e mata (A) */
-  bake(wood: (x: number, z: number) => number) {
+  bake(wood: (x: number, z: number) => number) { finish(this.bakeSteps(wood)); }
+  *bakeSteps(wood: (x: number, z: number) => number): Steps<void> {
     const { nx, nz, h, cell, normals } = this, tmp = new Float32Array(h.length), blur = new Float32Array(h.length), R = 7, inv = 1 / (2 * cell);
     for (let j = 0; j < nz; j++) { let s = 0; const o = j * nx; for (let i = -R; i <= R; i++) s += h[o + clamp(i, 0, nx - 1)]; for (let i = 0; i < nx; i++) { tmp[o + i] = s / (2 * R + 1); s += h[o + Math.min(nx - 1, i + R + 1)] - h[o + Math.max(0, i - R)]; } }
+    yield;
     for (let i = 0; i < nx; i++) { let s = 0; for (let j = -R; j <= R; j++) s += tmp[clamp(j, 0, nz - 1) * nx + i]; for (let j = 0; j < nz; j++) { blur[j * nx + i] = s / (2 * R + 1); s += tmp[Math.min(nz - 1, j + R + 1) * nx + i] - tmp[Math.max(0, j - R) * nx + i]; } }
-    for (let j = 0, o = 0; j < nz; j++) for (let i = 0; i < nx; i++, o++) {
+    for (let j = 0, o = 0; j < nz; j++) { if (j % 24 === 0) yield; for (let i = 0; i < nx; i++, o++) {
       const dx = (h[i < nx - 1 ? o + 1 : o] - h[i ? o - 1 : o]) * inv, dz = (h[j < nz - 1 ? o + nx : o] - h[j ? o - nx : o]) * inv, l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
       normals[o * 4] = (-dx * l * 0.5 + 0.5) * 255; normals[o * 4 + 1] = (-dz * l * 0.5 + 0.5) * 255;
       normals[o * 4 + 2] = clamp(0.5 + (h[o] - blur[o]) * 2.6) * 255; normals[o * 4 + 3] = clamp(wood(i * cell - this.hx, j * cell - this.hz)) * 255;
-    }
+    } }
   }
   /** retângulo girado livre? devolve a altura mais alta do chão embaixo dele, ou null */
   claim(x: number, z: number, w: number, d: number, ry: number, opt: { mark?: boolean; road?: boolean; steep?: number } = {}): number | null {

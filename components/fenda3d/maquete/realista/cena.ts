@@ -1,3 +1,4 @@
+import { finish, type Steps } from '../passos';
 import { Field, FREE, ROAD, type PathPt } from './campo';
 import { Batch, house, lampPost, type HouseOpt } from './obra';
 import { canvas } from './atlas';
@@ -11,13 +12,13 @@ export type Boat = { x: number; z: number; ry: number; s: number; loop?: number 
 /** tudo que uma receita de lugar preenche; a montagem final vira malhas */
 export class Scene {
   readonly r: () => number; readonly n: Noise; readonly f: Field; readonly out: Outline; readonly b = new Batch();
-  roads: PathPt[][] = []; rivers: PathPt[][] = []; sea = false; look: Look = { snow: 9, rock: 1, dry: 0.7 }; deep = 0.75; lift = -0.35; /** escala das construções e pessoas */ U = 1; stats: Record<string, number> = {};
+  roads: PathPt[][] = []; rivers: PathPt[][] = []; sea = false; look: Look = { snow: 9, rock: 1, dry: 0.7 }; deep = 0.75; lift = -0.35; /** quanto da largura do quadro a base ocupa: 1 deixa a folga da esfera inteira */ fill = 1; /** giro em que a maquete abre */ front = 0.7; /** escala das construções e pessoas */ U = 1; stats: Record<string, number> = {};
   oak: Inst[] = []; birch: Inst[] = []; pine: Inst[] = []; bush: Inst[] = []; rock: Inst[] = []; people: Inst[] = []; sheep: Inst[] = [];
   walks: Walk[] = []; boats: Boat[] = []; mills: { x: number; y: number; z: number; ry: number }[] = []; clouds: Inst[] = []; smoke: [number, number, number][] = [];
   lamps: { x: number; y: number; z: number; r: number; glow?: number }[] = []; beam?: [number, number, number];
   paint: ((g: CanvasRenderingContext2D) => void)[] = []; shade: { x: number; z: number; w: number; d: number; ry: number }[] = [];
-  constructor(readonly seed: number, readonly ax: number, readonly az: number, cell: number, wob = 0.05) {
-    this.r = rng(seed * 13 + 7); this.n = makeNoise(seed); this.out = outline(ax, az, this.n, wob); this.f = new Field(ax * 1.05, az * 1.05, cell);
+  constructor(readonly seed: number, readonly ax: number, readonly az: number, cell: number, wob = 0.05, round = 2.5) {
+    this.r = rng(seed * 13 + 7); this.n = makeNoise(seed); this.out = outline(ax, az, this.n, wob, round); this.f = new Field(ax * 1.05, az * 1.05, cell);
   }
   inside(x: number, z: number, m = 0.08): boolean { return Math.hypot(x, z) < this.out(Math.atan2(z, x)) - m; }
   pick<T>(l: readonly T[]): T { return l[Math.floor(this.r() * l.length)]; }
@@ -58,9 +59,11 @@ export class Scene {
   }
   lamp(x: number, z: number, h = 0.2 * this.U) { const y = this.f.at(x, z); this.b.frame(x, y, z, 0, () => lampPost(this.b, h)); this.lamps.push({ x, y: y + h + 0.018, z, r: 0.42 }); }
   /** espalha mata por densidade 0..1; espécie depende da altitude */
-  trees(tries: number, max: number, dens: (x: number, z: number) => number, kind: (x: number, z: number, y: number) => 'oak' | 'birch' | 'pine', gap = 0.12, size = 1) {
+  trees(tries: number, max: number, dens: (x: number, z: number) => number, kind: (x: number, z: number, y: number) => 'oak' | 'birch' | 'pine', gap = 0.12, size = 1) { finish(this.treesSteps(tries, max, dens, kind, gap, size)); }
+  *treesSteps(tries: number, max: number, dens: (x: number, z: number) => number, kind: (x: number, z: number, y: number) => 'oak' | 'birch' | 'pine', gap = 0.12, size = 1): Steps<void> {
     const g = new Map<number, [number, number][]>(), cell = 0.3, key = (x: number, z: number) => Math.floor(x / cell) * 4096 + Math.floor(z / cell); let n = 0;
     for (let k = 0; k < tries && n < max; k++) {
+      if (k % 1500 === 1499) yield;
       const x = (this.r() * 2 - 1) * this.ax, z = (this.r() * 2 - 1) * this.az, d = dens(x, z); if (this.r() > d || !this.inside(x, z, 0.14)) continue;
       const y = this.f.at(x, z); if (y < 0.1 || this.f.type(x, z) !== FREE || this.f.slope(x, z) > (y > 0.45 ? 1.5 : 0.95)) continue;
       let ok = true; for (let i = -1; i < 2 && ok; i++) for (let j = -1; j < 2 && ok; j++) for (const [a, b] of g.get(key(x + i * cell, z + j * cell)) ?? []) if (Math.hypot(a - x, b - z) < gap * (1.5 - d * 0.6)) { ok = false; break; }
@@ -78,10 +81,10 @@ export class Scene {
   cloth(): number { return this.pick([0xb8503c, 0x3f6286, 0xd9c79a, 0x4f7350, 0xe8e2d4, 0x7d5a86, 0xc78a3a, 0x59616a, 0x9c3f4a]); }
   walkers(path: PathPt[], n: number) { for (let i = 0; i < n; i++) this.walks.push({ path, at: this.r() * path[path.length - 1].s, v: (0.035 + this.r() * 0.02) * (this.r() < 0.5 ? 1 : -1), side: (this.r() - 0.5) * 1.2, c: this.cloth() }); }
 
-  overlay(W: number): HTMLCanvasElement {
+  *overlay(W: number): Steps<HTMLCanvasElement> {
     const f = this.f, H = Math.round((W * f.hz) / f.hx), [c, g] = canvas(W, H), k = W / (f.hx * 2); g.setTransform(k, 0, 0, k, W / 2, H / 2); g.lineJoin = g.lineCap = 'round';
     for (const t of [...this.oak, ...this.birch, ...this.pine]) { g.fillStyle = 'rgba(38,46,24,.17)'; for (const q of [0.62, 0.4]) { g.beginPath(); g.arc(t.x, t.z, t.s * q, 0, 7); g.fill(); } }
-    this.paint.forEach((fn) => { g.save(); fn(g); g.restore(); });
+    yield; for (const fn of this.paint) { g.save(); fn(g); g.restore(); } yield;
     for (const s of this.shade) { g.save(); g.translate(s.x, s.z); g.rotate(-s.ry); for (const [m, a] of [[0.1, 0.1], [0.06, 0.13], [0.025, 0.2]]) { g.fillStyle = `rgba(34,28,20,${a})`; g.fillRect(-s.w / 2 - m, -s.d / 2 - m * 0.6, s.w + 2 * m, s.d + 1.2 * m); g.fillRect(-s.w / 2 - m * 0.6, -s.d / 2 - m, s.w + 1.2 * m, s.d + 2 * m); } g.restore(); }
     return c;
   }

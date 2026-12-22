@@ -5,7 +5,6 @@ import { WINDOW, barrel, bush, crag, crate, cubeTree, house, lampPost, lantern, 
 import type { Sink } from './props';
 import { duelist, floating, folk, gull, ship, walker } from './actors';
 import type { Actor } from './actors';
-import { mundo } from './world';
 
 export interface World extends Sink {
   rnd: Rnd;
@@ -324,7 +323,9 @@ function cidade(w: World): void {
   const [lx, lz] = [-Rw * 0.74, cz - Rw * 0.36];
   for (const [dx, dz, r, h] of [[0, 0, 0.42, 0.62], [0.34, 0.1, 0.27, 0.4], [-0.2, -0.24, 0.2, 0.34], [0.1, 0.36, 0.18, 0.28]] as const) crag(m, lx + dx, -1.08, lz + dz, r, h, 8);
   lighthouse(w, lx, -0.46, lz);
-  w.foam.fan(ring(lx, -0.965, lz, 0.6, 0.6, 12, 0, rnd, 0.15), [lx, -0.955, lz], 0xbfe0fb, 0xf6fbff);
+  // espuma em volta da rocha, recortada pela borda da base para não sobrar no ar
+  const surf = ring(lx, -0.965, lz, 0.6, 0.6, 24, 0, rnd, 0.15).map(([px, py, pz]): V => { const k = Math.min(1, (Rw * 0.94) / Math.hypot(px, pz)); return [px * k, py, pz * k]; });
+  w.foam.fan(surf, [lx, -0.955, lz], 0xbfe0fb, 0xf6fbff);
 
   const spots = new Spots(rnd);
   for (const [x, z] of [...up, ...low]) { const [a, b] = at(x, z); spots.take(a, b, 0.33); }
@@ -604,4 +605,4 @@ function bunker(w: World): void {
   gulls(w, 3);
 }
 
-export const THEMES: Record<'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker', (w: World) => void> = { ilha, cidade, mundo, arena, bunker };
+export const THEMES: Record<'ilha' | 'cidade' | 'arena' | 'bunker', (w: World) => void> = { ilha, cidade, arena, bunker };

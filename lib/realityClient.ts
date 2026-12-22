@@ -1,6 +1,6 @@
 import { emit, EVENTS } from "./events";
 import { isStill } from "./motion";
-import { nextTurn, realityForHour, type Reality } from "./reality";
+import { realityForHour, type Reality } from "./reality";
 
 type StartViewTransition = (update: () => void) => { finished: Promise<void> };
 let latest = 0;
@@ -31,13 +31,12 @@ export const TYPING = "textarea, select, [contenteditable], input:not([type=radi
 
 /** Anoitece ou amanhece com a página aberta. Espera a aba voltar à vista e a pessoa sair do campo de texto. */
 export function watchClock() {
-  let turn = nextTurn(new Date()).getTime();
   const check = () => {
-    const now = new Date();
-    if (now.getTime() < turn || document.hidden || document.activeElement?.matches(TYPING)) return;
-    turn = nextTurn(now).getTime();
-    applyReality(realityForHour(now.getHours()));
+    if (document.hidden || document.activeElement?.matches(TYPING)) return;
+    applyReality(realityForHour(new Date().getHours()));
   };
+  // A hora pode ter virado entre o script da página e a montagem.
+  check();
   const timer = window.setInterval(check, CHECK_EVERY);
   document.addEventListener("visibilitychange", check);
   return () => {

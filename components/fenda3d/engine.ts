@@ -17,6 +17,8 @@ export type Viewer = {
   resize(size: number, density: number): void;
   /** Põe o sol e a câmera de sombra no tamanho da cena, para quem abriu com `shadows`. */
   shade(radius: number): void;
+  /** Leva a cena à placa de vídeo antes de alguém vê-la; `rest` devolve o quadro ao navegador entre as etapas. */
+  prepare(group: THREE.Group, rest: () => Promise<void>): Promise<void>;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
   /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
@@ -191,6 +193,31 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
       view.updateProjectionMatrix();
       canvas.dataset.shadows = edge.toFixed(2);
       schedule();
+    },
+    async prepare(group, rest) {
+      const textures = new Set<THREE.Texture>(), waiting = new Set<THREE.Material>();
+      group.traverse((item) => {
+        const { material } = item as THREE.Mesh;
+        for (const one of material ? [material].flat() : []) for (const value of Object.values(one)) if (value instanceof THREE.Texture) textures.add(value);
+      });
+      for (const texture of textures) {
+        renderer.initTexture(texture);
+        await rest();
+      }
+      for (const part of [...group.children]) {
+        if (!alive) return;
+        renderer.compile(part, camera, scene).forEach((material) => waiting.add(material));
+        await rest();
+      }
+      // O mesmo que `compileAsync`, mas sem ficar preso se o aparelho tirar o WebGL no meio.
+      const limit = performance.now() + 6000;
+      while (waiting.size && alive && !renderer.getContext().isContextLost() && performance.now() < limit) {
+        for (const material of waiting) {
+          const { currentProgram } = renderer.properties.get(material) as { currentProgram?: { isReady(): boolean } };
+          if (!currentProgram || currentProgram.isReady()) waiting.delete(material);
+        }
+        if (waiting.size) await new Promise((next) => setTimeout(next, 10));
+      }
     },
     onFrame(run) {
       frames.push(run);

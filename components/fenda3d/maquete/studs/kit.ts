@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from '../passos';
 
 /** Tudo aqui é medido em studs; o grupo final é escalado por S. */
 export const S = 0.25;
@@ -105,7 +106,7 @@ export class Kit {
     }
   }
 
-  finish(content: THREE.Group, fx: { shadows?: boolean; cap?: number; halo?: number } = {}): { update(t: number): void; night(on: boolean): void; dispose(): void } {
+  *finish(content: THREE.Group, fx: { shadows?: boolean; cap?: number; halo?: number } = {}): Steps<{ update(t: number): void; night(on: boolean): void; dispose(): void }> {
     const trash: { dispose(): void }[] = [];
     const keep = <T extends { dispose(): void }>(v: T): T => { trash.push(v); return v; };
     const studMap = keep(studTexture());
@@ -135,7 +136,7 @@ export class Kit {
       out.castShadow = shadows && cast; out.receiveShadow = shadows && receive;
       content.add(out);
     };
-    mesh(this.floor, solidMat, false, true); mesh(this.solid, solidMat, true, true); mesh(this.lamp, lampMat); mesh(this.win, winMat);
+    mesh(this.floor, solidMat, false, true); yield; mesh(this.solid, solidMat, true, true); yield; mesh(this.lamp, lampMat); mesh(this.win, winMat);
 
     // pinos de verdade só onde nada cobre o topo
     const seen = new Set<string>();
@@ -144,6 +145,7 @@ export class Kit {
       if (this.occ.has(k) || seen.has(k)) return false;
       seen.add(k); return true;
     });
+    yield;
     // o passe de sombra conta de novo quem projeta
     const used = (this.floor.p.length + this.solid.p.length * (shadows ? 2 : 1) + this.lamp.p.length + this.win.p.length) / 9 + this.movers.length * 12 + this.pools.length * 2 + 4;
     const seg = [8, 6, 5, 4].find((n) => used + studs.length * (3 * n - 2) < cap) ?? 4;
@@ -160,6 +162,7 @@ export class Kit {
     sm.receiveShadow = shadows;
     content.add(sm);
 
+    yield;
     const box = keep(new THREE.BoxGeometry(1, 1, 1));
     const sets = [false, true].map((glow) => {
       const list = this.movers.filter((v) => v.glow === glow);

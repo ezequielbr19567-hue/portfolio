@@ -164,11 +164,11 @@ export function folk(k: Kit, pose: Pose, shirt: number, extra: Part[] = [], walk
 }
 
 /** Pássaro de blocos que dá voltas sobre a cena. */
-export function bird(k: Kit, r: number, y: number, phase = -1): void {
-  const m = new THREE.Matrix4();
+export function bird(k: Kit, r: number, y: number, phase = -1, size = 1): void {
+  const m = new THREE.Matrix4(), s = new THREE.Vector3(size, size, size);
   const pose: Pose = (t) => {
     const a = t * 0.55 + phase;
-    return m.makeRotationY(-a - Math.PI / 2).setPosition(Math.cos(a) * r, y + Math.sin(t * 2.2) * 0.6, Math.sin(a) * r);
+    return m.makeRotationY(-a - Math.PI / 2).scale(s).setPosition(Math.cos(a) * r, y + Math.sin(t * 2.2) * 0.6, Math.sin(a) * r);
   };
   const flap = (s: number) => (t: number): [number, number, number] => [s * (Math.sin(t * 7) * 0.6 - 0.15), 0, 0];
   k.rig(pose, [

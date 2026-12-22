@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { finish, type Steps } from './passos';
 import { Mesher, mulberry, ring } from './lowpoly/kit';
 import type { V } from './lowpoly/kit';
 import { WINDOW } from './lowpoly/props';
 import { THEMES, WATER } from './lowpoly/themes';
 import type { World } from './lowpoly/themes';
+import { mundo } from './lowpoly/world';
 
 type Kind = 'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker';
 type Size = 'p' | 'm' | 'g';
@@ -111,9 +113,12 @@ function twoTone(geo: THREE.BufferGeometry): (night: boolean) => void {
   return paint;
 }
 
-export function build(opts: { kind: Kind; size: Size; seed: number }): {
-  group: THREE.Group; radius: number; update(t: number, still: boolean): void; setReality(r: Reality): void; dispose(): void;
-} {
+type Opts = { kind: Kind; size: Size; seed: number };
+type Maquete = { group: THREE.Group; radius: number; front: number; update(t: number, still: boolean): void; setReality(r: Reality): void; dispose(): void };
+
+export const build = (opts: Opts) => finish(steps(opts));
+
+export function* steps(opts: Opts): Steps<Maquete> {
   const { q } = SIZES[opts.size];
   // o mundo e a ilhota têm base própria; os demais seguem o tamanho do pacote
   const Rw = opts.kind === 'mundo' ? 4.2 : opts.kind === 'ilha' ? 2.45 : SIZES[opts.size].Rw;
@@ -124,13 +129,14 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
     m: new Mesher(rnd, 0.085), glow: new Mesher(rnd, 0), foam: new Mesher(rnd, 0.035),
     pools: [], flames: [], smoke: [], flags: [], actors: [], inst: [], poolR: 0.4, smokeS: 1,
   };
-  THEMES[opts.kind](w);
+  if (opts.kind === 'mundo') yield* mundo(w); else THEMES[opts.kind](w);
+  yield;
   const sea = makeSea(rnd, Rw, w.m);
 
   const group = new THREE.Group();
   const scene = new THREE.Group();
   if (opts.kind === 'mundo') scene.position.y = 0.42; // centra serra e mar no quadro
-  scene.rotation.y = -0.7; // no primeiro quadro (grupo em 0.7) a praia fica de frente
+  scene.rotation.y = -0.7; // com o grupo em 0.7 (`front`) a praia fica de frente
   group.add(scene);
 
   const owned: { dispose(): void }[] = [];
@@ -149,11 +155,13 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
   };
 
   add(w.m.geometry(), solid);
+  yield;
 
   // árvores e gente do mundo: uma malha instanciada por forma
   const moving: ((t: number) => void)[] = [];
   const obj = new THREE.Object3D(), tint = new THREE.Color();
   for (const it of w.inst) {
+    yield;
     const mesh = new THREE.InstancedMesh(own(it.m.geometry()), solid, it.n);
     mesh.castShadow = shadows;
     mesh.receiveShadow = shadows;
@@ -184,6 +192,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
     return { holder, a };
   });
 
+  yield;
   // bandeiras
   const SEG = 5;
   const flagPos = new Float32Array(w.flags.length * SEG * 18);
@@ -314,6 +323,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
 
   return {
     group,
+    front: 0.7,
     radius: opts.kind === 'mundo' ? Rw / 1.19 : opts.kind === 'ilha' ? Rw * 1.05 : Rw * 1.02,
     update,
     setReality(r) {

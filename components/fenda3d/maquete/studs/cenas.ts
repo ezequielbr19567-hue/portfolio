@@ -225,10 +225,10 @@ function ilha(c: Ctx): void {
     const f = (t * 0.14) % 2, go = f < 1, u = go ? f : 2 - f;
     return m.makeRotationY(go ? 0 : Math.PI).scale(sm).setPosition(dockX + 1, 0.5 + Math.abs(Math.sin(t * 6)) * 0.15, dockZ0 + u * (n - dockZ0 - 5));
   }, 0xffa21f, [], 1);
-  bird(k, n * 0.55, n * 0.92);
+  bird(k, n * 0.55, n * 0.88, -1, 0.6);
 }
 
-/** Vila: praça no meio, rua em volta e catorze construções viradas para ela. */
+/** Vila: praça no meio, rua em volta, três ruas que saem até a borda e catorze construções com caminho até a porta. */
 function cidade(c: Ctx): void {
   const { k, n } = c;
   const px0 = -8, px1 = 8, pz0 = -6, pz1 = 8;
@@ -237,23 +237,51 @@ function cidade(c: Ctx): void {
   const lots: [number, number, number, number, Face, number, number, number][] = [
     [-19, -19, 7, 5, 's', 5, 0xf0d9a8, 0xd9482f], [-11, -20, 6, 5, 's', 8, 0x7fa9d9, 0x3f4a66],
     [6, -20, 6, 5, 's', 8, 0xe58f6a, 0x7a3b32], [13, -19, 7, 5, 's', 5, 0xf4f0e6, 0x2f7f8c],
-    [-22, -11, 6, 6, 'e', 8, 0xc4533f, 0x4a3d44], [-22, -1, 6, 6, 'e', 5, 0x9fd08a, 0x8a5a3c], [-22, 9, 6, 6, 'e', 5, 0xf3c65a, 0x3f6fb0],
-    [16, -11, 6, 6, 'w', 5, 0xd7c4f0, 0x6b4ca0], [16, -1, 6, 6, 'w', 8, 0xf0d9a8, 0x2f8a5a], [16, 9, 6, 6, 'w', 5, 0x8fd0d8, 0xd9482f],
-    [-15, 16, 7, 5, 'n', 4, 0xf4f0e6, 0xe0782f], [-4, 16, 6, 5, 'n', 4, 0xe9a0a8, 0x3f4a66], [8, 16, 7, 5, 'n', 4, 0xc99a55, 0x8f3d5a],
+    [-22, -11, 6, 6, 'e', 8, 0xc4533f, 0x4a3d44], [-22, 1, 6, 6, 'e', 5, 0x9fd08a, 0x8a5a3c], [-22, 9, 6, 6, 'e', 5, 0xf3c65a, 0x3f6fb0],
+    [16, -11, 6, 6, 'w', 5, 0xd7c4f0, 0x6b4ca0], [16, 1, 6, 6, 'w', 8, 0xf0d9a8, 0x2f8a5a], [16, 9, 6, 6, 'w', 5, 0x8fd0d8, 0xd9482f],
+    [-15, 16, 7, 5, 'n', 4, 0xf4f0e6, 0xe0782f], [-5, 16, 6, 5, 'n', 4, 0xe9a0a8, 0x3f4a66], [8, 16, 7, 5, 'n', 4, 0xc99a55, 0x8f3d5a],
   ];
   const rects = [...lots.map((l) => [l[0], l[1], l[0] + l[2], l[1] + l[3]]), [-4, -21, 4, -15]];
+  // caminho de cada porta até a calçada da praça; o das casas de canto dobra para alcançá-la
+  const paths: number[][] = [[-1, -15, 1, -11]];
+  for (const [x, z, w, d, face] of lots) {
+    const du = Math.floor((face === 'e' || face === 'w' ? d : w) / 2) - 1;
+    if (face === 'e') paths.push([x + w, z + d - du - 2, px0 - 5, z + d - du]);
+    else if (face === 'w') paths.push([px1 + 5, z + du, x, z + du + 2]);
+    else if (face === 'n') paths.push([x + w - du - 2, pz1 + 5, x + w - du, z]);
+    else {
+      paths.push([x + du, z + d, x + du + 2, pz0 - 5]);
+      if (x + du < px0 - 5) paths.push([x + du, pz0 - 7, px0 - 4, pz0 - 5]);
+      if (x + du + 2 > px1 + 5) paths.push([px1 + 4, pz0 - 7, x + du + 2, pz0 - 5]);
+    }
+  }
+  const onPath = (x: number, z: number): boolean => paths.some((p) => x >= p[0]! && x < p[2]! && z >= p[1]! && z < p[3]!);
+  // ruas até a borda: leste e oeste (z de -4 a 0) e sul (x de 3 a 7); `across` atravessa a rua, `out` conta para fora da praça
+  const exit = (x: number, z: number): { across: number; out: number } | null => {
+    if (inRect(x, z, 4)) return null;
+    if (z >= -5 && z < 1 && (x < px0 || x >= px1)) return { across: z + 4, out: x < 0 ? px0 - 5 - x : x - px1 - 4 };
+    return x >= 2 && x < 8 && z >= pz1 ? { across: x - 3, out: z - pz1 - 4 } : null;
+  };
   k.onFloor = true;
   ground(c, 4, (x, z) => {
+    const street = exit(x, z);
+    if (street) {
+      const { across, out } = street;
+      if (across < 0 || across > 3) return { c: (x + z) % 2 ? 0xc9cbd4 : 0xbabdc8, stud: (x + z) % 2 === 0 };
+      const zebra = out < 2 && across % 2 === 0, dash = out > 2 && across === 1 && (out & 3) < 2;
+      return { c: zebra ? 0xf4f1e8 : dash ? 0xffc928 : 0x4a4d58, stud: dash };
+    }
     if (inRect(x, z, 0)) return { c: (Math.floor(x / 2) + Math.floor(z / 2)) & 1 ? 0xe6d3b0 : 0xd8c098, stud: (x + z) % 2 === 0 };
     if (inRect(x, z, 4)) {
       const dash = inRect(x, z, 2) && !inRect(x, z, 1) && ((x + z) & 3) < 2;
       return { c: dash ? 0xffc928 : 0x4a4d58, stud: dash };
     }
     if (inRect(x, z, 5)) return { c: (x + z) % 2 ? 0xc9cbd4 : 0xbabdc8, stud: (x + z) % 2 === 0 };
+    if (onPath(x, z)) return { c: k.pick(PATH), stud: (x + z) % 2 === 0 };
     return { c: k.pick(GRASS), shade: shadows(x, z, rects), stud: (x + z) % 2 === 0 };
   }, undefined, [0x9a633a, 0x7c4d2e, 0x6a6470]);
   k.onFloor = false;
-  for (const [x, z, w, d, face, h, wallHex, roof] of lots) casa(k, { x, z, w, d, face, h, wall: wallHex, roof, chimney: h === 5, awning: x === -4 ? 0x35a7e0 : x === 8 ? 0xe8412c : undefined });
+  for (const [x, z, w, d, face, h, wallHex, roof] of lots) casa(k, { x, z, w, d, face, h, wall: wallHex, roof, chimney: h === 5, awning: x === -5 ? 0x35a7e0 : x === 8 ? 0xe8412c : undefined });
   // prefeitura com torre do relógio, fechando a praça ao fundo
   casa(k, { x: -4, z: -21, w: 8, d: 6, face: 's', h: 7, wall: 0xe9e2d2, roof: 0x35609a, door: 0x5a3b2c });
   k.brick(-2, 7, -19, 4, 9, 4, 0xe9e2d2, { studs: false });
@@ -288,20 +316,20 @@ function cidade(c: Ctx): void {
   }
   for (const [x, z] of [[-9, -7], [9, -7], [-9, 9], [9, 9]] as const) lampPost(k, x, z, 5);
   // fundos e cantos verdes
-  for (const [x, z] of [[-14, -12], [12, -12], [-14, 12], [13, 12], [-22, -16], [22, -16], [-22, 18], [22, 18], [-6, 23], [6, 23], [-23, 6], [23, 6]] as const) arvore(k, x, z, (x + z) & 1 ? 0x2f8a34 : 0x247029);
-  bush(k, -8, 19); bush(k, 4, 20); bush(k, 9, -24); bush(k, -11, -24);
-  // carros dando a volta na praça
-  const car = (color: number, phase: number): void => {
-    const m = new THREE.Matrix4(), small = new THREE.Vector3(0.75, 0.75, 0.75);
-    const x0 = px0 - 2, x1 = px1 + 2, z0 = pz0 - 2, z1 = pz1 + 2, a = x1 - x0, b = z1 - z0, len = 2 * (a + b);
+  for (const [x, z] of [[-16, -22], [14, -22], [-22, -16], [22, -16], [-22, 18], [22, 18], [-7, 23], [12, 23], [-23, 7], [23, 7], [-23, -12], [23, -12]] as const) arvore(k, x, z, (x + z) & 1 ? 0x2f8a34 : 0x247029);
+  bush(k, -8, 19); bush(k, -2, 22); bush(k, 9, -24); bush(k, -11, -24);
+  // carros: um dá a volta na praça; o outro chega pela rua oeste, contorna metade dela e sai pela rua sul
+  const x0 = px0 - 2, x1 = px1 + 2, z0 = pz0 - 2, z1 = pz1 + 2, LAP = 2 * (x1 - x0 + z1 - z0);
+  const car = (color: number, route: readonly (readonly [number, number])[], phase: number, visits: boolean): void => {
+    const m = new THREE.Matrix4(), size = new THREE.Vector3();
+    const legs = route.slice(1).map(([bx, bz], i) => { const [ax, az] = route[i]!; return { ax, az, dx: Math.sign(bx - ax), dz: Math.sign(bz - az), len: Math.abs(bx - ax) + Math.abs(bz - az) }; });
+    const total = legs.reduce((sum, leg) => sum + leg.len, 0);
     k.rig((t) => {
-      let s = (((t * 0.05 + phase) % 1) + 1) % 1 * len;
-      let x = x0, z = z1, ry = 0;
-      if (s < a) { x = x0 + s; }
-      else if ((s -= a) < b) { x = x1; z = z1 - s; ry = Math.PI / 2; }
-      else if ((s -= b) < a) { x = x1 - s; z = z0; ry = Math.PI; }
-      else { z = z0 + (s - a); ry = -Math.PI / 2; }
-      return m.makeRotationY(ry).scale(small).setPosition(x, 0.05, z);
+      const s = (((t * 0.05 + phase) % 1) + 1) % 1 * LAP;
+      let u = Math.min(s, total), i = 0;
+      while (i < legs.length - 1 && u > legs[i]!.len) u -= legs[i++]!.len;
+      const leg = legs[i]!, show = visits ? Math.min(1, s / 1.5, Math.max(0, (total - s) / 1.5)) : 1;
+      return m.makeRotationY(Math.atan2(-leg.dz, leg.dx)).scale(size.setScalar(Math.max(0.001, 0.75 * show))).setPosition(leg.ax + leg.dx * u, 0.05, leg.az + leg.dz * u);
     }, [
       { o: [0, 1.15, 0], s: [4, 1.1, 2.2], c: color },
       { o: [-0.4, 2.2, 0], s: [2.2, 1.1, 2], c: color },
@@ -311,7 +339,9 @@ function cidade(c: Ctx): void {
       ...[[-1.3, 1.1], [1.3, 1.1], [-1.3, -1.1], [1.3, -1.1]].map(([x, z]) => ({ o: [x!, 0.55, z!] as [number, number, number], s: [1.1, 1.1, 0.45] as [number, number, number], c: 0x1d1b22 })),
     ]);
   };
-  car(0xffc21f, 0.05); car(0xe8412c, 0.55);
+  // as fases deixam sempre meia volta entre os dois
+  car(0xffc21f, [[x0, z1], [x1, z1], [x1, z0], [x0, z0], [x0, z1]], 0.158, false);
+  car(0xe8412c, [[-n + 2, -2], [x0, -2], [x0, z1], [5, z1], [5, n - 2]], 0, true);
   const walker = (shirt: number, x0: number, x1: number, z: number, speed: number, phase: number): void => {
     const m = new THREE.Matrix4(), small = new THREE.Vector3(0.78, 0.78, 0.78);
     folk(k, (t) => {
@@ -323,7 +353,7 @@ function cidade(c: Ctx): void {
   for (const [x, z, ry, shirt] of [[-4.5, 2.5, 1.6, 0x35a7e0], [2.5, -3.4, 3.1, 0x2fb45a], [-12.5, 5, 1.6, 0xffa21f], [4.5, 4.5, -2, 0xf06aa0]] as const) {
     folk(k, ((m) => () => m)(place(x, 0, z, ry, 0.78)), shirt, [], 0, x);
   }
-  bird(k, n * 0.5, 22, -2.9);
+  bird(k, n * 0.5, 20, -2.9, 0.4);
 }
 
 function arena(c: Ctx): void {

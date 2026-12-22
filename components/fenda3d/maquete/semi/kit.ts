@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Steps } from '../passos';
 import { rng, paintTex, roofTex, woodTex, stoneTex, radialTex, type Rand } from './tex';
 
 export type V3 = [number, number, number];
@@ -224,7 +225,7 @@ export class Scene {
     it.colors.push(new THREE.Color(color));
   }
 
-  finalize(): void {
+  *finalize(): Steps<void> {
     const mats: Record<Bk, () => THREE.Material> = {
       paint: () => this.std({ map: this.paintMap }),
       trim: () => this.std({ map: this.paintMap }),
@@ -238,6 +239,7 @@ export class Scene {
       },
     };
     for (const [b, list] of this.buckets) {
+      yield;
       const mesh = new THREE.Mesh(this.keepG(join(list)), mats[b]());
       mesh.castShadow = b !== 'glass' && b !== 'trim' && b !== 'stone';
       mesh.receiveShadow = true;
@@ -246,6 +248,7 @@ export class Scene {
     this.buckets.clear();
     for (const it of this.insts.values()) {
       if (!it.list.length) continue;
+      yield;
       const mesh = new THREE.InstancedMesh(it.geo, it.mat, it.list.length);
       it.list.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, it.colors[i]); });
       mesh.castShadow = it.cast;

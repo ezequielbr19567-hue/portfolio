@@ -2,6 +2,7 @@
  * Mundo inteiro: um relevo facetado com oito regiões ligadas por estradas.
  * +z é a frente no primeiro quadro. Gente com 0,11 de altura num mapa de 8 de largura.
  */
+import type { Steps } from '../passos';
 import { Mesher, ring } from './kit';
 import type { V } from './kit';
 import { folk, floating, ship } from './actors';
@@ -78,7 +79,7 @@ function height(x: number, z: number): number {
 }
 
 /** Relevo: malha triangular, presa à costa e com paredão até o mar. */
-function terrain(w: World): void {
+function* terrain(w: World): Steps<void> {
   const { m, rnd } = w;
   const S = 0.132, rows = Math.ceil(4.1 / (S * 0.866));
   const pts: (V | null)[][] = [];
@@ -100,6 +101,7 @@ function terrain(w: World): void {
       if (y > G + 0.1) y += (rnd() - 0.5) * Math.min(0.13, (y - G) * 0.2);
       row.push([x, y, z]);
     }
+    if ((j & 7) === 0) yield;
     pts.push(row);
     outside.push(out);
   }
@@ -135,12 +137,14 @@ function terrain(w: World): void {
     edge(a, b); edge(b, c); edge(c, a);
   };
   for (let j = 0; j < pts.length - 1; j++) {
+    if ((j & 7) === 7) yield;
     for (let i = 0; i < pts[j].length - 1; i++) {
       // linhas pares e ímpares deslocadas meio passo
       if ((j - rows) & 1) { tri(j, i, j, i + 1, j + 1, i + 1); tri(j, i, j + 1, i + 1, j + 1, i); }
       else { tri(j, i, j, i + 1, j + 1, i); tri(j, i + 1, j + 1, i + 1, j + 1, i); }
     }
   }
+  yield;
   // paredão da costa e espuma
   for (const [a, b, n] of edges.values()) {
     if (n > 1) continue;
@@ -181,9 +185,10 @@ function lamp(w: World, x: number, z: number): void {
   w.pools.push([x, y + 0.02, z]);
 }
 
-function roads(w: World): void {
+function* roads(w: World): Steps<void> {
   const { m } = w;
   for (const [n, line] of ROADS.entries()) {
+    yield;
     for (let k = 0; k < line.length - 1; k++) {
       const [ax, az] = line[k], [bx, bz] = line[k + 1];
       const len = Math.hypot(bx - ax, bz - az), steps = Math.ceil(len / 0.09);
@@ -288,7 +293,7 @@ function city(w: World): void {
 }
 
 /** Árvores instanciadas: pinheiro na floresta, copa redonda nos campos. */
-function woods(w: World): void {
+function* woods(w: World): Steps<void> {
   const { rnd } = w;
   const pine = new Mesher(rnd, 0.05);
   pine.cyl(0, -0.05, 0, 0.11, 0.08, 0.3, 4, 0x6e4330);
@@ -317,9 +322,10 @@ function woods(w: World): void {
     if (Math.abs(x) < 0.55 && z > 2.45) return false;
     return !used.some(([a, b]) => Math.hypot(a - x, b - z) < gap);
   };
-  const scatter = (n: number, kind: number, c: XZ, r: number, gap: number, size: number) => {
+  const scatter = function* (n: number, kind: number, c: XZ, r: number, gap: number, size: number): Steps<void> {
     let done = 0;
     for (let tries = 0; done < n && tries < n * 25; tries++) {
+      if (tries % 100 === 99) yield;
       const a = rnd() * TAU, d = Math.sqrt(rnd()) * r;
       const x = c[0] + Math.cos(a) * d, z = c[1] + Math.sin(a) * d;
       if (!free(x, z, gap)) continue;
@@ -328,14 +334,14 @@ function woods(w: World): void {
       done++;
     }
   };
-  scatter(230, 0, FOREST, 1.2, 0.125, 0.29);
-  scatter(80, 0, [-2.15, -1.65], 0.85, 0.13, 0.29);
-  scatter(40, 0, [-1.1, -1.75], 1.0, 0.14, 0.24);
-  scatter(40, 0, [1.25, -2.0], 0.8, 0.14, 0.26);
-  scatter(22, 0, [3.05, -0.75], 0.65, 0.15, 0.24);
-  scatter(30, 1, [1.25, -0.4], 0.8, 0.2, 0.2);
-  scatter(16, 1, [-2.95, 0.55], 0.6, 0.2, 0.21);
-  scatter(120, 1, [0, 0], 3.75, 0.3, 0.18);
+  yield* scatter(230, 0, FOREST, 1.2, 0.125, 0.29);
+  yield* scatter(80, 0, [-2.15, -1.65], 0.85, 0.13, 0.29);
+  yield* scatter(40, 0, [-1.1, -1.75], 1.0, 0.14, 0.24);
+  yield* scatter(40, 0, [1.25, -2.0], 0.8, 0.14, 0.26);
+  yield* scatter(22, 0, [3.05, -0.75], 0.65, 0.15, 0.24);
+  yield* scatter(30, 1, [1.25, -0.4], 0.8, 0.2, 0.2);
+  yield* scatter(16, 1, [-2.95, 0.55], 0.6, 0.2, 0.21);
+  yield* scatter(120, 1, [0, 0], 3.75, 0.3, 0.18);
 
   [pine, leaf].forEach((m, k) => {
     const list = put[k];
@@ -607,21 +613,33 @@ function people(w: World): void {
   w.inst.push({ m: skin, n: list.length, moves: true, pose });
 }
 
-export function mundo(w: World): void {
+export function* mundo(w: World): Steps<void> {
   w.poolR = 0.25;
   w.smokeS = 0.45;
-  terrain(w);
-  roads(w);
+  yield* terrain(w);
+  yield;
+  yield* roads(w);
+  yield;
   plaza(w);
+  yield;
   city(w);
+  yield;
   mountain(w);
+  yield;
   castle(w);
+  yield;
   arena(w);
+  yield;
   farm(w);
+  yield;
   port(w);
+  yield;
   sawmill(w);
-  woods(w);
+  yield;
+  yield* woods(w);
+  yield;
   people(w);
+  yield;
   // rochas na base da montanha
   for (const [x, z, r] of [[-1.75, -1.75, 0.12], [-1.5, -1.6, 0.08], [-0.4, -1.72, 0.1], [0.9, -2.15, 0.12], [1.25, -2.45, 0.09], [-2.55, -1.95, 0.13], [-0.2, -2.0, 0.09]]) {
     const y = height(x, z);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Steps } from '../passos';
 import { Scene } from './kit';
 import { canvas, tex, noise, waterTex, type Rand } from './tex';
 
@@ -42,12 +43,10 @@ export type Ground = {
   /** cor base de cada ponto (hex) */
   color(x: number, z: number, h: number): number;
   /** detalhes pintados em coordenadas do mundo */
-  paint?(g: CanvasRenderingContext2D): void;
+  paint?(g: CanvasRenderingContext2D): Steps<void>;
   res: number;
   tex: number;
   bottom: number;
-  /** recorte retangular [x0, x1, z0, z1] (poço de escada) */
-  hole?: [number, number, number, number];
   water?: { y: number; color: number; opacity: number; scale: number };
 };
 
@@ -57,7 +56,7 @@ export function mix(a: number, b: number, t: number): number {
 }
 export const css = (c: number, a = 1) => `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
 
-export function ground(s: Scene, o: Ground): void {
+export function* ground(s: Scene, o: Ground): Steps<void> {
   let E = 0;
   for (let i = 0; i < 90; i++) E = Math.max(E, o.outline((i / 90) * Math.PI * 2));
   E += 0.05;
@@ -66,12 +65,13 @@ export function ground(s: Scene, o: Ground): void {
   const B = 220;
   const [bc, bg] = canvas(B, B);
   const img = bg.createImageData(B, B);
-  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) {
+  for (let j = 0; j < B; j++) { if (j % 12 === 11) yield; for (let i = 0; i < B; i++) {
     const x = -E + ((i + 0.5) / B) * 2 * E, z = -E + ((j + 0.5) / B) * 2 * E;
     const c = o.color(x, z, o.height(x, z));
     const k = 0.9 + noise(x * 7 / E * 3, z * 7 / E * 3) * 0.16 + (noise(i * 0.9, j * 0.9) - 0.5) * 0.1;
     img.data.set([((c >> 16) & 255) * k, ((c >> 8) & 255) * k, (c & 255) * k, 255], (j * B + i) * 4);
-  }
+  } }
+  yield;
   bg.putImageData(img, 0, 0);
   const S = o.tex;
   const [c, g] = canvas(S, S);
@@ -79,31 +79,24 @@ export function ground(s: Scene, o: Ground): void {
   g.drawImage(bc, 0, 0, S, S);
   g.setTransform(S / (2 * E), 0, 0, S / (2 * E), S / 2, S / 2);
   g.lineCap = g.lineJoin = 'round';
-  o.paint?.(g);
+  yield;
+  if (o.paint) yield* o.paint(g);
+  yield;
   const map = s.keepT(tex(c, false));
 
   // ---------- malha ----------
   const n = o.res, pos = new Float32Array((n + 1) ** 2 * 3), uv = new Float32Array((n + 1) ** 2 * 2), out: boolean[] = [];
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+  for (let j = 0; j <= n; j++) { if (j % 24 === 23) yield; for (let i = 0; i <= n; i++) {
     let x = -E + (i / n) * 2 * E, z = -E + (j / n) * 2 * E;
     const r = Math.hypot(x, z), max = o.outline(Math.atan2(x, z)), k = j * (n + 1) + i;
     out[k] = r > max;
     if (r > max) { x *= max / r; z *= max / r; }
-    const h = o.hole, cell = E / n;
-    if (h && x > h[0] - 2 * cell && x < h[1] + 2 * cell && z > h[2] - 2 * cell && z < h[3] + 2 * cell) {
-      for (const v of [h[0], h[1]]) if (Math.abs(x - v) <= cell) x = v;
-      for (const v of [h[2], h[3]]) if (Math.abs(z - v) <= cell) z = v;
-    }
     pos.set([x, o.height(x, z), z], k * 3);
     uv.set([(x + E) / (2 * E), 1 - (z + E) / (2 * E)], k * 2);
-  }
+  } }
+  yield;
   const idx: number[] = [];
-  const inHole = (a: number, b: number, d: number) => {
-    if (!o.hole) return false;
-    const x = (pos[a * 3] + pos[b * 3] + pos[d * 3]) / 3, z = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[d * 3 + 2]) / 3;
-    return x > o.hole[0] && x < o.hole[1] && z > o.hole[2] && z < o.hole[3];
-  };
-  const face = (a: number, b: number, d: number) => { if (!(out[a] && out[b] && out[d]) && !inHole(a, b, d)) idx.push(a, b, d); };
+  const face = (a: number, b: number, d: number) => { if (!(out[a] && out[b] && out[d])) idx.push(a, b, d); };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1;
     face(a, d, b); face(b, d, e);
@@ -118,6 +111,7 @@ export function ground(s: Scene, o: Ground): void {
   top.castShadow = false;
   s.root.add(top);
 
+  yield;
   // ---------- corte lateral: grama, terra, rocha e água ----------
   const M = 120, p: number[] = [], col: number[] = [];
   const quad = (a0: number, a1: number, y00: number, y01: number, y10: number, y11: number, color: number, r = 1) => {
@@ -147,11 +141,13 @@ export function ground(s: Scene, o: Ground): void {
   const skirt = new THREE.Mesh(s.keepG(sg), s.std({ side: THREE.DoubleSide, roughness: 0.95 }));
   s.root.add(skirt);
 
+  yield;
   // ---------- água ----------
   if (o.water) {
-    const shape = new THREE.Shape();
+    // só encosta na borda onde há água de verdade: na terra, ela apareceria pelas frestas do corte
+    const shape = new THREE.Shape(), step = (Math.PI * 2) / M, wet = (a: number) => hAt(a) < wy + 0.03;
     for (let i = 0; i < M; i++) {
-      const a = (i / M) * Math.PI * 2, r = o.outline(a) * 0.999;
+      const a = i * step, r = o.outline(a) * (wet(a) || wet(a - step) || wet(a + step) ? 0.999 : 0.93);
       if (i) shape.lineTo(Math.sin(a) * r, -Math.cos(a) * r); else shape.moveTo(Math.sin(a) * r, -Math.cos(a) * r);
     }
     const wg = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);

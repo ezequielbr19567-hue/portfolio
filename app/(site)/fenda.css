@@ -82,14 +82,17 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 /* ---------- Telas estreitas ---------- */
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); }
-  .topbar > .switch { margin-left: 0; }
   .scene-stage { margin-inline: -8px; width: calc(100% + 16px); }
+}
+
+@media (max-width: 720px) {
+  /* O idioma fica na linha do nome; as seções descem juntas. */
+  .topbar-nav { order: 3; flex-basis: 100%; }
 }
 
 /* ---------- Erro e aviso sem JavaScript ---------- */
 .contentRecovery { min-height: 70vh; display: grid; place-items: center; padding: 24px; }
 .contentRecovery .panel { max-width: 460px; padding: 28px; border: 1.5px solid var(--line); border-radius: 4px 20px; background: var(--surface); }
-.contentRecovery .kicker { display: none; }
 .noScriptNotice { margin: 0; padding: 12px clamp(16px, 4vw, 56px); background: var(--surface); color: var(--ink); border-top: 1.5px solid var(--line); font-family: system-ui, sans-serif; font-size: 0.9rem; }
 
 /* ---------- Pular para os projetos ---------- */
@@ -298,6 +301,8 @@ html[data-intro="play"] .intro-embers i { transition: background-color 0.3s, box
 }
 
 /* ---------- Maquetes 3D e montagem do pedido ---------- */
+.maquette { position: relative; }
+.maquette-wait { position: absolute; top: 8px; left: 0; right: 0; margin: 0; text-align: center; font-size: 0.85rem; font-weight: 650; color: var(--muted); pointer-events: none; }
 .maquette canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: pan-y; cursor: grab; }
 .maquette canvas:active { cursor: grabbing; }
 .maquette[data-state="loading"] canvas { background: radial-gradient(closest-side, var(--line), transparent); }

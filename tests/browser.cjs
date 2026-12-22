@@ -5,6 +5,8 @@ function serve(port,extra){return require('node:child_process').spawn(process.ex
 const content=JSON.parse(fs.readFileSync(fixture,'utf8'));
 const hydrated=p=>p.locator('html[data-hydrated]').waitFor();
 const framesOf=p=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
+// A maquete pedida terminou de montar e já foi desenhada.
+const built=async p=>{await p.waitForTimeout(60);await p.locator('.maquette:not([data-busy])').waitFor({timeout:30000});await p.waitForTimeout(250)};
 const island=p=>p.locator('.island3d[data-state="ready"]').waitFor({timeout:20000});
 // Relógio do aparelho ao meio-dia (a realidade depende da hora); `hour` muda, `setHour` avança até a hora com a página aberta. `still` para as cenas.
 const arrange=({hour,still})=>{
@@ -47,7 +49,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.getByRole('button',{name:'EN',exact:true}).click();await page.locator('html[lang="en"]').waitFor();
  await page.getByRole('button',{name:'PT',exact:true}).click();await page.locator('html[lang="pt-BR"]').waitFor();
  // sem escolha guardada vale o idioma do aparelho; quem escolhe outro continua com ele
- for(const [locale,lang,go,maps] of [['en-US','en','See projects','Roblox maps'],['en-GB','en','See projects','Roblox maps'],['pt-BR','pt-BR','Ver projetos','Mapas para Roblox'],['pt-PT','pt-BR','Ver projetos','Mapas para Roblox']])for(const phone of [{},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
+ for(const [locale,lang,go,maps] of [['en-US','en','See projects','Roblox maps'],['en-GB','en','See projects','Roblox maps'],['pt-BR','pt-BR','Ver projetos','Mapas para Roblox'],['pt-PT','pt-BR','Ver projetos','Mapas para Roblox'],['es-ES','en','See projects','Roblox maps'],['ja-JP','en','See projects','Roblox maps']])for(const phone of [{},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){
   const c=await browser.newContext({locale,...phone});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();
   await p.goto(base);await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),lang,locale);await p.getByRole('link',{name:go}).waitFor();
   await p.goto(base+'/servicos');await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),lang,locale);assert.equal(await p.locator('h1').innerText(),maps);
@@ -55,6 +57,19 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   if(locale==='en-US'){await p.getByRole('button',{name:'PT',exact:true}).click();await p.locator('html[lang="pt-BR"]').waitFor();await p.reload();await hydrated(p);assert.equal(await p.locator('html').getAttribute('lang'),'pt-BR');}
   await c.close();}
  console.log('PASS language: follows the device, keeps the choice');
+
+ // PT/EN encostado à direita, na linha do nome, em qualquer largura
+ for(const locale of ['pt-BR','en-US'])for(const width of [320,390,560,720,768,900,1280]){const c=await browser.newContext({locale,viewport:{width,height:844}});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();
+  for(const path of ['','/servicos']){await p.goto(base+path);await hydrated(p);const r=await p.evaluate(()=>{const box=s=>document.querySelector(s)?.getBoundingClientRect(),bar=document.querySelector('.topbar'),n=box('.topbar-name'),s=box('.topbar > .switch');return {gap:bar.getBoundingClientRect().right-parseFloat(getComputedStyle(bar).paddingRight)-s.right,same:s.top<n.bottom&&n.top<s.bottom,tall:bar.offsetHeight}});
+  assert.ok(Math.abs(r.gap)<1,`${locale} ${width}px ${path}: idioma a ${r.gap}px da borda`);assert.ok(r.same,`${locale} ${width}px ${path}: idioma fora da linha do nome`);if(width>=390)assert.ok(r.tall<=112,`${locale} ${width}px ${path}: topo com ${r.tall}px`);}
+  await c.close();}
+ console.log('PASS top bar: language at the right edge, on the name row');
+
+ // endereço que não existe: 404 no idioma da pessoa e com a cara do site
+ for(const [locale,lang,title] of [['pt-BR','pt-BR','Esta página não existe'],['en-US','en',"This page doesn't exist"]])for(const path of ['/nada','/servicos/nada','/dev/nada']){const c=await browser.newContext({locale});const p=await c.newPage();
+  const r=await p.goto(base+path);assert.equal(r.status(),404,path);assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.locator('h1').innerText(),title);
+  assert.ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.site')).getPropertyValue('--accent').trim()!==''),'404 sem o visual do site');await c.close();}
+ console.log('PASS not found page: device language and site look');
 
  // realidades: só a hora troca; o Risco reage ao toque e a fenda só espia
  const settled=(p,v)=>p.waitForFunction(v=>document.documentElement.dataset.reality===v&&!('switching' in document.documentElement.dataset),v);
@@ -129,6 +144,11 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
  p=await open(base,{locale:'en-US'});await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Enter']);await p.context().close();
  p=await open(base+'/#contato');assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
+ // com a abertura à vista o resto fica fora do alcance: o primeiro Tab já é o botão, e fechar devolve tudo
+ p=await open();await p.locator('#intro[data-ready]').waitFor();
+ const loose=()=>p.evaluate(()=>[...document.getElementById('intro').parentElement.children].filter(e=>e.id!=='intro'&&!e.inert).map(e=>e.className||e.tagName));
+ assert.deepEqual(await loose(),[],'dá para navegar atrás da abertura');await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Entrar');
+ await p.keyboard.press('Enter');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});assert.equal(await p.locator('[inert]').count(),0,'a página ficou travada');assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');await p.context().close();
  // quem pede menos movimento no aparelho recebe a mesma abertura, sem botão de movimento
  p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'play');
  assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'intro-hover');assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
@@ -181,16 +201,25 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.getByRole('button',{name:'Ver maquete'}).nth(1).click();const label=await p.locator('.maquette canvas').getAttribute('aria-label');await systems.getByLabel('Adicionar ao pedido').check();
  assert.match(label,/Mapas médios/);assert.equal(await p.locator('.maquette canvas').getAttribute('aria-label'),label);assert.equal(await p.locator('.price.chosen').count(),3);}
  // sombras reais só na maquete, com a câmera de sombra acompanhando o raio de cada cena
- {const extent=async i=>{await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();await p.waitForTimeout(700);return Number(await p.locator('.maquette canvas').evaluate(e=>e.dataset.shadows||0))};
+ {const extent=async i=>{await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();await built(p);return Number(await p.locator('.maquette canvas').evaluate(e=>e.dataset.shadows||0))};
  const small=await extent(0),big=await extent(2);assert.ok(small>0&&big>0,'maquete sem sombras');assert.ok(big>small,`câmera de sombra não acompanha o raio (${small} e ${big})`);
  assert.equal(await p.locator('.character3d canvas').evaluate(e=>e.dataset.shadows||''),'');}
  await c.close();console.log('PASS services page: separate, no personal data, package builder, discord, review form');}
+
+ // maquete: a anterior continua girando até a nova ficar pronta, e cada uma abre pelo seu lado
+ {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base+'/servicos');await hydrated(p);await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
+ const canvas=p.locator('.maquette canvas'),turn=()=>canvas.evaluate(e=>Number(e.dataset.turn));await p.getByRole('button',{name:'Ver maquete'}).nth(2).click();await built(p);
+ await p.evaluate(()=>{const e=document.querySelector('.maquette canvas');window.waits=[];let frames=0,shown=e.dataset.shown,last=e.dataset.frames;const look=()=>{if(e.dataset.frames!==last){last=e.dataset.frames;if(document.querySelector('.maquette').dataset.busy)frames++}if(e.dataset.shown!==shown){window.waits.push([shown=e.dataset.shown,frames,Number(e.dataset.turn),document.querySelector('.maquette-wait').textContent]);frames=0}requestAnimationFrame(look)};look()});
+ const opens={};for(const [name,style] of [['Realismo','realista'],['Semi-Realismo','semi'],['Low Poly','lowpoly'],['Stud-Style','studs']]){await p.getByRole('button',{name:'Girar para a direita'}).click();await p.waitForTimeout(400);await p.getByRole('button',{name,exact:true}).click();await built(p);opens[style]=await turn();assert.equal(await canvas.getAttribute('data-shown'),style);}
+ const waits=await p.evaluate(()=>window.waits);assert.ok(waits.find(w=>w[0]==='realista')[1]>=3,'a maquete anterior parou enquanto a nova montava: '+JSON.stringify(waits));
+ for(const [style,front] of [['realista',0.5],['semi',-0.3],['lowpoly',0.7],['studs',0.4]])assert.ok(opens[style]>=front-0.01&&opens[style]<front+0.3,`${style} abriu em ${opens[style]}`);
+ assert.equal(await p.locator('.maquette-wait').innerText(),'');await c.close();console.log('PASS maquette swap: old one keeps turning, each opens at its own front');}
 
  // maquetes: cada pacote e cada estilo monta, de dia e de noite, sem erro
  for(const hour of [12,22]){const c=await browser.newContext({locale:'pt-BR',hour,still:true});const p=await c.newPage();const bad=[];p.on('pageerror',e=>bad.push(e.message));p.on('console',m=>{if(m.type()==='error'||/THREE\./.test(m.text()))bad.push(m.text())});
  await p.goto(base+'/servicos');await hydrated(p);await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
  const seen=new Set();let total=0;for(let i=0;i<await p.getByRole('button',{name:'Ver maquete'}).count();i++){await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();
-  const styles=p.locator('.builder-styles button');for(let j=0;j<Math.max(1,await styles.count());j++){if(await styles.count())await styles.nth(j).click();await p.waitForTimeout(500);
+  const styles=p.locator('.builder-styles button');for(let j=0;j<Math.max(1,await styles.count());j++){if(await styles.count())await styles.nth(j).click();await built(p);
   seen.add((await p.locator('.maquette canvas').screenshot()).toString('base64'));total++;}}
  assert.deepEqual(bad,[]);assert.equal(seen.size,total,'duas maquetes iguais');await c.close();}
  console.log('PASS every package and map style builds its own model, day and night');
@@ -236,7 +265,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const n=await framesOf(p);await p.waitForTimeout(700);assert.ok(await framesOf(p)>n+3,'pedir menos movimento parou a ilha');
  assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]),['smooth','0.2s']);await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
- await p.evaluate(()=>{document.getElementById('intro').style.visibility='hidden';document.querySelector('.hero-actions a').focus()});await p.keyboard.press('Escape');await p.waitForTimeout(700);
+ await p.evaluate(()=>{document.getElementById('intro').style.visibility='hidden';document.querySelectorAll('[inert]').forEach(e=>e.inert=false);document.querySelector('.hero-actions a').focus()});await p.keyboard.press('Escape');await p.waitForTimeout(700);
  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Ver projetos','intro terminada ainda rouba o foco');await c.close();}
  console.log('PASS review fixes: blank titles, services card, touch pins, motion for everyone, late intro');
 

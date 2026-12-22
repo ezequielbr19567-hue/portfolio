@@ -18,19 +18,11 @@ export function setText(
   return { ...current, [language]: next };
 }
 
-export function detectLanguage(saved: string | null, languages: readonly string[]): Language {
-  if (saved === "pt" || saved === "en") return saved;
-  for (const locale of languages) {
-    const base = locale.toLowerCase().split(/[-_]/)[0];
-    if (base === "pt" || base === "en") return base;
-  }
-  return "en";
-}
-
-/** Idioma no servidor: cookie, depois o navegador; português se nada servir. */
+/** Idioma no servidor: cookie, depois o do aparelho. Quem usa outra língua lê em inglês; português só para quem não diz nenhuma. */
 export function pickLanguage(cookie: string | undefined, acceptLanguage: string | null): Language {
   if (cookie === "pt" || cookie === "en") return cookie;
-  const preferred = (acceptLanguage || "")
+  if (!acceptLanguage) return "pt";
+  const preferred = acceptLanguage
     .split(",")
     .map((part) => {
       const [tag, ...params] = part.trim().split(";");
@@ -39,5 +31,5 @@ export function pickLanguage(cookie: string | undefined, acceptLanguage: string 
     })
     .filter((item) => (item.base === "pt" || item.base === "en") && item.q > 0)
     .sort((a, b) => b.q - a.q)[0];
-  return (preferred?.base as Language | undefined) ?? "pt";
+  return (preferred?.base as Language | undefined) ?? "en";
 }

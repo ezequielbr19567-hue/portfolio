@@ -3,62 +3,89 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Language } from "@/config/portfolio";
 import type { Reality } from "@/lib/reality";
+import type { Maquette } from "./maquete";
 import type { Kind, Size, Style } from "./maquetteData";
 
-type Props = { language: Language; kind: Kind; size: Size; seed: number; style: Style; label: string; caption?: string; onFallback?: () => void };
-type Control = { show(kind: Kind, size: Size, seed: number, style: Style): void; turn(delta: number): void; dispose(): void };
+type Scene = { kind: Kind; size: Size; seed: number; style: Style };
+type Props = Scene & { language: Language; /** Estilo a adiantar quando a página estiver ociosa. */ next?: Style; label: string; caption?: string; onFallback?: () => void };
+type Control = { show(scene: Scene, next?: Style): void; turn(delta: number): void; dispose(): void };
 
 /** Maquete que gira: arraste, setas do teclado ou os botões. O three.js só é baixado quando ela aparece. */
-export default function Maquette3D({ language, kind, size, seed, style, label, caption, onFallback }: Props) {
+export default function Maquette3D({ language, kind, size, seed, style, next, label, caption, onFallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const control = useRef<Control | null>(null);
-  const wanted = useRef({ kind, size, seed, style });
+  const wanted = useRef<{ scene: Scene; next?: Style }>({ scene: { kind, size, seed, style }, next });
   const drag = useRef<number | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "lost" | "fallback">("loading");
+  const [busy, setBusy] = useState(true);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
-  wanted.current = { kind, size, seed, style };
+  wanted.current = { scene: { kind, size, seed, style }, next };
 
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
     let gone = false;
+    const giveUp = () => {
+      setState("fallback");
+      onFallback?.();
+    };
     const start = async () => {
-      const [{ createViewer, restWhenIdle }, { buildMaquette }] = await Promise.all([import("./engine"), import("./maquete")]);
+      const [{ createViewer, restWhenIdle }, { maquetteSteps }, { createWorkshop }] = await Promise.all([import("./engine"), import("./maquete"), import("./oficina")]);
       if (gone) return;
       const viewer = createViewer(element, 26, { shadows: true });
-      if (!viewer) {
-        setState("fallback");
-        onFallback?.();
-        return;
-      }
-      viewer.onContext((lost) => setState(lost ? "lost" : "ready"));
-      let model: ReturnType<typeof buildMaquette> | null = null;
-      let yaw = 0.7;
+      if (!viewer) return giveUp();
+      viewer.onContext((lost) => setState(lost ? "lost" : model ? "ready" : "loading"));
+      const workshop = createWorkshop({
+        key: (scene: Scene) => Object.values(scene).join(),
+        build: (scene: Scene) => maquetteSteps(scene.kind, scene.seed, scene.size, scene.style),
+        prepare(made, rest) {
+          made.setReality?.(reality);
+          return viewer.prepare(made.group, rest);
+        },
+      });
+      let model: Maquette | null = null;
+      // Giro da pessoa e a hora em que a cena abriu: cada uma começa pelo lado que a explica.
+      let yaw = 0, opened: number | null = null;
       let reality: Reality = "ceu";
       viewer.onReality((next) => {
         reality = next;
         model?.setReality?.(next);
       });
-      const show: Control["show"] = (k, s, n, st) => {
-        if (model) {
-          viewer.scene.remove(model.group);
-          model.dispose();
+      const show: Control["show"] = async (scene, next) => {
+        setBusy(true);
+        try {
+          // A maquete anterior continua girando até a nova estar pronta.
+          const made = await workshop.get(scene);
+          if (!made || gone) return;
+          if (model !== made) {
+            if (model) viewer.scene.remove(model.group);
+            model = made;
+            made.setReality?.(reality);
+            viewer.scene.add(made.group);
+            viewer.shade(made.radius);
+          }
+          yaw = 0;
+          opened = null;
+          element.dataset.shown = scene.style;
+          viewer.invalidate();
+          setState((now) => (now === "loading" ? "ready" : now));
+          setBusy(false);
+          if (next) workshop.warm({ ...scene, style: next });
+        } catch (error) {
+          console.error(error);
+          if (!gone) giveUp();
         }
-        model = buildMaquette(k, n, s, st);
-        model.setReality?.(reality);
-        viewer.scene.add(model.group);
-        viewer.shade(model.radius);
-        viewer.invalidate();
       };
       viewer.onFrame((time, still) => {
         if (!model) return;
         const fit = model.radius / Math.sin((viewer.camera.fov * Math.PI) / 360) / Math.min(1.1, Math.max(0.8, viewer.camera.aspect));
         viewer.camera.position.set(0, fit * 0.52, fit * 0.85);
         viewer.camera.lookAt(0, -0.5, 0);
-        model.group.rotation.y = yaw + (still ? 0 : time * 0.18);
+        opened ??= time;
+        model.group.rotation.y = model.front + yaw + (still ? 0 : (time - opened) * 0.18);
+        element.dataset.turn = model.group.rotation.y.toFixed(2);
         model.update(time, still);
       });
-      show(wanted.current.kind, wanted.current.size, wanted.current.seed, wanted.current.style);
       const stopResting = restWhenIdle(viewer);
       control.current = {
         show,
@@ -68,19 +95,15 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
         },
         dispose() {
           stopResting();
-          model?.dispose();
-          viewer.dispose();
+          void workshop.dispose().then(() => viewer.dispose());
         },
       };
-      setState("ready");
+      control.current.show(wanted.current.scene, wanted.current.next);
     };
     const near = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       near.disconnect();
-      start().catch(() => {
-        setState("fallback");
-        onFallback?.();
-      });
+      start().catch(giveUp);
     }, { rootMargin: "300px" });
     near.observe(element);
     return () => {
@@ -92,8 +115,8 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
   }, []);
 
   useEffect(() => {
-    control.current?.show(kind, size, seed, style);
-  }, [kind, size, seed, style]);
+    control.current?.show({ kind, size, seed, style }, next);
+  }, [kind, size, seed, style, next]);
 
   function move(event: PointerEvent<HTMLCanvasElement>) {
     if (drag.current === null) return;
@@ -103,7 +126,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
 
   if (state === "fallback") return <p className="maquette-off">{t("A maquete 3D não abre neste aparelho.", "The 3D model can't open on this device.")}</p>;
   return (
-    <div className="maquette" data-state={state}>
+    <div className="maquette" data-state={state} data-busy={busy || undefined}>
       <canvas
         ref={canvas}
         role="img"
@@ -116,6 +139,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
       />
+      <p className="maquette-wait" role="status">{busy && t("Carregando…", "Loading…")}</p>
       <p className="maquette-turn">
         <button type="button" className="toggle" onClick={() => control.current?.turn(-Math.PI / 6)} aria-label={t("Girar para a esquerda", "Turn left")}>‹</button>
         <span>{t("Arraste para girar", "Drag to turn")}</span>

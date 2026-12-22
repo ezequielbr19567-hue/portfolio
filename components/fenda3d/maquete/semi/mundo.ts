@@ -1,3 +1,4 @@
+import type { Steps } from '../passos';
 import { Scene, cyl, cone } from './kit';
 import { ground, stroke, disc, mottle, mix, road, paving, smooth, distTo, sstep, css, type P2 } from './ground';
 import { noise } from './tex';
@@ -57,8 +58,12 @@ const peak = (x: number, z: number, cx: number, cz: number, R: number, H: number
 };
 const bay = (x: number, z: number) => Math.hypot(x / 2.3, (z - 5.25) / 1.7);
 
+const outline = (a: number) => 5.08 + Math.sin(a * 3 + 1.2) * 0.12 + Math.sin(a * 5 + 0.3) * 0.09 + Math.sin(a * 11) * 0.03;
+
 function height(x: number, z: number): number {
   let h = Math.max(peak(x, z, 0.95, -3.45, 1.75, 2.5), peak(x, z, 2.3, -3.1, 1.35, 1.65), peak(x, z, -0.85, -3.8, 1.3, 1.6));
+  // a serra termina antes da borda: o corte da base fica fechado e plano
+  if (h > 0) h *= sstep(0.08, 0.55, outline(Math.atan2(x, z)) - Math.hypot(x, z));
   // patamar de rocha de onde cai a cachoeira
   h = Math.max(h, sstep(0.8, 0.62, d2(x, z, SHELF)) * (0.98 + noise(x * 6, z * 6) * 0.06));
   h = Math.max(h, HILL_H * sstep(1.3, 0.78, d2(x, z, HILL)));
@@ -81,10 +86,8 @@ const onBridge = (x: number, z: number): number | null => {
 };
 const floorAt = (x: number, z: number) => onBridge(x, z) ?? Math.max(0, height(x, z));
 
-export function mundo(s: Scene): number {
-  const outline = (a: number) => 5.08 + Math.sin(a * 3 + 1.2) * 0.12 + Math.sin(a * 5 + 0.3) * 0.09 + Math.sin(a * 11) * 0.03;
-
-  ground(s, {
+export function* mundo(s: Scene): Steps<number> {
+  yield* ground(s, {
     outline, height, res: 112, tex: 1536, bottom: -0.66,
     color: (x, z, h) => {
       const slope = Math.hypot(height(x + 0.06, z) - h, height(x, z + 0.06) - h) / 0.06;
@@ -103,8 +106,9 @@ export function mundo(s: Scene): number {
       if (z > -2.2 && distTo(RIVER, x, z) < RW / 2 + 0.14) return 0xd8c98a;
       return grass;
     },
-    paint: (g) => {
-      mottle(g, s.rand, 5, 900, 0.16, (x, z) => [-0.17, 0, 0.17].every((dx) => [-0.17, 0, 0.17].every((dz) => height(x + dx, z + dz) === 0)));
+    *paint(g) {
+      for (let k = 0; k < 3; k++) { yield; mottle(g, s.rand, 5, 300, 0.16, (x, z) => [-0.17, 0, 0.17].every((dx) => [-0.17, 0, 0.17].every((dz) => height(x + dx, z + dz) === 0))); }
+      yield;
       // chão da cidade, do porto, da fazenda
       disc(g, -2.9, 0.45, 1.55, 'rgba(216,203,176,.55)');
       disc(g, -1.45, 3.4, 0.55, css(0xcbb995));
@@ -115,6 +119,7 @@ export function mundo(s: Scene): number {
         g.lineWidth = 0.035;
         for (let z = z0 + 0.07; z < z1; z += 0.13) { g.beginPath(); g.moveTo(x0, z); g.lineTo(x1, z); g.stroke(); }
       }
+      yield;
       // riacho no alto do patamar
       stroke(g, smooth([[-0.55, -3.65], [-0.25, -3.1], [-0.12, -2.4]]), 0.24, css(0x3fb4cc));
       for (const l of ROADS) road(g, l, 0.2, s.rand);
@@ -124,6 +129,7 @@ export function mundo(s: Scene): number {
       disc(g, ARENA[0], ARENA[1], 1.0, css(0xd5bd8c));
       disc(g, 3.45, 0.55, 0.42, css(0xb8a46a));
       disc(g, 1.11, -1.52, 0.4, css(0x9d8c74));
+      yield;
       // espuma nas margens da baía
       const ring: P2[] = [];
       for (let i = 0; i <= 60; i++) {
@@ -138,6 +144,7 @@ export function mundo(s: Scene): number {
   const put = (x: number, z: number, ry: number, fn: () => void, k = 1) => s.at(x, Math.max(0, height(x, z)), z, ry, U * k, fn);
   const P = Math.PI;
 
+  yield;
   // ---------- praça de nascimento ----------
   put(PL[0], PL[1], 0, () => {
     fountain(s, 0, 0);
@@ -155,6 +162,7 @@ export function mundo(s: Scene): number {
     stall(s, -2.9, 1.2, 1.1, 0x2f6fd8);
   });
 
+  yield;
   // ---------- cidade ----------
   const roofs = [0xc8553d, 0x3f7a9e, 0xb8503a, 0x8a4f7a, 0x3f8a6a, 0xd9772f, 0xa8433a];
   const walls = [0xfbe4bd, 0xcfe3ea, 0xf7cdb4, 0xfdf0d0, 0xd8ebc4, 0xf4d0da, 0xffe2a0];
@@ -166,10 +174,10 @@ export function mundo(s: Scene): number {
     [-4.0, 1.42, P / 2], [-3.4, 1.38, P / 2, 1], [-2.46, 1.5, -P / 2], [-1.95, 1.4, -P / 2, 1], [-3.45, 2.0, P / 2], [-2.35, 2.15, P],
     [-3.55, -1.05, 0], [-2.0, -0.98, -0.5], [-3.6, 2.6, 0.6],
   ];
-  town.forEach(([x, z, ry, tall], i) => put(x, z, ry, () => cottage(s, {
+  for (const [i, [x, z, ry, tall]] of town.entries()) { if (i % 3 === 2) yield; put(x, z, ry, () => cottage(s, {
     w: i % 3 === 0 ? 3.3 : 2.7, d: 2.3, h: tall ? 3.1 : 1.8, roofH: tall ? 1.3 : 1.55,
     wall: walls[i % 7], roof: roofs[(i * 3) % 7], smoke: i % 4 === 1,
-  })));
+  })); }
   // torre da prefeitura com relógio
   put(-4.45, 0.44, P / 2, () => {
     s.box('paint', 2.0, 5.2, 2.0, 0xf6ead2, [0, 2.6, 0], undefined, 0.15, 0.2);
@@ -188,18 +196,22 @@ export function mundo(s: Scene): number {
   put(-3.55, 0.22, 0, () => lamp(s, 0, 0));
   put(-1.7, 0.6, 0, () => lamp(s, 0, 0));
 
+  yield;
   // ---------- castelo ----------
   s.at(HILL[0], HILL_H - 0.01, HILL[1], 0.42, U * 1.02, () => castle(s));
 
+  yield;
   // ---------- mina, cachoeira ----------
   s.at(1.16, 0.03, -1.9, -0.18, U * 1.45, () => mine(s));
   waterfall(s, [[-0.12, 1.02, -2.46], [-0.11, 0.97, -2.3], [-0.1, 0.55, -2.2], [-0.1, -0.05, -2.14]], 0.34);
   for (const [x, y, z, r] of [[-0.45, 0.05, -2.2, 0.22], [-0.52, 0.5, -2.36, 0.24], [-0.42, 0.95, -2.44, 0.14], [0.27, 0.05, -2.22, 0.24], [0.33, 0.52, -2.36, 0.22], [0.22, 0.95, -2.44, 0.13], [-0.72, 0, -2.0, 0.14], [0.55, 0, -2.0, 0.16], [0.3, 0, -1.72, 0.09], [-0.55, 0, -1.78, 0.08]]) rock(s, x, y, z, r);
 
+  yield;
   // ---------- arena ----------
   const gate = Math.atan2(2.55 - ARENA[0], -0.98 - ARENA[1]);
   put(ARENA[0], ARENA[1], 0, () => arena(s, gate));
 
+  yield;
   // ---------- floresta: cabana na clareira ----------
   put(3.62, 0.42, -P / 2, () => cottage(s, { w: 3, roof: 0x6f4a35, wall: 0xc99a62, smoke: true }));
   put(3.38, 0.82, 0, () => {
@@ -208,11 +220,13 @@ export function mundo(s: Scene): number {
     s.pools.push(s.world({ p: [0, 0.1, 0], s: 2.2 }));
   });
 
+  yield;
   // ---------- fazenda ----------
   put(2.72, 1.72, 0, () => barn(s));
   put(1.98, 1.45, 0.3, () => cottage(s, { wall: 0xfff0d2, roof: 0x3f8a6a, smoke: true }));
   put(3.72, 2.55, -0.7, () => windmill(s));
   for (const [x0, z0, x1, z1, , plant] of FIELDS) {
+    yield;
     for (let x = x0 + 0.08; x < x1 - 0.03; x += 0.14) for (let z = z0 + 0.07; z < z1 - 0.03; z += 0.13) crop(s, x, 0, z + (s.rand() - 0.5) * 0.02, 0.07 + s.rand() * 0.025, plant);
   }
   s.at(0, 0, 0, 0, U, () => {
@@ -225,6 +239,7 @@ export function mundo(s: Scene): number {
     for (const [x, z] of [[0, 0], [1.2, 0.4], [0.4, 1.3]]) s.add('paint', cyl(0.55, 0.55, 0.8, 9), 0xecc75a, { p: [x, 0.42, z], r: [P / 2, x, 0] });
   });
 
+  yield;
   // ---------- porto e farol ----------
   for (const [a, b] of PIERS) {
     const x = a[0] / U, z = a[1] / U;
@@ -249,9 +264,11 @@ export function mundo(s: Scene): number {
     { x: -0.55, y: -0.1, z: -1.45, ry: 2.4, s: 0.085, color: 0x8a5a36 },
   ]);
 
+  yield;
   // ---------- pontes ----------
   for (const [x, z] of [B1, B2]) s.at(x, 0, z, 0, U, () => bridge(s, BLEN / U, 0.36 / U, RISE / U));
 
+  yield;
   // ---------- florestas e árvores ----------
   const built: [number, number, number][] = [
     ...town.map(([x, z]) => [x, z, 0.34] as [number, number, number]),
@@ -267,31 +284,33 @@ export function mundo(s: Scene): number {
     return ROADS.every((l) => distTo(l, x, z) > pad);
   };
   /** espalha árvores numa elipse, numa grade sorteada */
-  const grove = (cx: number, cz: number, rx: number, rz: number, step: number, keep: number, leaf = 0.12) => {
-    for (let x = cx - rx; x <= cx + rx; x += step) for (let z = cz - rz; z <= cz + rz; z += step) {
+  const grove = function* (cx: number, cz: number, rx: number, rz: number, step: number, keep: number, leaf = 0.12): Steps<void> {
+    for (let x = cx - rx; x <= cx + rx; x += step) { yield; for (let z = cz - rz; z <= cz + rz; z += step) {
       const px = x + (s.rand() - 0.5) * step * 0.8, pz = z + (s.rand() - 0.5) * step * 0.8;
       if (((px - cx) / rx) ** 2 + ((pz - cz) / rz) ** 2 > 1 || s.rand() > keep || !free(px, pz, 0.19)) continue;
       const y = height(px, pz) - 0.01;
       if (s.rand() < leaf) miniTree(s, px, y, pz, 0.27 + s.rand() * 0.1);
       else miniPine(s, px, y, pz, 0.3 + s.rand() * 0.17);
-    }
+    } }
   };
-  grove(3.45, 0.55, 1.65, 1.35, 0.205, 0.97); // floresta densa
-  grove(4.3, -0.5, 0.8, 0.9, 0.22, 0.9);
-  grove(4.35, 1.8, 0.7, 0.8, 0.23, 0.85);
-  grove(2.1, -0.05, 0.6, 0.45, 0.24, 0.8);
-  grove(1.9, -2.15, 0.7, 0.5, 0.22, 0.8, 0);
-  grove(-1.5, -2.9, 0.8, 0.9, 0.23, 0.75, 0);
-  grove(-4.1, -1.35, 0.75, 0.95, 0.26, 0.8, 0.3);
-  grove(3.5, -2.7, 0.9, 0.7, 0.24, 0.8, 0);
-  grove(-3.7, 2.9, 0.9, 0.9, 0.3, 0.75, 0.6);
-  grove(-0.1, 1.05, 0.7, 0.6, 0.3, 0.6, 1);
-  grove(-1.55, 2.3, 0.65, 0.65, 0.3, 0.7, 0.8);
-  grove(1.0, 3.3, 0.45, 0.6, 0.27, 0.6, 1);
+  yield* grove(3.45, 0.55, 1.65, 1.35, 0.205, 0.97); // floresta densa
+  yield* grove(4.3, -0.5, 0.8, 0.9, 0.22, 0.9);
+  yield* grove(4.35, 1.8, 0.7, 0.8, 0.23, 0.85);
+  yield* grove(2.1, -0.05, 0.6, 0.45, 0.24, 0.8);
+  yield* grove(1.9, -2.15, 0.7, 0.5, 0.22, 0.8, 0);
+  yield* grove(-1.5, -2.9, 0.8, 0.9, 0.23, 0.75, 0);
+  yield* grove(-4.1, -1.35, 0.75, 0.95, 0.26, 0.8, 0.3);
+  yield* grove(3.5, -2.7, 0.9, 0.7, 0.24, 0.8, 0);
+  yield* grove(-3.7, 2.9, 0.9, 0.9, 0.3, 0.75, 0.6);
+  yield* grove(-0.1, 1.05, 0.7, 0.6, 0.3, 0.6, 1);
+  yield* grove(-1.55, 2.3, 0.65, 0.65, 0.3, 0.7, 0.8);
+  yield* grove(1.0, 3.3, 0.45, 0.6, 0.27, 0.6, 1);
+  yield;
   for (let i = 0; i < 90; i++) {
     const x = (s.rand() - 0.5) * 9.6, z = (s.rand() - 0.5) * 9.6;
     if (free(x, z, 0.2)) miniTree(s, x, height(x, z) - 0.01, z, 0.2 + s.rand() * 0.12);
   }
+  yield;
   // pinheiros subindo a montanha e pedras nas encostas
   for (let i = 0; i < 160; i++) {
     const x = -1.9 + s.rand() * 5.3, z = -4.7 + s.rand() * 2.8;
@@ -301,12 +320,14 @@ export function mundo(s: Scene): number {
     if (h < 0.75) miniPine(s, x, h - 0.05, z, 0.22 + s.rand() * 0.12);
     else if (h < 1.3 && i % 3 === 0) rock(s, x, h - 0.05, z, 0.07 + s.rand() * 0.07);
   }
+  yield;
   for (let i = 0; i < 50; i++) {
     const x = (s.rand() - 0.5) * 9.6, z = (s.rand() - 0.5) * 9.6;
     if (!free(x, z, 0.16)) continue;
     bush(s, x, height(x, z), z, 0.05 + s.rand() * 0.04);
   }
 
+  yield;
   // ---------- moradores ----------
   const route = (i: number, speed: number, phase: number) => walk(ROADS[i], floorAt, speed, phase);
   const actors: Actor[] = [

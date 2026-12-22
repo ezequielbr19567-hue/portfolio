@@ -19,17 +19,27 @@ export default function Intro({ language, children }: { language: Language; chil
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const percent = Math.round((lit.length / STAGES.length) * 100);
 
+  /** Com a abertura à vista, o teclado e o leitor de tela só alcançam o que está nela. */
+  function lock(on: boolean) {
+    for (const other of root.current?.parentElement?.children ?? []) if (other !== root.current) other.toggleAttribute("inert", on);
+  }
+
+  function reveal() {
+    delete document.documentElement.dataset.intro;
+    lock(false);
+  }
+
   function close() {
     const html = document.documentElement;
     if (closing.current || !html.dataset.intro) return;
     // O CSS já a escondeu (aparelho lento): só limpa, sem tirar o foco de quem está navegando.
     if (root.current && getComputedStyle(root.current).visibility === "hidden") {
-      delete html.dataset.intro;
+      reveal();
       return;
     }
     closing.current = true;
     const finish = () => {
-      delete html.dataset.intro;
+      reveal();
       document.getElementById("titulo")?.focus({ preventScroll: true });
     };
     root.current?.classList.add("leaving");
@@ -48,10 +58,11 @@ export default function Intro({ language, children }: { language: Language; chil
     if (!html.dataset.intro) return;
     // Página muito lenta: o CSS já escondeu a abertura, então ela não volta.
     if (root.current && getComputedStyle(root.current).visibility === "hidden") {
-      delete html.dataset.intro;
+      reveal();
       return;
     }
     root.current?.setAttribute("data-ready", "");
+    lock(true);
     const started = performance.now();
     const done = new Set<Stage>();
     let soon = 0;
@@ -81,6 +92,7 @@ export default function Intro({ language, children }: { language: Language; chil
     window.addEventListener("touchmove", skip, { passive: true });
     return () => {
       gone = true;
+      lock(false);
       window.clearTimeout(soon);
       window.clearTimeout(limit.current);
       window.removeEventListener("fenda:scene", scene);

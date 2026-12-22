@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Scene, chamfer, cyl, cone, tris, type Color } from './kit';
+import { Scene, cyl, cone } from './kit';
 import { canvas, tex } from './tex';
 import { windowAt, door, gable, flag } from './pieces';
 
@@ -60,72 +60,33 @@ export function school(s: Scene, label: string): void {
   flag(s, -1.9, 3.9, 0, 0xd0463b, 1.2);
 }
 
-/** placa azul com um M branco em relevo, legível dos dois lados */
-function emBlock(s: Scene, x: number, y: number, z: number, k: number): void {
-  s.at(x, y, z, 0, k, () => {
-    s.add('paint', chamfer(1, 1, 0.22, 0.07), 0x2468b8);
-    for (const [ry, dz] of [[0, 0.12], [Math.PI, -0.12]]) s.at(0, 0, dz, ry, 1, () => {
-      for (const e of [-1, 1]) {
-        s.slab('glass', 0.13, 0.66, 0.03, 0xffffff, [e * 0.3, 0, 0]);
-        s.slab('glass', 0.13, 0.46, 0.03, 0xffffff, [e * 0.13, 0.13, 0], [0, 0, -e * 0.72]);
-      }
-    });
-  });
+/** portal da vila sobre a rua: dois pilares de pedra, viga de madeira e telhadinho. A rua passa em z. */
+export function gateway(s: Scene, half: number): void {
+  for (const e of [-1, 1]) {
+    s.box('stone', 0.62, 2.7, 0.62, STONE, [e * half, 1.35, 0], undefined, 0.07);
+    s.box('stone', 0.78, 0.3, 0.78, 0xa89c8a, [e * half, 0.15, 0], undefined, 0.06);
+    s.box('stone', 0.78, 0.2, 0.78, 0xa89c8a, [e * half, 2.75, 0], undefined, 0.05);
+    s.slab('wood', 0.12, 1.1, 0.12, DARK, [e * (half - 0.5), 2.6, 0], [0, 0, e * 0.8]);
+    for (const q of [-1, 1]) {
+      s.slab('glass', 0.2, 0.28, 0.1, 0xffdf9c, [e * half, 2.05, q * 0.36]);
+      s.pools.push(s.world({ p: [e * half, 0.08, q * 0.8], s: 1.2 }));
+    }
+  }
+  s.box('wood', half * 2 + 0.9, 0.26, 0.4, 0x7a4f30, [0, 2.98, 0], undefined, 0.04);
+  gable(s, half * 2 + 0.5, 0.7, 3.1, 0.75, 0xb8503a, 0xf6ead2, 0.16);
 }
 
-/** metrô: poço de escada na calçada e pavilhão com o acabamento do salão. Origem na boca da escada. */
-export const METRO = { w: 1.7, z0: -0.5, z1: 2.1, depth: 1.6 };
-
-export function metro(s: Scene): void {
-  const { w, z0, z1, depth } = METRO, hw = w / 2;
-  const WALL = 0xa3a4a6, DADO = 0x55524e, FRIEZE = 0xd9bd7c, BLACK = 0x17130f, COPPER = 0xc08562;
-  const N = 7, tread = (z1 - z0 - 0.5) / N;
-  // degraus descendo até o patamar da porta
-  for (let i = 0; i < N; i++) {
-    const top = -((i + 1) * depth) / N, z = z1 - (i + 0.5) * tread;
-    s.slab('paint', w, depth + 0.1 + top, tread, 0xb5afa3, [0, (top - depth - 0.1) / 2, z]);
-    s.slab('paint', w, 0.05, 0.08, 0xf3efe2, [0, top, z + tread / 2 - 0.04]);
-  }
-  s.slab('paint', w, 0.1, 0.5, 0xd8c7a4, [0, -depth - 0.05, z0 + 0.25]);
-  // paredes do poço e muretas em dois tons, com corrimão
-  for (const e of [-1, 1]) {
-    s.slab('paint', 0.1, depth, z1 - z0, 0xe0c491, [e * (hw + 0.04), -depth / 2, (z0 + z1) / 2]);
-    s.box('paint', 0.26, 0.55, z1 - z0, 0xe0c491, [e * (hw + 0.13), 0.27, (z0 + z1) / 2], undefined, 0.04);
-    s.box('paint', 0.3, 0.24, z1 - z0 + 0.02, 0x5d4e3f, [e * (hw + 0.13), 0.12, (z0 + z1) / 2], undefined, 0.03);
-    s.rod('paint', [e * (hw + 0.13), 0.82, z0], [e * (hw + 0.13), 0.82, z1], 0.05, 0xf4f4f4);
-    for (let i = 0; i < 4; i++) s.slab('paint', 0.07, 0.3, 0.07, 0xc9cbce, [e * (hw + 0.13), 0.68, z0 + 0.15 + (i * (z1 - z0 - 0.3)) / 3]);
-  }
-  // pavilhão do fundo
-  const W = 3.0, zf = z0 - 0.05;
-  s.slab('paint', w, depth, 0.1, DADO, [0, -depth / 2, zf - 0.03]);
-  s.box('paint', W, 2.5, 0.9, WALL, [0, 1.25, zf - 0.5], undefined, 0.07, 0.2);
-  s.box('paint', W + 0.06, 0.42, 0.96, DADO, [0, 0.22, zf - 0.5], undefined, 0.04);
-  s.box('paint', W + 0.08, 0.16, 0.98, FRIEZE, [0, 2.3, zf - 0.5], undefined, 0.03);
-  s.box('paint', W + 0.3, 0.3, 1.5, BLACK, [0, 2.65, zf - 0.3], undefined, 0.08);
-  // porta octogonal acesa no fim da escada (desce abaixo da rua)
-  const oct = (hx: number, yb: number, yt: number, c: number, z: number, color: Color, b: 'paint' | 'glass') => {
-    const p = [[-hx + c, yb], [hx - c, yb], [hx, yb + c], [hx, yt - c], [hx - c, yt], [-hx + c, yt], [-hx, yt - c], [-hx, yb + c]];
-    const list = p.map((a, i) => { const n = p[(i + 1) % p.length]; return [[0, (yb + yt) / 2, z], [a[0], a[1], z], [n[0], n[1], z]]; });
-    s.add(b, tris(list), color);
-  };
-  oct(0.68, -depth, 0.3, 0.3, zf + 0.04, COPPER, 'paint');
-  oct(0.55, -depth, 0.18, 0.24, zf + 0.055, 0xffdf9c, 'glass');
-  for (const x of [-0.27, 0, 0.27]) s.slab('paint', 0.22, 0.9, 0.05, 0x8d8a80, [x, -depth + 0.45, zf + 0.08]);
-  // placa, grade laranja e luminárias geométricas
-  sign(s, 'METRÔ', 0, 1.32, zf + 0.01, 1.9, 0.5, '#fff6e2');
-  for (let c = 0; c < 8; c++) for (let r = 0; r < 2; r++) s.slab('glass', 0.14, 0.11, 0.06, (c + r) % 5 === 2 ? 0xffd089 : 0xff9a32, [(c - 3.5) * 0.18, 1.82 + r * 0.14, zf]);
-  for (let c = 0; c < 6; c++) for (let r = 0; r < 2; r++) s.slab('glass', 0.3, 0.07, 0.32, 0xfffaf0, [(c - 2.5) * 0.38 + (r ? 0.07 : -0.07), 2.83, zf - 0.52 + r * 0.44]);
-  s.slab('paint', 0.16, 0.6, 0.16, 0x34404a, [0, 3.0, zf - 0.85]);
-  emBlock(s, 0, 3.75, zf - 0.85, 1.25);
-  for (let c = 0; c < 8; c++) s.slab('glass', 0.14, 0.11, 0.06, 0xff9a32, [(c - 3.5) * 0.18, 1.85, zf - 0.97]);
-  for (const x of [-0.95, 0, 0.95]) windowAt(s, x, 1.2, zf - 0.96, Math.PI, 0.45, 0.6);
-  for (const e of [-1, 1]) {
-    windowAt(s, e * 1.15, 1.2, zf + 0.01, 0, 0.32, 0.6);
-    // totem com o M
-    s.add('paint', cyl(0.07, 0.07, 1.9, 8), 0x34404a, { p: [e * 1.45, 0.95, z1 - 0.1] });
-    emBlock(s, e * 1.45, 2.15, z1 - 0.1, 0.75);
-    s.pools.push(s.world({ p: [e * 0.9, 0.08, z1], s: 1.3 }));
-  }
+/** ponto de ônibus: abrigo de madeira com banco e placa; frente em +z */
+export function busStop(s: Scene): void {
+  s.box('stone', 2.1, 0.1, 0.95, 0xcfc4b0, [0, 0.05, 0], undefined, 0.03);
+  for (const x of [-0.85, 0.85]) for (const z of [-0.32, 0.3]) s.slab('wood', 0.1, 1.6, 0.1, DARK, [x, 0.85, z]);
+  s.slab('wood', 1.7, 1.0, 0.06, 0xb98552, [0, 0.95, -0.34]);
+  s.box('roof', 2.1, 0.14, 1.05, 0x3f8a7a, [0, 1.72, 0], [0.12, 0, 0], 0.04);
+  s.slab('wood', 1.4, 0.08, 0.3, 0x9c6b40, [0, 0.45, -0.14]);
+  for (const x of [-0.6, 0.6]) s.slab('wood', 0.08, 0.4, 0.26, DARK, [x, 0.23, -0.14]);
+  s.add('paint', cyl(0.05, 0.05, 1.9, 6), 0x34404a, { p: [1.25, 0.95, 0.3] });
+  s.add('paint', cyl(0.3, 0.3, 0.07, 14), 0x2468b8, { p: [1.25, 1.95, 0.3], r: [Math.PI / 2, 0, 0] });
+  s.slab('glass', 0.3, 0.18, 0.1, 0xffffff, [1.25, 1.96, 0.3]);
 }
 
 /** coreto do parque */

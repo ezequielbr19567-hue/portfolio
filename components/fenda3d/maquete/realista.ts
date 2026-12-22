@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildAtlas, canvas, cloudTexture, leafTextures, softDot } from './realista/atlas';
+import { finish, type Steps } from './passos';
 import type { PathPt } from './realista/campo';
 import type { Scene } from './realista/cena';
 import { mundo } from './realista/mundo';
@@ -13,29 +14,41 @@ type Opts = { kind: 'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker'; size: 'p' 
 /** raio em unidades de cena: grande o bastante para as sombras não descolarem das casas */
 const RADIUS = 8;
 
-export function build(o: Opts) {
-  const s: Scene = { mundo, cidade, ilha, arena: arenaScene, bunker }[o.kind](o.seed);
+type Maquete = { group: THREE.Group; radius: number; front: number; update(t: number, still: boolean): void; setReality(r: string): void; dispose(): void };
+
+export const build = (o: Opts) => finish(steps(o));
+
+export function* steps(o: Opts): Steps<Maquete> {
+  const s: Scene = o.kind === 'mundo' ? yield* mundo(o.seed) : { cidade, ilha, arena: arenaScene, bunker }[o.kind](o.seed);
+  yield;
   const owned: { dispose(): void }[] = [], own = <T extends { dispose(): void }>(x: T): T => { owned.push(x); return x; };
   let edge = 0; for (let i = 0; i < 120; i++) edge = Math.max(edge, s.out((i / 120) * Math.PI * 2));
   const K = (RADIUS * 0.985) / edge, group = new THREE.Group(), map = new THREE.Group(); map.scale.setScalar(K); map.rotation.y = -0.95; map.position.y = s.lift * K; group.add(map);
-  const sh: Shared = { uNz: { value: own(noiseTexture(o.seed)) }, uR: { value: RADIUS }, uHaze: { value: new THREE.Color(0xd3e2ec) }, uNight: { value: 0 }, uTime: { value: 0 } };
+  const sh: Shared = { uNz: { value: own(yield* noiseTexture(o.seed)) }, uR: { value: RADIUS }, uHaze: { value: new THREE.Color(0xd3e2ec) }, uNight: { value: 0 }, uTime: { value: 0 } };
   const add = (g: THREE.BufferGeometry, m: THREE.Material, cast: boolean, receive: boolean, order = 0) => { const q = new THREE.Mesh(own(g), m); q.castShadow = cast; q.receiveShadow = receive; q.renderOrder = order; q.frustumCulled = false; map.add(q); return q; };
   const small = s.ax < 3;
 
+  yield;
   // chão: malha fina na tela, versão grossa só para projetar sombra das montanhas
-  const ov = own(new THREE.CanvasTexture(s.overlay(small ? 1024 : 1536))); ov.flipY = false; ov.premultiplyAlpha = true; ov.colorSpace = THREE.NoColorSpace; ov.anisotropy = 8;
+  const ov = own(new THREE.CanvasTexture(yield* s.overlay(small ? 1024 : 1536))); ov.flipY = false; ov.premultiplyAlpha = true; ov.colorSpace = THREE.NoColorSpace; ov.anisotropy = 8;
   const gl = own(new THREE.CanvasTexture(s.glow(512))); gl.flipY = false; gl.colorSpace = THREE.SRGBColorSpace;
-  const t = terrainMesh(s.f, s.out, s.ax, s.az, small ? 72 : 114, small ? 60 : 93, s.deep), ground = add(t.geo, own(terrainMaterial(s.f, sh, ov, gl, s.look, own)), true, true);
+  yield;
+  const t = yield* terrainMesh(s.f, s.out, s.ax, s.az, small ? 72 : 114, small ? 60 : 93, s.deep), ground = add(t.geo, own(terrainMaterial(s.f, sh, ov, gl, s.look, own)), true, true);
   t.geo.setDrawRange(0, t.full); ground.onBeforeShadow = () => t.geo.setDrawRange(t.full, t.coarse); ground.onAfterShadow = () => t.geo.setDrawRange(0, t.full);
+  yield;
   if (s.sea || s.rivers.length) add(waterMesh(s.f, s.out, s.ax, s.az, s.rivers, s.sea, s.deep), own(waterMaterial(s.f, sh, own)), false, true, 1);
 
+  yield;
   // tudo que é construído
-  const atlas = buildAtlas(o.seed); own(atlas.map); own(atlas.glow);
+  const atlas = yield* buildAtlas(o.seed); own(atlas.map); own(atlas.glow);
   const built = own(natural(new THREE.MeshStandardMaterial({ map: atlas.map, emissiveMap: atlas.glow, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: 0.88, side: THREE.DoubleSide }), sh, { key: 'obra' }));
+  yield;
   add(s.b.geometry(), built, true, true);
+  yield;
   const mills: THREE.Object3D[] = []; if (s.mills.length) { const b = new Batch(); blades(b); const g = own(b.geometry()); for (const m of s.mills) { const q = new THREE.Mesh(g, built); q.castShadow = q.receiveShadow = true; q.position.set(m.x + Math.sin(m.ry) * 0.16 * s.U, m.y, m.z + Math.cos(m.ry) * 0.16 * s.U); q.rotation.order = 'YXZ'; q.rotation.y = m.ry; q.scale.setScalar(s.U); map.add(q); mills.push(q); } }
   let boats: THREE.InstancedMesh | null = null; if (s.boats.length) { const b = new Batch(); sailboat(b); boats = instanced(own(b.geometry()), built, s.boats.map((q) => ({ ...q, y: 0 }))); map.add(own(boats)); }
 
+  yield;
   // vegetação
   const leaf = leafTextures(o.seed); own(leaf.leaf); own(leaf.pine);
   const foliage = (tex: THREE.Texture, key: string) => own(natural(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, alphaTest: 0.42, roughness: 0.95, side: THREE.DoubleSide }), sh, { key, color: 'diffuseColor.rgb/=max(diffuseColor.a,.3);', normal: 'normal=normalize(vNormal);' }));
@@ -43,11 +56,13 @@ export function build(o: Opts) {
   const put = (g: THREE.BufferGeometry, m: THREE.Material, l: Inst[], cast = true, receive = true) => { own(g); if (l.length) map.add(own(instanced(g, m, l, cast, receive))); };
   put(broadleaf(3, few ? 46 : 15, 1, 1), mLeaf, s.oak); put(broadleaf(9, few ? 34 : 12, 0.72, 1.18), mLeaf, s.birch); put(conifer(few ? 7 : 4, 1), mPine, s.pine); put(bush(5), mLeaf, s.bush, few);
   const stone = own(natural(new THREE.MeshStandardMaterial({ roughness: 0.95 }), sh, { key: 'pedra', vertHead: 'varying vec3 vP;', vert: 'vP=position;', fragHead: 'varying vec3 vP;', color: 'diffuseColor.rgb*=.7+.6*texture2D(uNz,vP.xy*.6+vP.z*.4).r;' })); put(rock(2), stone, s.rock);
+  yield;
   // gente e bichos: a cor da instância só entra na roupa
   const cloth = own(natural(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), sh, { key: 'gente', vert: '\n#ifdef USE_INSTANCING_COLOR\n if(color.r<.99) vColor.rgb=color.rgb;\n#endif\n' }));
   const walkers = s.walks.map(() => ({ x: 0, y: 0, z: 0, ry: 0, s: 1, c: 0xffffff })), crowd = instanced(own(person(small)), cloth, [...s.people, ...walkers.map((w, i) => ({ ...w, c: s.walks[i].c }))]); map.add(own(crowd));
   if (s.sheep.length) put(sheep(), own(natural(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), sh, { key: 'ovelha' })), s.sheep);
 
+  yield;
   // nuvens e fumaça: placas sempre de frente para a câmera
   const puffs = s.smoke.slice(0, 7).flatMap((p) => [0, 1, 2, 3, 4, 5].map((k) => ({ p, k }))), air: Inst[] = [...s.clouds, ...puffs.map(({ p }) => ({ x: p[0], y: p[1], z: p[2], ry: 0, s: 0.1 }))];
   let sky: THREE.InstancedMesh | null = null; const skyTone = { value: new THREE.Color(0xffffff) };
@@ -57,6 +72,7 @@ export function build(o: Opts) {
     m.customProgramCacheKey = () => 'realista-nuvem'; sky = instanced(own(new THREE.PlaneGeometry(1, 1)), m, air, false, false); sky.renderOrder = 3; map.add(own(sky));
   }
 
+  yield;
   // luzes da noite
   const dot = own(softDot()), lg = own(new THREE.BufferGeometry()), glowMat = own(new THREE.PointsMaterial({ map: dot, color: 0xffb765, size: 1.15 * K * s.U, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6 }));
   lg.setAttribute('position', new THREE.Float32BufferAttribute(s.lamps.flatMap((l) => [l.x, l.y, l.z]), 3)); const halos = new THREE.Points(lg, glowMat); halos.visible = false; halos.renderOrder = 4; halos.frustumCulled = false; map.add(halos);
@@ -78,7 +94,7 @@ export function build(o: Opts) {
   animate(0);
 
   return {
-    group, radius: RADIUS, stats: { ...s.stats, trees: s.oak.length + s.birch.length + s.pine.length, people: s.people.length + s.walks.length },
+    group, radius: RADIUS / s.fill, front: s.front,
     update(time: number, still: boolean) { animate(still ? 0 : time); },
     setReality(r: string) { const night = r === 'vazio'; sh.uNight.value = night ? 1 : 0; sh.uHaze.value.set(night ? 0x2b2150 : 0xd3e2ec); built.emissiveIntensity = night ? 1.25 : 0; halos.visible = night; if (beam) beam.visible = night; skyTone.value.set(night ? 0x6b5f96 : 0xffffff); if (sky) (sky.material as THREE.MeshBasicMaterial).color.copy(skyTone.value); },
     dispose() { owned.forEach((x) => x.dispose()); group.clear(); },
