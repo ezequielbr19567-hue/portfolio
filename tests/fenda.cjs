@@ -169,10 +169,8 @@ function load(file,mocks={}){
  const got=[];const off=listen(EVENTS.estrela,d=>got.push(d.index));const off2=listen(EVENTS.corta,()=>got.push('corta'));
  emit(EVENTS.estrela,{index:3});emit(EVENTS.corta);off();off2();emit(EVENTS.estrela,{index:4});assert.deepEqual(got,[3,'corta']);
  mock.timers.reset();delete globalThis.window;}
- // projetos fixos da galeria
- {const {FIXED_WORLDS}=load('config/worlds.ts');const {safeMediaUrl}=load('lib/urls.ts');
- assert.deepEqual(FIXED_WORLDS.map(w=>[text(w.title,'pt'),text(w.description,'pt')]),[['Ilha para um cliente (2024)','Feita em dois dias.'],['Salão com escadaria','Parte do meu jogo.']]);
- for(const w of FIXED_WORLDS){assert.ok(fs.existsSync(path.join(root,'public',safeMediaUrl(w.image))),w.image);for(const k of ['title','description'])assert.ok(text(w[k],'en')&&text(w[k],'en')!==text(w[k],'pt'),'sem inglês');}
- assert.ok(!/R\$|\b50\b|preço|price/i.test(JSON.stringify(FIXED_WORLDS)));}
+ // a ilha e o salão saíram a pedido do dono: nada fixo na galeria
+ assert.ok(!fs.existsSync(path.join(root,'config/worlds.ts')),'config/worlds.ts ainda existe');
+ assert.ok(!fs.existsSync(path.join(root,'public/art/projetos')),'fotos dos projetos ainda existem');
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

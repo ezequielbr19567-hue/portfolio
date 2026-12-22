@@ -87,10 +87,8 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.goto(base);await hydrated(page);
  assert.equal(await page.locator('#mundos,#precos').count(),0);assert.equal(await page.getByRole('link',{name:'Entrar na área de jogos'}).getAttribute('href'),'/servicos');
  await page.goto(base+'/servicos');await hydrated(page);
- assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Ilha para um cliente (2024)','Salão com escadaria','Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
+ assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
  assert.ok(!(await page.content()).includes('Descreva este projeto.'));
- {const own=page.locator('#mundos .world');assert.match(await own.nth(0).innerText(),/Feita em dois dias\./);assert.match(await own.nth(1).innerText(),/Parte do meu jogo\./);assert.ok(!/R\$/.test(await page.locator('#mundos').innerText()),'preço na galeria');
- for(let i=0;i<2;i++){await own.nth(i).scrollIntoViewIfNeeded();await page.waitForFunction(i=>document.querySelectorAll('#mundos .world img')[i].naturalWidth>1000,i);}}
  assert.equal(await page.locator('#jogos').count(),0);assert.equal(await page.locator('#mais').count(),1);
  const empty=serve(port+1,{PORTFOLIO_FIXTURE_FILE:''});process.on('exit',()=>empty.kill());await ready(`http://127.0.0.1:${port+1}`);
  await page.goto(`http://127.0.0.1:${port+1}`);await page.getByText('Os projetos não carregaram agora.').waitFor();
@@ -412,11 +410,6 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   assert.equal(boxes.length,4);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
  console.log('PASS loading screen fits a phone on its side');
 
- // a foto que abre a galeria não mostra o cubo de orientação do Studio
- {const p=await start('/servicos');const rough=await p.evaluate(async()=>{const b=await createImageBitmap(await (await fetch('/art/projetos/ilha-2024.webp')).blob()),c=new OffscreenCanvas(b.width,b.height),g=c.getContext('2d');g.drawImage(b,0,0);
-   const w=100,h=80,d=g.getImageData(b.width-w,60,w,h).data;let most=0;for(let y=0;y<h;y++)for(let x=4;x<w;x++)for(let k=0;k<3;k++)most=Math.max(most,Math.abs(d[(y*w+x)*4+k]-d[(y*w+x-4)*4+k]));return most});
-  assert.ok(rough<14,'céu com o cubo do Studio: '+rough);await p.context().close();}
- console.log('PASS gallery photo has a clean sky');}
 
  // === novas seções do site entram acima desta linha ===
 
