@@ -1,12 +1,14 @@
 "use client";
 
+import { useEffect } from "react";
 import type { Language } from "@/config/portfolio";
 import { REALITIES, type Reality } from "@/lib/reality";
-import { applyReality, useReality } from "@/lib/realityClient";
+import { applyReality, useReality, watchClock } from "@/lib/realityClient";
 import { REALITY_NAMES } from "@/lib/realityNames";
 
 export default function RealityPicker({ language, initial }: { language: Language; initial: Reality }) {
   const [reality, setReality] = useReality(initial);
+  useEffect(watchClock, []);
   return (
     <fieldset className="realities">
       <legend className="sr-only">{language === "pt" ? "Realidade" : "Reality"}</legend>

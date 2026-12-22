@@ -1,16 +1,27 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
-const root=path.join(__dirname,'..'),base='http://127.0.0.1:3000';
+const root=path.join(__dirname,'..'),port=Number(process.env.BROWSER_PORT||3101),base=`http://127.0.0.1:${port}`;
 const fixture=path.join(root,'tests/fixtures/content.json');
 function serve(port,extra){return require('node:child_process').spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(port)],{cwd:root,stdio:'ignore',env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'',SUPABASE_SERVICE_ROLE_KEY:'',SUPABASE_SECRET_KEY:'',...extra}});}
 const content=JSON.parse(fs.readFileSync(fixture,'utf8'));
 const hydrated=p=>p.locator('html[data-hydrated]').waitFor();
 const framesOf=p=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
 const island=p=>p.locator('.island3d[data-state="ready"]').waitFor({timeout:20000});
+// Relógio do aparelho ao meio-dia (a realidade depende da hora); `hour` muda, `setHour` avança até a hora com a página aberta. `still` para as cenas.
+const arrange=({hour,still})=>{
+ const Real=Date;let shift=0;const setHour=h=>{const now=Real.now()+shift,d=new Real(now);d.setHours(h,0,0,0);if(shift&&d<now)d.setDate(d.getDate()+1);shift=d-Real.now()};
+ window.Date=class extends Real{constructor(...a){if(a.length)super(...a);else super(Real.now()+shift)}static now(){return Real.now()+shift}};
+ window.setHour=setHour;setHour(hour);
+ if(!still)return;const mark=()=>{if(document.documentElement)document.documentElement.dataset.still='1';return document.documentElement};
+ if(!mark())new MutationObserver((_,o)=>{if(mark())o.disconnect()}).observe(document,{childList:true});
+};
+const pick=reality=>({name:'reality-pick',value:reality+'.99999999999999',url:base});
 async function ready(url){for(let i=0;i<80;i++){try{await fetch(url);return}catch{await new Promise(r=>setTimeout(r,250))}}}
-const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
+const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
 (async()=>{
  await ready(base);
  const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||undefined});
+ const plainContext=browser.newContext.bind(browser);
+ browser.newContext=async({hour=12,still=false,...options}={})=>{const c=await plainContext(options);await c.addInitScript(arrange,{hour,still});return c};
 
  // cabeçalhos de segurança e APIs protegidas
  const response=await fetch(base);
@@ -48,14 +59,14 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const f0=await frames();await page.waitForTimeout(600);assert.ok(await frames()>f0+3,'3D parado com movimento ligado');
  await page.setViewportSize({width:320,height:700});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral em 320px');
  await page.setViewportSize({width:1280,height:720});
- {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);await island(p);
- const count=()=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));await p.waitForTimeout(500);const a=await count();await p.waitForTimeout(600);assert.equal(await count(),a,'3D se mexe sem movimento');
+ {const c=await browser.newContext({locale:'pt-BR',still:true});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);await island(p);
+ const count=()=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));await p.waitForTimeout(500);const a=await count();await p.waitForTimeout(600);assert.equal(await count(),a,'cena parada se mexe');
  await p.getByLabel('Abrir a fenda').fill('80');await p.waitForTimeout(200);assert.ok(await count()>a,'parado não redesenha ao abrir a fenda');await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)}});const p=await c.newPage();await p.goto(base);await hydrated(p);
  await p.locator('.island3d[data-state="fallback"]').waitFor();assert.ok(await p.locator('.island-art .poster-ceu').evaluate(e=>e.complete&&e.naturalWidth>0),'sem WebGL a imagem some');await c.close();}
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
  const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar ao pedido').first().check();assert.deepEqual(be,[]);await blocked.close();
- console.log('PASS realities, 3D island, reduced motion, no WebGL, 320px, blocked storage');
+ console.log('PASS realities, 3D island, still scenes for tests, no WebGL, 320px, blocked storage');
 
  // provas, projetos, contato
  await page.goto(base);await hydrated(page);
@@ -76,11 +87,13 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.goto(base);await hydrated(page);
  assert.equal(await page.locator('#mundos,#precos').count(),0);assert.equal(await page.getByRole('link',{name:'Entrar na área de jogos'}).getAttribute('href'),'/servicos');
  await page.goto(base+'/servicos');await hydrated(page);
- assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
+ assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Ilha para um cliente (2024)','Salão com escadaria','Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
  assert.ok(!(await page.content()).includes('Descreva este projeto.'));
+ {const own=page.locator('#mundos .world');assert.match(await own.nth(0).innerText(),/Feita em dois dias\./);assert.match(await own.nth(1).innerText(),/Parte do meu jogo\./);assert.ok(!/R\$/.test(await page.locator('#mundos').innerText()),'preço na galeria');
+ for(let i=0;i<2;i++){await own.nth(i).scrollIntoViewIfNeeded();await page.waitForFunction(i=>document.querySelectorAll('#mundos .world img')[i].naturalWidth>1000,i);}}
  assert.equal(await page.locator('#jogos').count(),0);assert.equal(await page.locator('#mais').count(),1);
- const empty=serve(3001,{PORTFOLIO_FIXTURE_FILE:''});process.on('exit',()=>empty.kill());await ready('http://127.0.0.1:3001');
- await page.goto('http://127.0.0.1:3001');await page.getByText('Os projetos não carregaram agora.').waitFor();
+ const empty=serve(port+1,{PORTFOLIO_FIXTURE_FILE:''});process.on('exit',()=>empty.kill());await ready(`http://127.0.0.1:${port+1}`);
+ await page.goto(`http://127.0.0.1:${port+1}`);await page.getByText('Os projetos não carregaram agora.').waitFor();
  await page.getByRole('button',{name:'Tentar novamente'}).waitFor();assert.equal(await page.locator('.proof').count(),4);
  assert.equal(await page.locator('.featured').count(),3);
  for(const bad of ['Lobby Futurista','YOUR NAME'])assert.ok(!(await page.content()).includes(bad),bad);empty.kill();
@@ -96,22 +109,20 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Entrar com som'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
  assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');await p.context().close();
  p=await open(base+'/#contato');assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
- p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'still');
- assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'none');
- await p.getByRole('button',{name:'Ativar movimento'}).first().click();await p.locator('html[data-motion="on"][data-intro="play"]').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:6000});await p.context().close();
- p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:6000});await p.context().close();
- console.log('PASS loading screen: skip, esc, auto, sound, shown still when motion is off, not on hash');
+ // quem pede menos movimento no aparelho recebe a mesma abertura, sem botão de movimento
+ p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'play');
+ assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'intro-hover');assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
+ await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
+ console.log('PASS loading screen: skip, esc, auto, sound, same for reduced motion, not on hash');
 
- // som e movimento
+ // som
  p=await open(base+'/#titulo');await hydrated(p);const sound=p.getByRole('button',{name:'Som',exact:true});
  assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await p.evaluate(()=>window.audioCount),0);
  await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),1);
  await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Cutucar o Risco'}).click();await p.getByRole('button',{name:'Chamar o Zefim'}).click();assert.equal(await p.evaluate(()=>window.audioCount),1);
  await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
- await p.getByRole('button',{name:'Reduzir movimento'}).click();await p.locator('html[data-motion="off"]').waitFor();
- await p.reload();await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
- p=await open(base,{reducedMotion:'reduce'});await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
- console.log('PASS sound off by default, one audio context, motion saved');
+ await p.context().close();
+ console.log('PASS sound off by default, one audio context');
 
  // interação na ilha
  await page.goto(base);await hydrated(page);await island(page);
@@ -156,9 +167,9 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const {default:AxeBuilder}=require('@axe-core/playwright');
  await page.evaluate(()=>sessionStorage.setItem('intro-seen','1'));
  for(const r of ['ceu','vazio','planta'])for(const url of ['/','/servicos']){
-  await ctx.addCookies([{name:'reality',value:r,url:base}]);await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');
+  await ctx.addCookies([pick(r)]);await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');
   assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);}
- await ctx.addCookies([{name:'reality',value:'ceu',url:base}]);await page.goto(base);await hydrated(page);
+ await ctx.addCookies([pick('ceu')]);await page.goto(base);await hydrated(page);
  assert.ok(await page.locator('.island-stage').evaluate(e=>e.outerHTML.length)<=150000);
  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
  // zoom de 200% (metade da largura em pixels CSS) sem rolagem lateral
@@ -180,30 +191,26 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(boxes.length,3);assert.ok(boxes.every(b=>b.shown),'atalho sem rótulo no toque');assert.ok(boxes.every(b=>b.l>=0&&b.r<=390),'rótulo fora da tela');
  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)assert.ok(boxes[i].r<=boxes[j].l||boxes[j].r<=boxes[i].l||boxes[i].b<=boxes[j].t||boxes[j].b<=boxes[i].t,`rótulos ${i} e ${j} sobrepostos`);
  await c.close();}
- {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base);await hydrated(p);await p.locator('html[data-motion="off"]').waitFor();
- await island(p);await p.getByRole('button',{name:'Ativar movimento'}).click();
- const n=await framesOf(p);await p.waitForTimeout(700);assert.ok(await framesOf(p)>n+3,'Movimento ligado não move nada');await c.close();}
+ {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});await c.addCookies([{name:'motion',value:'off',url:base},{name:'reality',value:'planta',url:base}]);
+ const p=await c.newPage();await p.goto(base);await hydrated(p);await island(p);assert.equal(await p.locator('html').getAttribute('data-reality'),'ceu','cookie antigo ainda vale');
+ assert.deepEqual((await c.cookies()).map(k=>k.name).filter(n=>n==='motion'||n==='reality'),[]);assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
+ const n=await framesOf(p);await p.waitForTimeout(700);assert.ok(await framesOf(p)>n+3,'pedir menos movimento parou a ilha');
+ assert.deepEqual(await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]),['smooth','0.2s']);await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
  await p.evaluate(()=>{document.getElementById('intro').style.visibility='hidden';document.querySelector('.hero-actions a').focus()});await p.keyboard.press('Escape');await p.waitForTimeout(700);
  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Ver projetos','intro terminada ainda rouba o foco');await c.close();}
- console.log('PASS review fixes: blank titles, services card, touch pins, motion override, late intro');
+ console.log('PASS review fixes: blank titles, services card, touch pins, motion for everyone, late intro');
 
- // verificação: vídeo dentro do cartão, atalho acima do puxador, movimento desligado de verdade
+ // verificação: vídeo dentro do cartão, atalho acima do puxador
  {const fails=[];
- const fresh=async(opts,cookie,path='')=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
- if(cookie)await c.addCookies([{...cookie,url:base}]);const p=await c.newPage();await p.goto(base+path);await hydrated(p);return p;};
- for(const width of [320,1040]){const p=await fresh({viewport:{width,height:844}},undefined,'/servicos');
+ const fresh=async(opts,path='')=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base+path);await hydrated(p);return p;};
+ for(const width of [320,1040]){const p=await fresh({viewport:{width,height:844}},'/servicos');
  const spill=await p.locator('.videoFacade').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().right>e.closest('.videoPlayer').getBoundingClientRect().right+0.5).length);
  if(spill)fails.push(`vídeo sai do cartão em ${width}px`);await p.context().close();}
  {const p=await fresh({viewport:{width:320,height:700},hasTouch:true,isMobile:true});await island(p);await p.locator('.island-stage').scrollIntoViewIfNeeded();
  const covered=await p.locator('.pin-label').evaluateAll(list=>list.filter(e=>{const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.right-8,r.top+3);return !hit||!hit.closest('.pin')}).length);
  if(covered)fails.push('puxador cobre o nome de um atalho');await p.context().close();}
- {const p=await fresh({});await island(p);await p.emulateMedia({reducedMotion:'reduce'});await p.waitForTimeout(400);const n=await framesOf(p);await p.waitForTimeout(600);
- if(await framesOf(p)!==n)fails.push('ligar redução de movimento com a página aberta não para nada');await p.context().close();}
- {const p=await fresh({},{name:'motion',value:'off'});
- const still=await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]);
- if(still[0]!=='auto'||still[1]!=='0s')fails.push('movimento desligado ainda anima rolagem ou atalho');await p.context().close();}
- assert.deepEqual(fails,[]);console.log('PASS verification fixes: video frame, touch pin over handle, motion off');}
+ assert.deepEqual(fails,[]);console.log('PASS verification fixes: video frame, touch pin over handle');}
 
  // achados da revisão: abertura, ilha, abertura da fenda, maquete no celular
  {const fails=[];const open=async(opts={},seen=true)=>{const c=await browser.newContext({locale:'pt-BR',...opts});if(seen)await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});return c.newPage()};
@@ -231,6 +238,38 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const picks=p.getByLabel('Adicionar ao pedido');await picks.nth(0).check();await picks.nth(3).check();await picks.nth(0).focus();const hidden=[];
  for(let i=0;i<10;i++){await p.keyboard.press('Tab');await p.waitForTimeout(350);const bad=await p.evaluate(()=>{const e=document.activeElement;if(!e.closest('.builder > .prices'))return null;const r=e.getBoundingClientRect(),s=document.querySelector('.builder-summary').getBoundingClientRect();return r.bottom>s.top+2&&r.top<s.bottom?e.textContent.trim()||'caixa':null});if(bad)hidden.push(bad)}
  assert.deepEqual(hidden,[],width+'px');await c.close();}console.log('PASS mobile order summary: keyboard focus stays visible');}
+
+ // noite sozinha: já abre no Vazio, vira com a página aberta e respeita a escolha até a próxima virada
+ {const enter=async(options,path='')=>{const c=await browser.newContext({locale:'pt-BR',...options});
+ await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};window.seen=[];const look=()=>{const r=document.querySelector('.site h1')&&document.documentElement.dataset.reality;if(r&&window.seen.at(-1)!==r)window.seen.push(r);requestAnimationFrame(look)};look()});
+ const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+path);await hydrated(p);return p;};
+ const chosen=p=>p.locator('.realities input:checked').inputValue();const now=p=>p.locator('html').getAttribute('data-reality');
+ const at=(p,h)=>p.evaluate(h=>{window.setHour(h);document.dispatchEvent(new Event('visibilitychange'))},h);
+ for(const path of ['','/servicos'])for(const [hour,want] of [[19,'vazio'],[3,'vazio'],[6,'ceu'],[18,'ceu']]){const p=await enter({hour},path);
+  await p.waitForTimeout(200);assert.deepEqual(await p.evaluate(()=>window.seen),[want],`${hour}h ${path}: piscou`);assert.equal(await chosen(p),want);
+  assert.ok(!(await p.context().cookies()).some(k=>k.name==='reality-pick'),'a hora virou escolha');await p.context().close();}
+ // às 19h anoitece na frente da pessoa; às 6h amanhece
+ let p=await enter({hour:18});await at(p,19);await settled(p,'vazio');assert.equal(await chosen(p),'vazio');await at(p,6);await settled(p,'ceu');
+ // atualizar a página pelo React (troca de idioma) não desfaz a noite
+ await at(p,19);await settled(p,'vazio');await p.getByRole('button',{name:'EN',exact:true}).click();await p.locator('html[lang="en"]').waitFor();assert.equal(await now(p),'vazio');await p.context().close();
+ // a escolha sobrevive a recarregar e vence na virada, inclusive a Planta
+ p=await enter({hour:20});await p.getByRole('radio',{name:'Planta'}).click();await settled(p,'planta');await p.reload();await hydrated(p);assert.deepEqual(await p.evaluate(()=>window.seen),['planta']);assert.equal(await chosen(p),'planta');
+ await at(p,23);await p.waitForTimeout(200);assert.equal(await now(p),'planta');
+ const expires=(await p.context().cookies()).find(k=>k.name==='reality-pick').expires-Date.now()/1000;assert.ok(expires>35000&&expires<=36000,'cookie vence em '+expires);await p.context().close();
+ p=await enter({hour:12});await p.getByRole('radio',{name:'Planta'}).click();await settled(p,'planta');await at(p,19);await settled(p,'vazio');await p.context().close();
+ // quem está escrevendo não é interrompido
+ p=await enter({hour:18},'/servicos');await p.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:[],average:null,count:0}}));await p.reload();await hydrated(p);await p.locator('.reviewDisclosure > summary').click();const nick=p.getByLabel('Nick / nome');await nick.fill('Teste');assert.ok(await nick.evaluate(e=>e===document.activeElement));await at(p,19);await p.waitForTimeout(200);assert.equal(await now(p),'ceu');
+ await nick.blur();await at(p,19);await settled(p,'vazio');await p.context().close();
+ console.log('PASS automatic night: no flash, turn with page open, manual pick until next turn');}
+
+ // descanso: a ilha acalma sem gestos por 12 s e acorda com qualquer gesto; parada, ainda mostra a realidade nova
+ for(const [path,where] of [['','.island-stage canvas'],['/servicos','.character3d canvas']]){const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base+path);await hydrated(p);
+ const count=()=>p.locator(where).evaluate(e=>Number(e.dataset.frames||0));await p.waitForFunction(w=>Number(document.querySelector(w).dataset.frames||0)>0,where,{timeout:20000});
+ await p.mouse.move(400,300);await p.waitForTimeout(10500);let n=await count();await p.waitForTimeout(400);assert.ok(await count()>n,'descansou cedo demais '+path);
+ await p.waitForTimeout(3200);n=await count();await p.waitForTimeout(700);assert.equal(await count(),n,'não descansou '+path);
+ await p.evaluate(()=>window.dispatchEvent(new CustomEvent('fenda:reality',{detail:'vazio'})));await p.waitForTimeout(300);const redrawn=await count()-n;assert.ok(redrawn>=1&&redrawn<=3,'quadros na troca: '+redrawn);
+ n=await count();await p.mouse.move(420,320);await p.waitForTimeout(600);assert.ok(await count()>n+3,'gesto não acorda '+path);await c.close();}
+ console.log('PASS scenes rest after 12 s and wake on any gesture');
 
  // === novas seções do site entram acima desta linha ===
 

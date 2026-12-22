@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Language } from "@/config/portfolio";
-import { writeCookie } from "@/lib/cookie";
 import { setSound } from "@/lib/soundClient";
 
 /** A costura da fenda: um sorriso torto que atravessa a tela. */
@@ -11,8 +10,6 @@ const SEAM = "0,44 9,52 14,50 24,60 31,57 42,65 50,61 61,64 68,57 79,58 86,48 93
 const STAGES = ["page", "fonts", "scene", "images"] as const;
 type Stage = (typeof STAGES)[number];
 const MIN = 1400;
-/** Parada, fica mais tempo: dá para achar e usar "Ativar movimento". */
-const MIN_STILL = 3000;
 const MAX = 3400;
 
 export default function Intro({ language, children }: { language: Language; children: ReactNode }) {
@@ -20,7 +17,6 @@ export default function Intro({ language, children }: { language: Language; chil
   const closing = useRef(false);
   const limit = useRef(0);
   const [lit, setLit] = useState<Stage[]>([]);
-  const [still, setStill] = useState(false);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const percent = Math.round((lit.length / STAGES.length) * 100);
 
@@ -38,11 +34,8 @@ export default function Intro({ language, children }: { language: Language; chil
       delete html.dataset.intro;
       document.getElementById("titulo")?.focus({ preventScroll: true });
     };
-    if (html.dataset.intro === "still") finish();
-    else {
-      root.current?.classList.add("leaving");
-      window.setTimeout(finish, 450);
-    }
+    root.current?.classList.add("leaving");
+    window.setTimeout(finish, 450);
   }
 
   /** Fecha sozinha, menos enquanto alguém está escolhendo um botão pelo teclado. */
@@ -50,17 +43,6 @@ export default function Intro({ language, children }: { language: Language; chil
     const focused = document.activeElement;
     if (focused && root.current?.contains(focused)) limit.current = window.setTimeout(auto, 500);
     else close();
-  }
-
-  /** Quem está com as animações do sistema desligadas vê a tela parada e pode ligar aqui. */
-  function enableMotion() {
-    const html = document.documentElement;
-    html.dataset.motion = "on";
-    html.dataset.intro = "play";
-    writeCookie("motion", "on");
-    setStill(false);
-    window.clearTimeout(limit.current);
-    limit.current = window.setTimeout(auto, MAX);
   }
 
   useEffect(() => {
@@ -71,8 +53,6 @@ export default function Intro({ language, children }: { language: Language; chil
       delete html.dataset.intro;
       return;
     }
-    const least = html.dataset.intro === "still" ? MIN_STILL : MIN;
-    setStill(html.dataset.intro === "still");
     root.current?.setAttribute("data-ready", "");
     const started = performance.now();
     const done = new Set<Stage>();
@@ -82,7 +62,7 @@ export default function Intro({ language, children }: { language: Language; chil
       if (gone) return;
       done.add(stage);
       setLit([...done]);
-      if (done.size === STAGES.length && !soon) soon = window.setTimeout(auto, Math.max(350, least - (performance.now() - started)));
+      if (done.size === STAGES.length && !soon) soon = window.setTimeout(auto, Math.max(350, MIN - (performance.now() - started)));
     };
     const scene = () => light("scene");
     const images = () => light("images");
@@ -133,11 +113,6 @@ export default function Intro({ language, children }: { language: Language; chil
           <button type="button" className="btn btn-primary" onClick={(event) => { event.stopPropagation(); close(true); }}>
             {t("Entrar com som", "Enter with sound")}
           </button>
-          {still && (
-            <button type="button" className="btn" onClick={(event) => { event.stopPropagation(); enableMotion(); }}>
-              {t("Ativar movimento", "Turn motion on")}
-            </button>
-          )}
           <button type="button" className="btn" onClick={(event) => { event.stopPropagation(); close(); }}>
             {t("Pular", "Skip")}
           </button>

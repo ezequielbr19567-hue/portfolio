@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { parseReality, REALITIES } from "@/lib/reality";
 import { applyReality } from "@/lib/realityClient";
-import { createViewer } from "./engine";
+import { createViewer, restWhenIdle } from "./engine";
 import { create as createIlha } from "./models/ilha/ilha";
 import { create as createRisco } from "./models/risco/risco";
 import { create as createZefim } from "./models/zefim/zefim";
@@ -197,6 +197,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("click", onClick);
   onScroll();
+  const stopResting = restWhenIdle(viewer);
 
   return {
     open(amount: number) {
@@ -210,6 +211,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
       viewer.invalidate();
     },
     dispose() {
+      stopResting();
       window.removeEventListener("pointermove", follow);
       window.removeEventListener("scroll", onScroll);
       canvas.removeEventListener("pointerdown", onDown);

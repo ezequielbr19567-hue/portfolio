@@ -1,22 +1,4 @@
-/** Sem movimento: escolha "off", ou o sistema pede redução e a pessoa não escolheu "on". */
-export function stillFrom(attr: string | undefined, reduce: boolean) {
-  return attr === "off" || (attr !== "on" && reduce);
-}
-
-const REDUCE = "(prefers-reduced-motion: reduce)";
-
+/** Movimento ligado para todos. Só os scripts de teste e de foto param as cenas, com `<html data-still="1">`. */
 export function isStill() {
-  return stillFrom(document.documentElement.dataset.motion, window.matchMedia(REDUCE).matches);
-}
-
-/** Avisa quando a preferência muda (botão ou sistema); devolve a função que desliga. */
-export function watchMotion(run: () => void) {
-  const attr = new MutationObserver(run);
-  attr.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion"] });
-  const media = window.matchMedia(REDUCE);
-  media.addEventListener("change", run);
-  return () => {
-    attr.disconnect();
-    media.removeEventListener("change", run);
-  };
+  return document.documentElement.dataset.still === "1";
 }

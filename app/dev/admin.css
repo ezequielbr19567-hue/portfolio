@@ -615,11 +615,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .footerRight { display: grid; gap: 10px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
-}
-
 .adminLanguageBar {
   padding: 14px 16px;
   display: flex;
@@ -1733,12 +1728,6 @@ a.stat.panel {
   50% { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .loaderTrack span,
-  .loaderAtmosphere { animation: none; }
-  .portfolioLoader { transition: none; }
-}
-
 /* V12: orange + midnight blue, responsive controls and media. */
 :root { --red: #f5973e; --red-hot: #ffc58a; --red-deep: #502810; --red-soft: rgba(245,151,62,.18); --blue: #829bbd; --blue-hot: #d7e3f4; --blue-deep: #08172e; --blue-soft: rgba(25,47,78,.3); --muted: #aab6cb; color-scheme: dark; }
 body { background: radial-gradient(ellipse at 0 12%, #36231355, transparent 45%), linear-gradient(140deg,#060c18,#091a32 65%,#060c18); }
@@ -1817,7 +1806,6 @@ section[id] { scroll-margin-top: 24px; }
  .projectBody, .reviewForm { padding: 18px; }
 }
 @media (hover: none) { .panel:hover, .projectCard:hover, .button:hover { transform: none; } .siteGlow { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 .caseStudy { border-top: 1px solid #829bbd44; margin: 18px 0; }
 .caseStudy summary { cursor: pointer; padding: 14px 0; min-height: 48px; color: #ffc58a; }

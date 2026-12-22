@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
-import { parseReality } from "@/lib/reality";
 import { requestLanguage } from "@/lib/requestLanguage";
 
 export const metadata: Metadata = {
@@ -11,11 +9,10 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const language = await requestLanguage();
-  const store = await cookies();
-  const reality = parseReality(store.get("reality")?.value);
-  const motion = store.get("motion")?.value === "off" ? "off" : undefined;
+  // Sempre "ceu" no servidor: a hora só existe no aparelho, e quem acerta é o script do layout do site.
+  // Um valor fixo também impede o React de desfazer a noite ao atualizar a página.
   return (
-    <html lang={language === "pt" ? "pt-BR" : "en"} data-reality={reality} data-motion={motion} suppressHydrationWarning>
+    <html lang={language === "pt" ? "pt-BR" : "en"} data-reality="ceu" suppressHydrationWarning>
       <body>
         {children}
       </body>

@@ -8,6 +8,7 @@ import Prices from "@/components/fenda/Prices";
 import Reviews from "@/components/fenda/Reviews";
 import VisitCounter from "@/components/fenda/VisitCounter";
 import Character3D from "@/components/fenda3d/Character3D";
+import { FIXED_WORLDS } from "@/config/worlds";
 import { extraMedia, galleryItems, loadPageContent, visibleGames } from "@/lib/pageContent";
 import { pageFetcher } from "@/lib/pageFetcher";
 import { requestLanguage } from "@/lib/requestLanguage";
@@ -54,9 +55,9 @@ export default async function Services() {
             <img src="/art/zefim.webp" alt="" width={555} height={363} />
           </Character3D>
         </section>
+        <Gallery language={language} items={[...FIXED_WORLDS, ...(content ? galleryItems(content) : [])]} />
         {content ? (
           <>
-            <Gallery language={language} items={galleryItems(content)} />
             <MoreMedia language={language} media={extraMedia(content)} />
             {games.length > 0 && <Games language={language} games={games} />}
             <Prices language={language} prices={content.prices} />

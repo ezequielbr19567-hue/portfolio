@@ -69,11 +69,9 @@ function load(file,mocks={}){
  assert.deepEqual(visibleGames(gal).map(g=>g.label),['com id']);
  // intro
  const {INTRO_SCRIPT}=load('lib/intro.ts');
- const runIntro=({seen=null,hash='',reduced=false,blocked=false,cookie=''}={})=>{const doc={documentElement:{dataset:{}},cookie};const store={getItem(){if(blocked)throw 1;return seen},setItem(){}};
-  new Function('document','location','sessionStorage','matchMedia',INTRO_SCRIPT)(doc,{hash},store,()=>({matches:reduced}));return doc.documentElement.dataset.intro;};
+ const runIntro=({seen=null,hash='',blocked=false}={})=>{const doc={documentElement:{dataset:{}},get cookie(){throw new Error('a abertura não lê cookie')}};const store={getItem(){if(blocked)throw 1;return seen},setItem(){}};
+  new Function('document','location','sessionStorage','matchMedia',INTRO_SCRIPT)(doc,{hash},store,()=>{throw new Error('a abertura não lê o ajuste do sistema')});return doc.documentElement.dataset.intro;};
  assert.equal(runIntro(),'play');for(const o of [{seen:'1'},{hash:'#contato'},{blocked:true}])assert.equal(runIntro(o),undefined);
- // sem movimento a tela aparece parada; a escolha da pessoa vale mais que a do sistema
- assert.equal(runIntro({reduced:true}),'still');assert.equal(runIntro({cookie:'motion=off'}),'still');assert.equal(runIntro({reduced:true,cookie:'a=1; motion=on'}),'play');
  // som
  const {createSoundEngine,MASTER_GAIN}=load('lib/sound.ts');
  let created=0;const node=()=>new Proxy(function(){},{get:(_,k)=>k==='then'?undefined:k===Symbol.toPrimitive?()=>0:node(),apply:()=>node(),set:()=>true});
@@ -81,8 +79,6 @@ function load(file,mocks={}){
  engine.setReality('vazio');engine.laugh();engine.play('pop');assert.equal(created,0);
  assert.equal(engine.setEnabled(true),true);engine.laugh();engine.play('chirp');engine.play('whoosh');engine.setReality('planta');engine.setReality('ceu');assert.equal(engine.setEnabled(false),false);engine.setEnabled(true);assert.equal(created,1);
  assert.ok(MASTER_GAIN<=0.2);assert.equal(createSoundEngine(()=>{throw new Error('sem áudio')}).setEnabled(true),false);engine.dispose();
- const {initialMotion}=load('lib/reality.ts');
- assert.equal(initialMotion(null,true),'off');assert.equal(initialMotion(null,false),'on');assert.equal(initialMotion('on',true),'on');
  // marca
  assert.ok(!fs.existsSync(path.join(root,'public/brand.png')),'brand.png ainda existe');
  const walk=d=>fs.readdirSync(path.join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):[d+'/'+e.name]);
@@ -104,9 +100,10 @@ function load(file,mocks={}){
  assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
  assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
  assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
- // 3D: movimento, maquetes determinísticas e estilo por item do pacote
- {const {stillFrom}=load('lib/motion.ts');
- assert.equal(stillFrom('off',false),true);assert.equal(stillFrom(undefined,true),true);assert.equal(stillFrom('on',true),false);assert.equal(stillFrom(undefined,false),false);
+ // 3D: cena parada só nos testes, maquetes determinísticas e estilo por item do pacote
+ {const {isStill}=load('lib/motion.ts');const {document:before}=globalThis;
+ const still=dataset=>{globalThis.document={documentElement:{dataset}};try{return isStill()}finally{globalThis.document=before}};
+ assert.equal(still({}),false);assert.equal(still({still:'1'}),true);assert.equal(still({still:'0'}),false);assert.equal(still({motion:'off'}),false);
  const {maquetteVoxels,styleFor,planFor,MAX_VOXELS}=load('components/fenda3d/maquetteData.ts');
  const a=maquetteVoxels('ilha',7,'m'),b=maquetteVoxels('ilha',7,'m');assert.deepEqual(a,b);assert.notDeepEqual(a,maquetteVoxels('ilha',8,'m'));
  for(const kind of ['bunker','cidade','ilha','arena'])for(const size of ['p','m','g']){const v=maquetteVoxels(kind,3,size);
@@ -140,5 +137,47 @@ function load(file,mocks={}){
  assert.deepEqual(parsePrice('1000 a 2000 Robux'),{brl:null,robux:1000,from:true});
  assert.deepEqual(parsePrice('R$ 80 a 150 ou 3000 a 6000 Robux'),{brl:80,robux:3000,from:true});
  assert.deepEqual(parsePrice('R$ 80 - 2500 Robux'),{brl:80,robux:2500,from:false});}
+ // movimento ligado para todos: nem o ajuste do sistema nem o cookie antigo contam
+ for(const f of ['app','components','lib'].flatMap(walk).filter(f=>/\.(tsx?|css)$/.test(f)))
+  assert.ok(!/prefers-reduced-motion|data-motion|dataset\.motion|Ativar movimento|Reduzir movimento/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
+ assert.ok(!fs.existsSync(path.join(root,'components/fenda/MotionToggle.tsx')));
+ // noite sozinha das 19h às 6h; a escolha da pessoa vale até a próxima virada
+ {const {realityForHour,nextTurn,pickValue,parsePick,PICK_COOKIE}=load('lib/reality.ts');
+ for(let h=0;h<24;h++)assert.equal(realityForHour(h),h>=19||h<6?'vazio':'ceu',h+'h');
+ const at=(d,h,m=0)=>new Date(2026,11,d,h,m);
+ for(const [from,to] of [[at(22,12),at(22,19)],[at(22,18,59),at(22,19)],[at(22,19),at(23,6)],[at(22,23,30),at(23,6)],[at(23,0),at(23,6)],[at(23,5,59),at(23,6)],[at(23,6),at(23,19)],[at(31,20),new Date(2027,0,1,6)]])
+  assert.equal(nextTurn(from).getTime(),to.getTime(),String(from));
+ assert.equal(parsePick(pickValue('planta',1000),999),'planta');assert.equal(parsePick(pickValue('planta',1000),1000),null);
+ for(const bad of [undefined,'','planta','xx.9999','planta.abc','planta.99 '])assert.equal(parsePick(bad,1),null,String(bad));
+ // antes da pintura
+ const {REALITY_SCRIPT}=load('lib/realityScript.ts');
+ const paint=(date,cookie='')=>{const html={dataset:{reality:'ceu'}},written=[];const doc={documentElement:html,get cookie(){if(cookie===null)throw 1;return cookie},set cookie(v){written.push(v)}};
+  new Function('document','Date',REALITY_SCRIPT)(doc,class extends Date{constructor(){super(date)}static now(){return +date}});return {reality:html.dataset.reality,written};};
+ for(let h=0;h<24;h++)assert.equal(paint(at(22,h)).reality,realityForHour(h),h+'h');
+ const until=nextTurn(at(22,20)).getTime();
+ assert.equal(paint(at(22,20),`a=1; ${PICK_COOKIE}=${pickValue('ceu',until)}`).reality,'ceu');
+ assert.equal(paint(at(23,7),`${PICK_COOKIE}=${pickValue('planta',until)}`).reality,'ceu');
+ assert.equal(paint(at(22,20),null).reality,'vazio');
+ const old=paint(at(22,12),'reality=planta; motion=off');assert.equal(old.reality,'ceu');
+ for(const name of ['reality','motion'])assert.ok(old.written.some(v=>v.startsWith(name+'=;')&&/max-age=0/.test(v)),name+' não foi apagado');}
+ // descanso: avisa uma vez ao parar e uma vez ao voltar
+ {const {mock}=require('node:test');mock.timers.enable({apis:['setTimeout']});
+ globalThis.window=new EventTarget();const {watchIdle}=load('lib/idle.ts');const log=[];
+ const stop=watchIdle(1000,()=>log.push('para'),()=>log.push('volta'));const go=name=>window.dispatchEvent(new Event(name));
+ mock.timers.tick(999);assert.deepEqual(log,[]);go('pointermove');mock.timers.tick(999);assert.deepEqual(log,[]);
+ mock.timers.tick(1);assert.deepEqual(log,['para']);mock.timers.tick(5000);assert.deepEqual(log,['para']);
+ for(const name of ['pointermove','pointerdown','touchstart','touchmove','wheel','scroll','keydown']){log.length=0;go(name);go(name);assert.deepEqual(log,['volta'],name);mock.timers.tick(1000);assert.deepEqual(log,['volta','para'],name);}
+ log.length=0;stop();go('keydown');mock.timers.tick(5000);assert.deepEqual(log,[]);
+ // eventos combinados entre Zefim, Risco e som
+ const {EVENTS,emit,listen}=load('lib/events.ts');
+ assert.deepEqual({...EVENTS},{reality:'fenda:reality',voo:'fenda:voo',pirueta:'fenda:pirueta',rapido:'fenda:rapido',corta:'fenda:corta',tinido:'fenda:tinido',risada:'fenda:risada',estrela:'fenda:estrela'});
+ const got=[];const off=listen(EVENTS.estrela,d=>got.push(d.index));const off2=listen(EVENTS.corta,()=>got.push('corta'));
+ emit(EVENTS.estrela,{index:3});emit(EVENTS.corta);off();off2();emit(EVENTS.estrela,{index:4});assert.deepEqual(got,[3,'corta']);
+ mock.timers.reset();delete globalThis.window;}
+ // projetos fixos da galeria
+ {const {FIXED_WORLDS}=load('config/worlds.ts');const {safeMediaUrl}=load('lib/urls.ts');
+ assert.deepEqual(FIXED_WORLDS.map(w=>[text(w.title,'pt'),text(w.description,'pt')]),[['Ilha para um cliente (2024)','Feita em dois dias.'],['Salão com escadaria','Parte do meu jogo.']]);
+ for(const w of FIXED_WORLDS){assert.ok(fs.existsSync(path.join(root,'public',safeMediaUrl(w.image))),w.image);for(const k of ['title','description'])assert.ok(text(w[k],'en')&&text(w[k],'en')!==text(w[k],'pt'),'sem inglês');}
+ assert.ok(!/R\$|\b50\b|preço|price/i.test(JSON.stringify(FIXED_WORLDS)));}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

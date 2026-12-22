@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { parseReality } from "@/lib/reality";
-import { createViewer } from "./engine";
+import { createViewer, restWhenIdle } from "./engine";
 import { create as createZefim } from "./models/zefim/zefim";
 
 export function mountZefim(canvas: HTMLCanvasElement, show: (visible: boolean) => void) {
@@ -35,6 +35,7 @@ export function mountZefim(canvas: HTMLCanvasElement, show: (visible: boolean) =
     viewer!.invalidate();
   }
   window.addEventListener("pointermove", follow, { passive: true });
+  const stopResting = restWhenIdle(viewer);
 
   return {
     poke() {
@@ -42,6 +43,7 @@ export function mountZefim(canvas: HTMLCanvasElement, show: (visible: boolean) =
       viewer.invalidate();
     },
     dispose() {
+      stopResting();
       window.removeEventListener("pointermove", follow);
       zefim.dispose();
       viewer.dispose();

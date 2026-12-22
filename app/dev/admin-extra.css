@@ -210,6 +210,3 @@
  .emailCard { padding:22px 18px; }
  .emailCard strong { font-size:16px; }
 }
-@media (prefers-reduced-motion:reduce) {
- .portfolioSite *,.portfolioSite *::before,.portfolioSite *::after { animation:none !important; transition:none !important; }
-}

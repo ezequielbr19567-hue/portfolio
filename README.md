@@ -6,7 +6,7 @@ Portfólio em três "realidades" (Céu, Vazio e Planta), com painel de administr
 
 - `/`: portfólio de currículo (dados fixos em `config/profile.ts`, galeria vinda do painel)
 - `/servicos`: valores, contato e avaliações para clientes de mapas, separada do currículo
-- Arte própria em SVG, som sintetizado no navegador (desligado por padrão) e botão para parar o movimento
+- Arte própria em SVG, som sintetizado no navegador (desligado por padrão)
 - Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
 - Modo desenvolvedor para editar o conteúdo pelo próprio site
 - Avaliações com moderação e upload de imagens

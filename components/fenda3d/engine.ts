@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { isStill, watchMotion } from "@/lib/motion";
+import { watchIdle } from "@/lib/idle";
+import { isStill } from "@/lib/motion";
 import { parseReality, type Reality } from "@/lib/reality";
 
 export type Viewer = {
@@ -8,6 +9,8 @@ export type Viewer = {
   renderer: THREE.WebGLRenderer;
   /** Desenha de novo no próximo quadro (no modo parado só se desenha quando algo muda). */
   invalidate(): void;
+  /** Para (freando em meio segundo) ou retoma o laço. Parado, `invalidate` e a troca de realidade ainda desenham um quadro. */
+  setActive(active: boolean): void;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
   /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
@@ -16,6 +19,14 @@ export type Viewer = {
 };
 
 const SUN: Record<Reality, [number, number, number]> = { ceu: [0xfff2dd, 0x8a7a66, 2.2], vazio: [0xc9b6ff, 0x3a2470, 1.6], planta: [0xffffff, 0x1b4f8c, 1.4] };
+
+/** Sem gesto por este tempo, a ilha e o Zefim de /servicos descansam. */
+const CALM_AFTER = 12_000;
+
+/** A cena descansa sozinha e acorda com qualquer gesto; devolve a função que desliga. */
+export function restWhenIdle(viewer: Viewer) {
+  return watchIdle(CALM_AFTER, () => viewer.setActive(false), () => viewer.setActive(true));
+}
 
 /** Um canvas transparente com luzes por realidade, que só trabalha enquanto está à vista. */
 export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null {
@@ -38,19 +49,23 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
   const realities: ((reality: Reality) => void)[] = [];
   const contexts: ((lost: boolean) => void)[] = [];
   let request = 0, clock = 1.2, last = performance.now(), onScreen = true, alive = true;
+  // Ritmo do relógio da cena: 1 normal, 0 parado. Desce aos poucos para ninguém congelar no meio do gesto.
+  let active = true, pace = 1;
 
   let drawn = false;
   function draw(now: number) {
     request = 0;
     const still = isStill();
-    if (!still) clock += Math.min(0.05, Math.max(0, (now - last) / 1000));
+    const step = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    pace = Math.min(1, Math.max(0, pace + (active ? step : -step) * 2));
+    if (!still) clock += step * pace;
     last = now;
     frames.forEach((run) => run(clock, still));
     renderer.render(scene, camera);
     drawn = true;
     canvas.dataset.drawn = String(canvas.width);
     canvas.dataset.frames = String(Number(canvas.dataset.frames ?? 0) + 1);
-    if (!still) schedule();
+    if (!still && (active || pace > 0)) schedule();
   }
   function schedule() {
     // Atrás da tela de carregamento basta o primeiro quadro: não disputa o processador com ela.
@@ -93,9 +108,8 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
     schedule();
   });
   views.observe(canvas);
-  const stopMotion = watchMotion(schedule);
-  const intro = new MutationObserver(schedule);
-  intro.observe(document.documentElement, { attributes: true, attributeFilter: ["data-intro"] });
+  const marks = new MutationObserver(schedule);
+  marks.observe(document.documentElement, { attributes: true, attributeFilter: ["data-intro", "data-still"] });
   document.addEventListener("visibilitychange", schedule);
   window.addEventListener("fenda:reality", relight);
   // Primeiro quadro já no tamanho certo e com a luz da realidade em que a página abriu.
@@ -107,6 +121,10 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
     camera,
     renderer,
     invalidate: schedule,
+    setActive(next) {
+      active = next;
+      schedule();
+    },
     onFrame(run) {
       frames.push(run);
       schedule();
@@ -126,8 +144,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
       cancelAnimationFrame(request);
       sizes.disconnect();
       views.disconnect();
-      stopMotion();
-      intro.disconnect();
+      marks.disconnect();
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("fenda:reality", relight);
       renderer.dispose();

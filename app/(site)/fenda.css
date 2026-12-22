@@ -61,7 +61,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .topbar-controls { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .switch, .realities { display: flex; margin: 0; padding: 3px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface); min-width: 0; }
 .switch button, .reality-option, .toggle { min-height: 30px; min-width: 32px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 0.875rem; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
-.switch button[aria-pressed="true"], .reality-option:has(input:checked) { background: var(--accent); color: var(--accent-ink); }
+.switch button[aria-pressed="true"], html[data-reality="ceu"] .reality-ceu, html[data-reality="vazio"] .reality-vazio, html[data-reality="planta"] .reality-planta { background: var(--accent); color: var(--accent-ink); }
 .reality-option { position: relative; }
 .reality-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .reality-option:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
@@ -108,13 +108,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .topbar-controls { margin-left: 0; }
   .scene-stage { margin-inline: -8px; width: calc(100% + 16px); }
-}
-
-/* ---------- Menos movimento ---------- */
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  :root:not([data-motion="on"]) .zefim.looping .zefim-art { animation: none !important; }
-  .btn:hover { transform: none; }
 }
 
 /* ---------- Erro e aviso sem JavaScript ---------- */
@@ -219,7 +212,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
   .worlds > li:first-child { grid-column: auto; }
 }
 
-/* ---------- Botões de som e movimento ---------- */
+/* ---------- Botão de som ---------- */
 .toggle { display: inline-flex; align-items: center; gap: 6px; }
 .toggle svg { width: 15px; height: 15px; fill: currentColor; }
 .toggle .toggle-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -231,12 +224,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .pin:hover .pin-mark, .pin:focus-visible .pin-mark { scale: 1.4; }
 .pin-label { position: absolute; bottom: calc(100% + 6px); left: 50%; translate: -50% 0; white-space: nowrap; padding: 5px 12px; border-radius: 3px 14px; background: var(--ink); color: var(--bg); font-size: 0.8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 .pin:hover .pin-label, .pin:focus-visible .pin-label { opacity: 1; }
-[data-motion="off"] .scene-art, [data-motion="off"] .zefim, [data-motion="off"] .risco, [data-motion="off"] .pin { translate: none; }
-[data-motion="off"] .zefim.looping .zefim-art, [data-motion="off"] .risco.laughing .risco-art { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="on"]) .zefim, :root:not([data-motion="on"]) .pin { translate: none !important; transition: none; }
-}
-
 /* ---------- Tela de carregamento: Zefim acende as brasas e a fenda se abre ---------- */
 #intro { display: none; }
 html[data-intro] #intro { display: grid; place-items: center; position: fixed; inset: 0; z-index: 100; overflow: hidden auto; color: var(--ink); cursor: pointer; animation: intro-gone 0s linear 3.4s forwards; }
@@ -328,14 +315,6 @@ html[data-intro="play"] .intro-embers i { transition: background-color 0.3s, box
   .pin-below .pin-label { bottom: auto; top: calc(100% + 2px); }
 }
 
-/* "Movimento" desligado também para a rolagem suave e os efeitos de apontar. */
-html[data-motion="off"] { scroll-behavior: auto; }
-[data-motion="off"] .btn:hover { transform: none; }
-[data-motion="off"] .pin-mark { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion="on"]) .pin-mark { transition: none; }
-}
-
 /* ---------- Maquetes 3D e montagem do pedido ---------- */
 .maquette canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: pan-y; cursor: grab; }
 .maquette canvas:active { cursor: grabbing; }
@@ -379,7 +358,7 @@ html[data-motion="off"] { scroll-behavior: auto; }
 .island-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; margin-top: 6px; }
 .island-open { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 0.95rem; }
 .island-open input { width: clamp(120px, 18vw, 220px); accent-color: var(--accent); }
-html[data-motion="on"] .island-stage canvas { transition: opacity 0.4s; }
+.island-stage canvas { transition: opacity 0.4s; }
 
 .character3d { position: relative; width: 100%; max-width: 420px; aspect-ratio: 1; justify-self: end; }
 .character3d > * { position: absolute; inset: 0; width: 100%; height: 100%; }
