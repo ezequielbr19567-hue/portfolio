@@ -233,13 +233,24 @@ html[data-intro] #intro[data-ready] { animation: none; }
 .crack-core { stroke: #ff9dcb; stroke-width: 4px; }
 .intro-stage { position: relative; display: grid; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
 .intro-name { margin: 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(1.4rem, 3.4vw, 2.4rem); font-weight: 780; }
-.intro-flyer { width: min(360px, 70vw); aspect-ratio: 380 / 240; }
+.intro-flyer { width: min(360px, 70vw, 76vh); aspect-ratio: 380 / 240; }
 .intro-embers { display: flex; gap: 22px; padding: 6px 0; }
 .intro-embers i { width: 16px; height: 16px; rotate: 45deg; background: var(--line); }
 .intro-embers i.lit { background: #ff8c2a; box-shadow: 0 0 22px 7px #ff8c2a80; scale: 1.2; }
 .intro-count { margin: 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(2.6rem, 8vw, 4.5rem); line-height: 1; font-weight: 780; font-variant-numeric: tabular-nums; }
 .intro-info { margin: 0; color: var(--muted); font-weight: 700; }
 .intro-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
+/* Celular deitado: tudo cabe sem rolar, com os botões à vista. */
+@media (max-height: 480px) {
+  .intro-stage { gap: 4px; padding: 8px 16px; }
+  .intro-name { font-size: 1.15rem; }
+  .intro-flyer { width: min(360px, 70vw, 58vh); }
+  .intro-embers { padding: 2px 0; }
+  .intro-embers i { width: 11px; height: 11px; }
+  .intro-count { font-size: 1.7rem; }
+  .intro-info { font-size: 0.85rem; }
+  .intro-actions { margin-top: 4px; }
+}
 html[data-intro="play"] .intro-flyer { animation: intro-hover 1.4s ease-in-out infinite alternate; }
 html[data-intro="play"] .intro-crack { transition: clip-path 0.5s ease-out; }
 html[data-intro="play"] .intro-embers i { transition: background-color 0.3s, box-shadow 0.3s, scale 0.3s; }

@@ -97,6 +97,17 @@ export function wingBox({ x, y }: Point, size: number): Box {
   return { left: x - size * 0.46, right: x + size * 0.46, top: y - size * 0.4, bottom: y + size * 0.26, kind: "solid" };
 }
 
+/** Cabeça e chifres, para o lado que ele olha: sem ela à vista, o resto parece um recorte. */
+export function headBox({ x, y }: Point, size: number, side: 1 | -1): Box {
+  const near = x + side * size * 0.1, far = x + side * size * 0.46;
+  return { left: Math.min(near, far), right: Math.max(near, far), top: y - size * 0.32, bottom: y + size * 0.06, kind: "solid" };
+}
+
+/** Quanto do retângulo está tapado por todas as caixas sólidas juntas, de 0 a 1. */
+export function hiddenPart(rect: Box, boxes: Box[]) {
+  return Math.min(1, boxes.reduce((sum, box) => (box.kind === "solid" ? sum + covered(rect, [box]) : sum), 0));
+}
+
 /** Quanto do retângulo está tapado, de 0 a 1 (pela caixa que mais tapa). */
 export function covered(rect: Box, boxes: Box[]) {
   const area = (rect.right - rect.left) * (rect.bottom - rect.top);
@@ -173,7 +184,7 @@ export function findPerch({ from, size, boxes, view }: { from: Point; size: numb
       offer({ x: from.x + Math.cos(a) * radius, y: from.y + Math.sin(a) * radius, kind: "gap" }, 0);
     }
   }
-  return best ?? edgePerch(from, view, size);
+  return best ?? edgePerch(from, view, size, boxes);
 }
 
 /** A parte do retângulo que está dentro da tela. */
@@ -181,25 +192,62 @@ export function visible(box: Box, view: View): Box {
   return { ...box, left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(view.width, box.right), bottom: Math.min(view.height, box.bottom) };
 }
 
-/** Altura perto de `y` em que quem espia da borda não fica em cima de nada. */
-export function edgeHeight({ x, y, size, view, boxes }: Point & { size: number; view: View; boxes: Box[] }) {
-  const texts = boxes.filter((box) => box.kind === "text");
-  let best = y, least = Infinity;
-  for (let step = 0; step <= 12; step++) for (const way of step ? [1, -1] : [1]) {
-    const spot = clamp(y + way * step * 22, size * 0.6, view.height - size * 0.6);
-    const cost = covered(visible(bodyBox({ x, y: spot }, size), view), boxes) + covered(visible(wingBox({ x, y: spot }, size), view), texts) + step * 0.012;
+/** Cabeça mais tapada que isto não conta como estar à vista. */
+const PEEK = 0.25;
+/** Do centro dele até a borda da tela quando não há vaga: nem a ponta do focinho aparece. */
+export const AWAY = 0.7;
+
+/** Altura perto de `y` em que quem espia da borda não fica em cima de nada; nula se em nenhuma a cabeça aparece. */
+export function edgeHeight({ x, y, size, view, boxes }: Point & { size: number; view: View; boxes: Box[] }): number | null {
+  const texts = boxes.filter((box) => box.kind === "text"), side = x > view.width / 2 ? -1 : 1;
+  let best: number | null = null, least = Infinity;
+  for (let step = 0; step * 22 <= view.height; step++) for (const way of step ? [1, -1] : [1]) {
+    const at = { x, y: clamp(y + way * step * 22, size * 0.6, view.height - size * 0.6) };
+    const head = hiddenPart(visible(headBox(at, size, side), view), boxes);
+    if (head > PEEK) continue;
+    const cost = head * 2 + covered(visible(bodyBox(at, size), view), boxes) + covered(visible(wingBox(at, size), view), texts) + step * 0.012;
     if (cost < least) {
       least = cost;
-      best = spot;
+      best = at.y;
     }
   }
   return best;
 }
 
-/** Meio corpo para fora, na borda mais próxima. */
-export function edgePerch(from: Point, view: View, size: number): Perch {
-  const right = from.x > view.width / 2;
-  return { x: right ? view.width + size * 0.04 : -size * 0.04, y: clamp(from.y, size * 0.5, view.height - size * 0.5), kind: "edge" };
+/** Meio corpo para fora, na borda mais próxima; sem vaga para a cabeça, espera fora da tela. */
+export function edgePerch(from: Point, view: View, size: number, boxes: Box[]): Perch {
+  const right = from.x > view.width / 2, out = (far: number) => (right ? view.width + size * far : -size * far);
+  const start = clamp(from.y, size * 0.6, view.height - size * 0.6), y = edgeHeight({ x: out(0.04), y: start, size, view, boxes });
+  return { x: out(y === null ? AWAY : 0.04), y: y ?? start, kind: "edge" };
+}
+
+/* ---------- camada ---------- */
+
+export type LayerInput = {
+  /** Está na frente do conteúdo agora. */
+  raised: boolean;
+  /** A casa tem desenho próprio (a ilha), que ele não pode atravessar de repente. O quadro de /servicos é vazio. */
+  painted: boolean;
+  returning: boolean;
+  /** Andamento da saída e da volta, de 0 a 1. */
+  launch: number;
+  back: number;
+  /** Quanto dele está sobre um cartão. */
+  hidden: number;
+  overHome: boolean;
+};
+
+/** Troca entre a frente e o fundo: já ("now"), apagando e acendendo ("fade") ou ainda não. */
+export function layerMove({ raised, painted, returning, launch, back, hidden, overHome }: LayerInput): "stay" | "now" | "fade" {
+  if (!painted) return raised ? "now" : "stay";
+  if (returning) {
+    if (raised) return "stay";
+    if (hidden < 0.1) return overHome ? "fade" : "now";
+    return back > 0.55 ? "fade" : "stay";
+  }
+  if (!raised) return "stay";
+  if (!overHome) return hidden < 0.04 ? "now" : "fade";
+  return launch >= 1 ? "fade" : "stay";
 }
 
 /* ---------- gestos ---------- */

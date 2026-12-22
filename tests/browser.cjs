@@ -266,7 +266,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  console.log('PASS automatic night: no flash, turn with page open, manual pick until next turn');}
 
  // descanso: a ilha acalma sem gestos por 12 s e acorda com qualquer gesto; parada, ainda mostra a realidade nova
- for(const [path,where] of [['','.island-stage canvas'],['/servicos','.character3d canvas']]){const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base+path);await hydrated(p);
+ for(const [path,where] of [['','.island-stage canvas'],['/servicos','.character3d canvas'],['/servicos','.maquette canvas']]){const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base+path);await hydrated(p);await p.locator(where).scrollIntoViewIfNeeded();
  const count=()=>p.locator(where).evaluate(e=>Number(e.dataset.frames||0));await p.waitForFunction(w=>Number(document.querySelector(w).dataset.frames||0)>0,where,{timeout:20000});
  await p.mouse.move(400,300);await p.waitForTimeout(10500);let n=await count();await p.waitForTimeout(400);assert.ok(await count()>n,'descansou cedo demais '+path);
  await p.waitForTimeout(3200);n=await count();await p.waitForTimeout(700);assert.equal(await count(),n,'não descansou '+path);
@@ -348,6 +348,66 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   assert.equal(await p.evaluate(()=>[...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>/prefers-reduced-motion/.test(r.conditionText||'')).length),0);
   if(reducedMotion==='reduce'){await p.mouse.move(200,300);await p.mouse.wheel(0,1300);await voo(p,['loose','follow','perch']);}await p.context().close();}
  console.log('PASS no motion button, flight for everyone');}
+
+ // --- correções da revisão do refinamento
+ {const start=async(path='',opts={},init)=>{const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800},...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});if(init)await c.addInitScript(init);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
+  await p.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:[],average:null,count:0}}));await p.goto(base+path);await hydrated(p);
+  await p.waitForFunction(()=>Number(document.querySelector('.island-stage canvas, .character3d canvas')?.dataset.frames||0)>0,null,{timeout:20000});await p.waitForTimeout(1500);return p;};
+ const voo=(p,list,timeout=12000)=>p.waitForFunction(l=>l.includes(document.documentElement.dataset.voo||'home'),list,{timeout});
+ const drawn=(p,where='.voo canvas')=>p.locator(where).evaluate(e=>Number(e.dataset.frames||0));
+
+ // quem escreve num campo não acorda o desenho: o Zefim dorme de verdade
+ for(const opts of [{},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){const p=await start('/servicos',opts);await p.locator('.reviewDisclosure > summary').click();
+  const area=p.locator('.reviewForm textarea');await area.scrollIntoViewIfNeeded();await area.click();await voo(p,['sleep']);await p.waitForTimeout(800);
+  await p.keyboard.type('ola tudo bem');await p.waitForTimeout(800);let n=await drawn(p);await p.waitForTimeout(1500);assert.equal(await drawn(p),n,'digitou e o Zefim ficou desenhando');
+  await p.locator('.reviewForm input[maxlength="90"]').focus();await p.keyboard.type('Mapa');await p.mouse.move(300,300);await p.waitForTimeout(900);n=await drawn(p);await p.waitForTimeout(1000);assert.equal(await drawn(p),n,'trocou de campo e ficou desenhando');
+  assert.equal(await p.locator('html').getAttribute('data-voo'),'sleep');await p.evaluate(()=>document.activeElement.blur());await p.waitForTimeout(400);assert.ok(await drawn(p)>n+3,'largar o campo não acorda');await p.context().close();}
+ console.log('PASS typing keeps the sleeping Zefim from drawing');
+
+ // entrou e saiu da tela na mesma entrega: vale a mudança mais nova
+ {const spy=()=>{const Real=window.IntersectionObserver,all=[];window.IntersectionObserver=class extends Real{constructor(run,o){super(run,o);this.run=run;this.targets=new Set();all.push(this)}observe(e){this.targets.add(e);super.observe(e)}};
+   window.deliver=(selector,...list)=>{const target=document.querySelector(selector);for(const o of all)if(o.targets.has(target))o.run(list.map(isIntersecting=>({isIntersecting,target})),o)}};
+  let p=await start('',{},spy);const where='.island-stage canvas';await p.evaluate(w=>window.deliver(w,true,false),where);await p.waitForTimeout(200);let n=await drawn(p,where);await p.waitForTimeout(500);assert.equal(await drawn(p,where),n,'fora da tela e desenhando');
+  await p.evaluate(w=>window.deliver(w,false,true),where);await p.waitForTimeout(500);assert.ok(await drawn(p,where)>n+3,'voltou e não desenha');await p.context().close();
+  p=await start('/servicos',{},spy);await p.evaluate(()=>window.deliver('.maquette canvas',false,true));await p.locator('.maquette[data-state="ready"]').waitFor({timeout:10000});await p.context().close();}
+ console.log('PASS scenes follow the newest visibility change');
+
+ // saída e volta: nunca na frente de um cartão, e a troca de camada não aparece
+ for(const [path,to] of [['/servicos',720],['',900]]){const p=await start(path,{viewport:{width:1366,height:768}});
+  await p.evaluate(()=>{window.over=[];window.jumps=[];const voo=document.querySelector('.voo'),canvas=voo.querySelector('canvas');
+   const hidden=(list)=>{const c=canvas.getBoundingClientRect(),w=c.width/1.59,x=c.left+c.width/2,y=c.top+c.height/2,r={l:x-w*.36,r:x+w*.4,t:y-w*.3,b:y+w*.23};
+    return Math.max(0,...[...document.querySelectorAll(list)].map(e=>{const s=e.getBoundingClientRect(),a=Math.min(r.r,s.right)-Math.max(r.l,s.left),b=Math.min(r.b,s.bottom)-Math.max(r.t,s.top);return a>0&&b>0?a*b/((r.r-r.l)*(r.b-r.t)):0}))};
+   const shown=()=>document.documentElement.dataset.voo?Number(canvas.style.opacity):0;
+   new MutationObserver(()=>{const cover=hidden('#mundos img, .featured-visual, .island-stage'),state=document.documentElement.dataset.voo;/* sair da ilha já na frente dela é o esperado */if(state&&!(state==='loose'&&voo.hasAttribute('data-alto'))&&cover>.12&&shown()>.1)window.jumps.push([voo.hasAttribute('data-alto'),cover.toFixed(2),shown(),state])}).observe(voo,{attributes:true,attributeFilter:['data-alto']});
+   const look=()=>{if(voo.hasAttribute('data-alto')){const cover=hidden('#mundos img, .featured-visual');if(cover>.25&&shown()>.6)window.over.push([cover.toFixed(2),shown(),document.documentElement.dataset.voo])}requestAnimationFrame(look)};look()});
+  await p.mouse.move(500,430);for(let i=0;i<24;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),to*(i+1)/24);await p.waitForTimeout(45)}
+  await voo(p,['follow','perch']);await p.waitForTimeout(900);
+  for(let i=0;i<12;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),to*(1-(i+1)/12));await p.waitForTimeout(45)}await p.mouse.move(520,440);await voo(p,['home']);
+  assert.deepEqual(await p.evaluate(()=>window.over.slice(0,3)),[],'Zefim na frente de um cartão em '+(path||'/'));assert.deepEqual(await p.evaluate(()=>window.jumps),[],'a troca de camada aparece em '+(path||'/'));await p.context().close();}
+ console.log('PASS Zefim never covers a card on the way out, layer swap is invisible');
+
+ // no celular, quem dorme na borda mostra a cabeça ou espera fora da tela
+ await Promise.all([320,390,430].map(async width=>{const p=await start('/servicos',{viewport:{width,height:844},hasTouch:true,isMobile:true}),bad=[];let seen=0;
+  const top=await p.evaluate(()=>document.querySelector('.builder').getBoundingClientRect().top+scrollY);
+  for(let i=0;i<7;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),top-250+i*290);await p.waitForTimeout(300);await voo(p,['sleep']);await p.waitForTimeout(700);
+   const look=await p.evaluate(()=>{const c=document.querySelector('.voo canvas').getBoundingClientRect(),x=c.left+c.width/2,y=c.top+c.height/2,s=150;if(x-s*.46>=innerWidth)return null;let all=0,hidden=0;
+    for(let px=x-s*.44;px<x-s*.12;px+=5)for(let py=y-s*.28;py<y+s*.05;py+=5){if(px>=innerWidth||py<0||py>=innerHeight)continue;all++;
+     if(document.elementsFromPoint(px,py).some(e=>!e.matches('html,body,.site')&&(e.matches('img,canvas,input')||!/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor))))hidden++}return hidden/all});
+   if(look!==null){seen++;if(look>0.4)bad.push([i,look.toFixed(2)])}}
+  assert.deepEqual(bad,[],'cabeça escondida ao dormir em '+width+'px');assert.ok(seen,'nunca aparece em '+width+'px');await p.context().close();}));
+ console.log('PASS on phones the sleeping Zefim shows his head or waits off screen');
+
+ // abertura com o celular deitado: tudo cabe sem rolar
+ for(const [width,height] of [[568,320],[667,375],[844,390],[932,430]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
+  const boxes=await p.locator('.intro-name, .intro-flyer, .intro-actions button').evaluateAll(l=>l.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}));
+  assert.equal(boxes.length,4);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
+ console.log('PASS loading screen fits a phone on its side');
+
+ // a foto que abre a galeria não mostra o cubo de orientação do Studio
+ {const p=await start('/servicos');const rough=await p.evaluate(async()=>{const b=await createImageBitmap(await (await fetch('/art/projetos/ilha-2024.webp')).blob()),c=new OffscreenCanvas(b.width,b.height),g=c.getContext('2d');g.drawImage(b,0,0);
+   const w=100,h=80,d=g.getImageData(b.width-w,60,w,h).data;let most=0;for(let y=0;y<h;y++)for(let x=4;x<w;x++)for(let k=0;k<3;k++)most=Math.max(most,Math.abs(d[(y*w+x)*4+k]-d[(y*w+x-4)*4+k]));return most});
+  assert.ok(rough<14,'céu com o cubo do Studio: '+rough);await p.context().close();}
+ console.log('PASS gallery photo has a clean sky');}
 
  // === novas seções do site entram acima desta linha ===
 

@@ -8,6 +8,8 @@ export const SOUND_EVENT = "fenda:sound";
 const SOUND_COOKIE = "sound";
 /** Abaixo disto o voo não bate asa audível. */
 const FAST = 0.45;
+/** Só boceja quem dormiu mais que isto, em ms. */
+const NAP = 10_000;
 let engine: SoundEngine | null = null;
 let on = false;
 /** Vídeos do site tocando agora. */
@@ -105,7 +107,7 @@ export function listenForSounds() {
   ];
   events.forEach(([target, name, handler, capture]) => target.addEventListener(name, handler, capture));
 
-  let flight: FlightState = "home";
+  let flight: FlightState = "home", asleepAt = 0;
   const stops = [
     listen(EVENTS.reality, () => {
       if (!on) return;
@@ -116,8 +118,11 @@ export function listenForSounds() {
       const before = flight;
       flight = state;
       if (state === before) return;
-      if (before === "sleep") engine?.play("bocejo");
-      else if (state === "loose") engine?.play("solta");
+      const now = performance.now();
+      if (state === "sleep") asleepAt = now;
+      if (before === "sleep" && now - asleepAt > NAP) engine?.play("bocejo");
+      // Na borda do celular ele alterna entre solto e visita: isso não é decolar.
+      else if (state === "loose" && (before === "home" || before === "return")) engine?.play("solta");
       else if (state === "return") engine?.play("volta");
       else if (state === "perch" || state === "home") engine?.play("pouso");
       else if (state === "sleep") engine?.play("suspiro");

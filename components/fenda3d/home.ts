@@ -24,6 +24,8 @@ export type ZefimHome = {
   readonly zefim: Zefim;
   /** Largura dele em unidades do mundo da casa. */
   readonly width: number;
+  /** Há mais coisa desenhada na casa além dele (a ilha); em /servicos o quadro fica vazio. */
+  readonly painted: boolean;
   /** Verdadeiro enquanto ele voa fora daqui. */
   readonly away: boolean;
   rect(): DOMRect;
@@ -35,9 +37,9 @@ export type ZefimHome = {
   borrow(to: THREE.Object3D, run: () => void): void;
 };
 
-type Parts = { zefim: Zefim; holder: THREE.Object3D; width: number; viewer: Viewer; frame: HTMLElement };
+type Parts = { zefim: Zefim; holder: THREE.Object3D; width: number; viewer: Viewer; frame: HTMLElement; painted: boolean };
 
-export function homeFor({ zefim, holder, width, viewer, frame }: Parts): ZefimHome {
+export function homeFor({ zefim, holder, width, viewer, frame, painted }: Parts): ZefimHome {
   const { camera } = viewer;
   let away = false;
   const move = (to: THREE.Object3D, gone: boolean) => {
@@ -48,6 +50,7 @@ export function homeFor({ zefim, holder, width, viewer, frame }: Parts): ZefimHo
   return {
     zefim,
     width,
+    painted,
     get away() {
       return away;
     },

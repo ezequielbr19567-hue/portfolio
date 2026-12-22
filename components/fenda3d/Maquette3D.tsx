@@ -22,7 +22,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
     if (!element) return;
     let gone = false;
     const start = async () => {
-      const [{ createViewer }, { buildMaquette }, { maquetteVoxels }] = await Promise.all([import("./engine"), import("./maquette"), import("./maquetteData")]);
+      const [{ createViewer, restWhenIdle }, { buildMaquette }, { maquetteVoxels }] = await Promise.all([import("./engine"), import("./maquette"), import("./maquetteData")]);
       if (gone) return;
       const viewer = createViewer(element, 26);
       if (!viewer) {
@@ -50,6 +50,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
         model.group.rotation.y = yaw + (still ? 0 : time * 0.18);
       });
       show(wanted.current.kind, wanted.current.size, wanted.current.seed, wanted.current.style);
+      const stopResting = restWhenIdle(viewer);
       control.current = {
         show,
         turn(delta) {
@@ -57,14 +58,15 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
           viewer.invalidate();
         },
         dispose() {
+          stopResting();
           model?.dispose();
           viewer.dispose();
         },
       };
       setState("ready");
     };
-    const near = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
+    const near = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
       near.disconnect();
       start().catch(() => {
         setState("fallback");

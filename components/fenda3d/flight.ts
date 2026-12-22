@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { emit, EVENTS, listen, type FlightState } from "@/lib/events";
 import {
-  bodyBox, CHASE, covered, DENSITY, DIVE, edgeHeight, edgePerch, facing, findPerch, followTarget, GROUNDED, LAND, leavesHome, makeRope, nextQuality,
+  AWAY, bodyBox, CHASE, covered, DENSITY, DIVE, edgeHeight, edgePerch, facing, findPerch, followTarget, GROUNDED, LAND, layerMove, leavesHome, makeRope, nextQuality,
   nextState, REACH, ropePath, spring, stepRope, tapReaction, visible, watchCircles,
   wingBox, type Body, type Box, type HomeView, type Perch, type Point, type Rope,
 } from "@/lib/flight";
@@ -15,6 +15,8 @@ import { measurePage, onScreen, type Page } from "./obstacles";
 /** Largura dele em viagem, com a fita da cauda. */
 const SIZE = { mouse: 230, touch: 150 };
 const LAUNCH = 0.85, RETURN = 1.05, LOOP = 1;
+/** Apagar ou acender na troca de camada, em segundos. */
+const SWAP = 0.075;
 /** Folga do canvas em volta dele: cabe a pirueta inteira. */
 const ROOM = 1.5;
 const INTERACTIVE = "a, button, input, select, textarea, label, summary, video, iframe, dialog, [role=button], .island-stage";
@@ -67,12 +69,12 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   // Pessoa
   let pointer: Point | null = null, mouse = false, heading: Point = { x: 0.8, y: 0.6 }, speed = 0, movedAt = 0;
   let gestureAt = performance.now(), link: Element | null = null, linkAt: Point | null = null, touched: Point | null = null, visitUntil = 0, diveUntil = 0;
-  let wind = 0, height: number | null = null, lastY = window.scrollY, scrollAt = 0;
+  let wind = 0, height: number | null = null, roomless = false, lastY = window.scrollY, scrollAt = 0;
 
   // Corpo
   let look: 1 | -1 = 1, turn = 1, tilt = 0, bank = 0, asleep = 0, resting = 0, flap = 1, angle: number | null = null, wanted: number | null = null, reach = REACH, wantedReach = REACH;
   let perch: Perch | null = null, landed = false, loopAt = -10, spunAt = -1e5, loopedAt = -1e5, nodAt = -10, yawnAt = -10, clock = 0, rapidAt = 0;
-  let raised = false, dim = false, veil = 1;
+  let raised = false, dim = false, veil = 1, swapping = false, lit = 1;
 
   // Linha
   let rope: Rope | null = null, stub: Rope | null = null, glow = 0, cutAt = -10, slack = 1;
@@ -105,7 +107,9 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     launch = side = back = tilt = bank = asleep = resting = gone = 0;
     look = turn = flap = slack = 1;
     rope = stub = perch = null;
-    raise(true);
+    swapping = false;
+    lit = 1;
+    raise(home.painted);
     enter("loose");
     canvas.style.visibility = "visible";
     viewer!.setActive(true);
@@ -175,6 +179,11 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     gestureAt = performance.now();
     if (state === "home") return;
     viewer!.setActive(true);
+  }
+
+  /** Letra num campo não acorda quem já dorme. */
+  function onKey() {
+    if (state !== "sleep" || !typing()) gesture();
   }
 
   const circles = watchCircles();
@@ -335,13 +344,16 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     }
 
     const fresh = look2d(now), roost = nestSpot(), quiet = typing();
-    const arrived = state === "return" ? back >= 1 : state === "loose" ? launch >= 1 && (!edge() || Math.abs(body.x - edgeSpot().x) < 8) : landed;
+    // Na borda, só chegou quem já está na altura escolhida: dormir no caminho o deixaria preso atrás de um cartão.
+    const spot = edgeSpot(), arrived = state === "return" ? back >= 1 : state === "loose" ? launch >= 1 && (!edge() || Math.hypot(body.x - spot.x, body.y - spot.y) < 8) : landed;
     const next = nextState(state, { home: homeView(shot), edge: edge(), idle: now - gestureAt, typing: quiet, nest: !!roost, arrived, visiting: now < visitUntil });
     if (next === "home") {
       body.x = shot.x;
       return settle();
     }
     if (next !== state) enter(next);
+    // Um gesto religa o desenho; se ele segue dormindo (há um campo em uso), volta a parar.
+    if (state === "sleep") viewer.setActive(false);
 
     fly(dt, now, shot, fresh, roost, quiet);
     draw(dt, now, shot, roost);
@@ -349,7 +361,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
 
   function edgeSpot(): Point {
     const y = height ?? view.height * 0.44;
-    return { x: view.width - size() * 0.06, y: clamp(y + view.height * wind, size() * 0.6, view.height - size() * 0.6) };
+    return { x: view.width + size() * (roomless ? AWAY : -0.06), y: clamp(y + view.height * wind, size() * 0.6, view.height - size() * 0.6) };
   }
 
   function fly(dt: number, now: number, shot: HomeShot, fresh: boolean, roost: ReturnType<typeof nestSpot>, quiet: boolean) {
@@ -357,7 +369,11 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     if (now - movedAt > 90) speed *= Math.exp(-dt * 6);
     launch = Math.min(1, launch + dt / LAUNCH);
     // Rolagem parada: na borda, ele escolhe uma altura sem texto.
-    if (fresh && edge() && now - scrollAt > 220) height = edgeHeight({ x: view.width - size() * 0.06, y: height ?? view.height * 0.44, size: size(), view, boxes: near });
+    if (fresh && edge() && now - scrollAt > 220) {
+      const y = edgeHeight({ x: view.width - size() * 0.06, y: height ?? view.height * 0.44, size: size(), view, boxes: near });
+      roomless = y === null;
+      height = y ?? height;
+    }
 
     if (state === "return") {
       back = Math.min(1, back + dt / RETURN);
@@ -373,7 +389,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
       return;
     }
     if (state === "perch") {
-      perch ??= quiet && !roost ? edgePerch(body, view, size()) : roost ? { ...roost, kind: "gap" } : findPerch({ from: body, size: size(), boxes: near, view });
+      perch ??= quiet && !roost ? edgePerch(body, view, size(), near) : roost ? { ...roost, kind: "gap" } : findPerch({ from: body, size: size(), boxes: near, view });
       if (roost) Object.assign(perch, { x: roost.x, y: roost.y });
       spring(body, perch, dt, LAND);
       if (!landed && Math.hypot(body.x - perch.x, body.y - perch.y) < 5 && Math.hypot(body.vx, body.vy) < 40) {
@@ -467,12 +483,15 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
 
     // Por trás do conteúdo assim que não houver nada para atravessar de repente; na volta, à frente de novo.
     const room = bodyBox({ x, y }, wide), hidden = covered(room, near.filter((box) => box.kind === "solid"));
-    if (state === "return") raise(raised || hidden < 0.1 || back > 0.55);
-    else if (raised && launch > 0.6 && ((hidden < 0.04 && !overHome(room)) || launch >= 1)) raise(false);
+    const move = layerMove({ raised, painted: home.painted, returning: state === "return", launch, back, hidden, overHome: overHome(room) });
+    swapping = move === "fade";
+    // Trocar em cima de alguma coisa seria um salto: ele se apaga, troca e acende.
+    lit = clamp(lit + (swapping ? -dt : dt) / SWAP, 0, 1);
+    if (move === "now" || (swapping && !lit)) raise(!raised);
     const onText = roost && landed ? 0 : covered(visible(wingBox({ x, y }, wide * 0.95), view), near.filter((box) => box.kind === "text"));
     dim = onText > (dim ? 0.01 : 0.03);
     veil += ((dim && e < 0.5 && out > 0.5 ? 0.28 : 1) - veil) * ease(dim ? 14 : 7);
-    canvas.style.opacity = (veil * (1 - gone)).toFixed(2);
+    canvas.style.opacity = (veil * lit * (1 - gone)).toFixed(2);
 
     if (pace > 600 && now - rapidAt > 260) {
       rapidAt = now;
@@ -492,7 +511,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
 
   function showLine(amount: number) {
     glow = amount;
-    line.style.opacity = halo.style.opacity = rest.style.opacity = tip.style.opacity = String(amount);
+    line.style.opacity = halo.style.opacity = rest.style.opacity = tip.style.opacity = String(amount * lit);
     shard.style.opacity = "0";
   }
 
@@ -564,7 +583,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     [window, "pointerdown", onDown as EventListener],
     [window, "wheel", onWheel as EventListener],
     [window, "scroll", onScroll],
-    [window, "keydown", gesture],
+    [window, "keydown", onKey],
     [window, "touchmove", gesture],
     [window, "resize", resized],
     [window, "fenda:zefim", called],

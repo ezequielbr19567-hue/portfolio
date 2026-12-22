@@ -120,7 +120,33 @@ const view={width:1440,height:900};
  const text={left:16,top:300,right:370,bottom:440,kind:'text'},y=F.edgeHeight({x:380,y:370,size,view:phone,boxes:[text]});
  assert.equal(F.covered(F.visible(F.wingBox({x:380,y},size),phone),[text]),0,'focinho sobre o texto');assert.ok(Math.abs(y-370)<260);
  assert.ok(F.visible(F.bodyBox({x:380,y:370},size),phone).right<=390);
+ // cartões quase da largura da tela: a cabeça não fica atrás deles; sem vaga nenhuma, ele espera fora da tela
+ const cards=(...tops)=>tops.map(([top,bottom])=>({left:16,top,right:374,bottom,kind:'solid'}));
+ const head=(y,boxes)=>F.hiddenPart(F.visible(F.headBox({x:380,y},size,-1),phone),boxes);
+ const list=cards([-60,280],[300,560],[720,900]),free=F.edgeHeight({x:380,y:300,size,view:phone,boxes:list});
+ assert.ok(head(free,list)<=0.25,'cabeça tapada: '+head(free,list));assert.ok(free>560&&free<720,'não achou a vaga longe dali: '+free);
+ assert.equal(F.edgeHeight({x:380,y:300,size,view:phone,boxes:cards([-60,280],[300,560],[580,900])}),null,'nenhuma vaga');
+ const split=[{left:16,top:0,right:374,bottom:100,kind:'solid'},{left:16,top:110,right:374,bottom:300,kind:'solid'}];assert.ok(F.hiddenPart({left:300,right:360,top:70,bottom:140,kind:'solid'},split)>0.8,'dois cartões somam');
+ const peek=F.edgePerch({x:380,y:300},phone,size,list);assert.ok(peek.y>560&&peek.x<390+size*0.2);
+ const away=F.edgePerch({x:380,y:300},phone,size,cards([-60,280],[300,560],[580,900]));assert.ok(F.wingBox(away,size).left>=390,'pedaço à mostra');
+ assert.ok(F.wingBox(F.edgePerch({x:20,y:300},phone,size,cards([0,844])),size).right<=0);
  console.log('PASS altura na borda');
+}
+
+// camada: em casa vazia (/servicos) ele nunca passa na frente da página; na ilha, troca sem salto
+{
+ const go=o=>F.layerMove({raised:true,painted:true,returning:false,launch:0.3,back:0,hidden:0,overHome:true,...o});
+ assert.equal(go({}),'stay','ainda na frente da ilha');
+ assert.equal(go({overHome:false}),'now','saiu da ilha: dali em diante, atrás do texto e dos cartões');
+ assert.equal(go({overHome:false,hidden:0.3}),'fade','encostou num cartão');
+ assert.equal(go({launch:1}),'fade','a saída acabou em cima da ilha');
+ assert.equal(go({raised:false,launch:1}),'stay');
+ assert.equal(go({raised:false,returning:true,overHome:false}),'now');
+ assert.equal(go({raised:false,returning:true,back:0.2,hidden:0.6}),'stay');
+ assert.equal(go({raised:false,returning:true,back:0.6,hidden:0.6}),'fade');
+ for(const returning of[true,false])assert.equal(go({painted:false,raised:false,returning,back:0.9}),'stay');
+ assert.equal(go({painted:false}),'now');
+ console.log('PASS camada do voo');
 }
 
 // clique: nunca disputa com link, botão ou texto selecionado

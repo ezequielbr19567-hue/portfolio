@@ -33,7 +33,7 @@ export type ViewerOptions = {
 
 const SUN: Record<Reality, [number, number, number]> = { ceu: [0xfff2dd, 0x8a7a66, 2.2], vazio: [0xc9b6ff, 0x3a2470, 1.6], planta: [0xffffff, 0x1b4f8c, 1.4] };
 
-/** Sem gesto por este tempo, a ilha e o Zefim de /servicos descansam. */
+/** Sem gesto por este tempo, a ilha, o Zefim de /servicos e a maquete descansam. */
 const CALM_AFTER = 12_000;
 
 /** A cena descansa sozinha e acorda com qualquer gesto; devolve a função que desliga. */
@@ -133,8 +133,9 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
 
   const sizes = new ResizeObserver(resize);
   if (!sized) sizes.observe(canvas);
-  const views = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
+  const views = new IntersectionObserver((entries) => {
+    // Entrar e sair podem chegar juntos: vale a mudança mais nova.
+    onScreen = entries[entries.length - 1].isIntersecting;
     schedule();
   });
   // Quem voa pode entrar de fora da tela: ele mesmo decide quando parar.
@@ -153,6 +154,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
     renderer,
     invalidate: schedule,
     setActive(next) {
+      if (active === next) return;
       active = next;
       schedule();
     },

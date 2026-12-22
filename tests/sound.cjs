@@ -155,10 +155,24 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  p.on(p.document,'touchend',element('DIV'));assert.equal(contexts[0].state,'suspended');FakeContext.prototype.resume=allow;
  p.on(p.document,'click',element('DIV'));assert.equal(contexts.length,1);assert.equal(contexts[0].state,'running');p.stop();
 
+ // um minuto de leitura (gesto, asas, pouso, às vezes um cochilo): o Zefim não vira um tique
+ {const clock=performance.now;let now=0;performance.now=()=>now;p=page();p.client.setSound(true);const c=contexts[0];
+  const pass=s=>{now+=s*1000;c.currentTime+=s;};const heard=fire=>{const before=audible(c).length;fire();return audible(c).length>before?1:0;};
+  const voo=state=>heard(()=>p.emit('fenda:voo',{state}));const got={asas:0,pouso:0,suspiro:0,bocejo:0};
+  pass(5);voo('loose');voo('follow');pass(20);const start=now;
+  for(let i=0;now-start<60000;i++){for(let k=0;k<2;k++){got.asas+=heard(()=>p.emit('fenda:rapido',{speed:0.9}));pass(0.3);}
+   pass(0.8);got.pouso+=voo('perch');if(i%3===2){pass(2.7);got.suspiro+=voo('sleep');pass(0.5);}else pass(0.6);got.bocejo+=voo('follow');}
+  assert.ok(got.pouso>=1&&got.pouso<=7,'pouso '+got.pouso);assert.ok(got.suspiro>=1&&got.suspiro<=2,'suspiro '+got.suspiro);assert.equal(got.bocejo,0,'cochilo curto não boceja');assert.ok(got.asas>=1&&got.asas<=30,'asas '+got.asas);
+  // sono longo boceja; no toque, sair da borda e voltar a ela não é decolar
+  pass(60);voo('perch');voo('sleep');pass(11);assert.equal(voo('follow'),1,'sono longo sem bocejo');
+  voo('sleep');pass(3);assert.equal(voo('loose'),0,'acordar na borda soou como decolagem');voo('follow');pass(3);assert.equal(voo('loose'),0);
+  voo('sleep');pass(3);assert.equal(voo('return'),1,'a volta depois de um cochilo ficou muda');
+  performance.now=clock;p.stop();}
+
  // cada evento da tabela tem som
  p=page();p.client.setSound(true);const c=contexts[0];
  // o relógio dos timers fica parado: o ambiente não agenda nada e só os eventos contam
- const quiet=(label,fire)=>{const before=audible(c).length;c.currentTime+=3;fire();return audible(c).length-before;};
+ const quiet=(label,fire)=>{const before=audible(c).length;c.currentTime+=50;fire();return audible(c).length-before;};
  const yes=(label,fire)=>assert.ok(quiet(label,fire)>0,label+' sem som');
  const no=(label,fire)=>assert.equal(quiet(label,fire),0,label+' não deveria soar');
  mock.restoreAll();
@@ -168,7 +182,7 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  yes('voo rápido',()=>p.emit('fenda:rapido',{speed:0.9}));no('voo lento',()=>p.emit('fenda:rapido',{speed:0.2}));
  yes('solta',()=>p.emit('fenda:voo',{state:'loose'}));no('mesmo estado',()=>p.emit('fenda:voo',{state:'loose'}));
  no('segue',()=>p.emit('fenda:voo',{state:'follow'}));yes('pousa',()=>p.emit('fenda:voo',{state:'perch'}));
- yes('dorme',()=>p.emit('fenda:voo',{state:'sleep'}));yes('boceja',()=>p.emit('fenda:voo',{state:'follow'}));
+ yes('dorme',()=>p.emit('fenda:voo',{state:'sleep'}));{const clock=performance.now,later=clock.call(performance)+12000;performance.now=()=>later;yes('boceja',()=>p.emit('fenda:voo',{state:'follow'}));performance.now=clock;}
  yes('volta',()=>p.emit('fenda:voo',{state:'return'}));yes('casa',()=>p.emit('fenda:voo',{state:'home'}));
  yes('realidade',()=>{p.document.documentElement.dataset.reality='vazio';p.emit('fenda:reality','vazio');});
  yes('botão',()=>p.on(p.document,'click',{closest:s=>s.includes('.btn')?{}:null}));

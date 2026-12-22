@@ -30,9 +30,9 @@ export type SoundEngine = {
 
 export type SoundOptions = { random?: () => number; today?: () => Date };
 
-/** Intervalo mínimo entre dois iguais, em segundos: rajadas de eventos viram um som só. */
+/** Intervalo mínimo entre dois iguais, em segundos: rajadas viram um som só, e o vaivém de quem lê (parar, pousar, cochilar) não vira tique. */
 const GAPS: Partial<Record<Effect | "laugh", number>> = {
-  chirp: 0.12, tinido: 0.5, pirueta: 0.8, asas: 0.24, corta: 1, solta: 0.4, volta: 0.4, pouso: 0.3, suspiro: 1, bocejo: 1, laugh: 0.6,
+  chirp: 0.12, tinido: 0.5, pirueta: 0.8, asas: 2, corta: 1, solta: 0.4, volta: 0.4, pouso: 10, suspiro: 45, bocejo: 45, laugh: 0.6,
 };
 
 /** Sílabas com altura própria, num único oscilador: [começo, duração, de, até, volume]. */
