@@ -3,7 +3,7 @@ import { parseReality } from "@/lib/reality";
 import { createViewer } from "./engine";
 import { create as createZefim } from "./models/zefim/zefim";
 
-export function mountZefim(canvas: HTMLCanvasElement, ready: () => void) {
+export function mountZefim(canvas: HTMLCanvasElement, show: (visible: boolean) => void) {
   const viewer = createViewer(canvas, 28);
   if (!viewer) return null;
   const zefim = createZefim({ reality: parseReality(document.documentElement.dataset.reality) });
@@ -13,6 +13,7 @@ export function mountZefim(canvas: HTMLCanvasElement, ready: () => void) {
   let drawn = false;
 
   viewer.onReality((reality) => zefim.setReality(reality));
+  viewer.onContext((lost) => show(!lost));
   viewer.onFrame((time, still) => {
     const distance = (sphere.radius * 0.95) / Math.sin((viewer.camera.fov * Math.PI) / 360) / Math.min(1.1, Math.max(0.75, viewer.camera.aspect));
     viewer.camera.position.set(sphere.center.x + distance * 0.35, sphere.center.y + distance * 0.18, sphere.center.z + distance * 0.92);
@@ -20,7 +21,7 @@ export function mountZefim(canvas: HTMLCanvasElement, ready: () => void) {
     zefim.update(time, { pointer, still });
     if (!drawn) {
       drawn = true;
-      requestAnimationFrame(ready);
+      requestAnimationFrame(() => show(true));
     }
   });
 

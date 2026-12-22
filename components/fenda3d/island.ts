@@ -27,7 +27,9 @@ function holderFor(group: THREE.Object3D, width: number) {
   return holder;
 }
 
-export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready: () => void) {
+type Listeners = { ready(): void; opened(percent: number): void; context(lost: boolean): void };
+
+export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: Listeners) {
   const viewer = createViewer(canvas, 30);
   if (!viewer) return null;
   const reality = parseReality(document.documentElement.dataset.reality);
@@ -39,7 +41,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const span = Math.max(size.x, size.z);
-  const dragon = holderFor(zefim.group, span * 0.4);
+  const dragon = holderFor(zefim.group, span * 0.47);
   const villain = holderFor(risco.group, span * 0.31);
   viewer.scene.add(ilha.group, dragon, villain);
 
@@ -52,6 +54,8 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
   let drawn = false;
   let base = 0.2;
   let scrolled = 0;
+  // Depois que a pessoa mexe no controle, a rolagem não muda mais a abertura.
+  let chosen = false;
   const placed = new Map<HTMLElement, Point>();
   // Cada atalho fica no alto da própria construção, na ordem projetos, experiência, contato.
   const anchors = (["bunker", "tower", "house"] as const).map((id) => {
@@ -68,9 +72,12 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
   });
 
   const apply = () => {
-    ilha.setOpen(Math.max(base, scrolled));
+    const amount = Math.max(base, scrolled);
+    canvas.dataset.open = String(Math.round(amount * 100));
+    ilha.setOpen(amount);
     viewer.invalidate();
   };
+  viewer.onContext(on.context);
 
   viewer.onReality((next) => {
     ilha.setReality(next);
@@ -90,7 +97,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
 
     // Zefim dá voltas lentas; parado, fica pairando à esquerda.
     const angle = still ? -0.9 : -0.9 + Math.sin(time * 0.35) * 0.7;
-    dragon.position.set(center.x + Math.sin(angle) * span * 0.55, box.max.y + span * (0.05 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
+    dragon.position.set(center.x + Math.sin(angle) * span * 0.48, box.max.y + span * (0.035 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
     dragon.rotation.y = angle * -0.35 + 0.35;
     // Risco espia por baixo, do lado em que a rocha se abre.
     villain.position.set(center.x - span * 0.27, center.y - size.y * 0.24, center.z + span * 0.46);
@@ -142,7 +149,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
     });
     if (!drawn) {
       drawn = true;
-      requestAnimationFrame(ready);
+      requestAnimationFrame(on.ready);
     }
   });
 
@@ -157,8 +164,10 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
   }
 
   function onScroll() {
+    if (chosen) return;
     scrolled = Math.min(1, window.scrollY / Math.max(1, window.innerHeight * 0.8));
     apply();
+    on.opened(Math.round(Math.max(base, scrolled) * 100));
   }
 
   let downAt = 0;
@@ -187,6 +196,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, ready
 
   return {
     open(amount: number) {
+      chosen = true;
       base = amount;
       scrolled = 0;
       apply();

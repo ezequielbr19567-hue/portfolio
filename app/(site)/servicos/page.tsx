@@ -51,7 +51,7 @@ export default async function Services() {
             </p>
           </div>
           <Character3D label={t("Zefim, o dragão. Toque para chamar.", "Zefim the dragon. Tap to call it.")}>
-            <img src="/art/zefim.webp" alt="" width={600} height={372} />
+            <img src="/art/zefim.webp" alt="" width={555} height={363} />
           </Character3D>
         </section>
         {content ? (

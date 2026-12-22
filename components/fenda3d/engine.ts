@@ -10,6 +10,8 @@ export type Viewer = {
   invalidate(): void;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
+  /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
+  onContext(run: (lost: boolean) => void): void;
   dispose(): void;
 };
 
@@ -34,6 +36,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
 
   const frames: ((t: number, still: boolean) => void)[] = [];
   const realities: ((reality: Reality) => void)[] = [];
+  const contexts: ((lost: boolean) => void)[] = [];
   let request = 0, clock = 1.2, last = performance.now(), onScreen = true, alive = true;
 
   let drawn = false;
@@ -45,6 +48,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
     frames.forEach((run) => run(clock, still));
     renderer.render(scene, camera);
     drawn = true;
+    canvas.dataset.drawn = String(canvas.width);
     canvas.dataset.frames = String(Number(canvas.dataset.frames ?? 0) + 1);
     if (!still) schedule();
   }
@@ -66,10 +70,21 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
+    // Mudar o tamanho apaga o canvas: vale mais um quadro, mesmo atrás da tela de carregamento.
+    drawn = false;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     schedule();
   }
+
+  const lost = () => contexts.forEach((run) => run(true));
+  const restored = () => {
+    drawn = false;
+    contexts.forEach((run) => run(false));
+    schedule();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextrestored", restored);
 
   const sizes = new ResizeObserver(resize);
   sizes.observe(canvas);
@@ -83,6 +98,9 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
   intro.observe(document.documentElement, { attributes: true, attributeFilter: ["data-intro"] });
   document.addEventListener("visibilitychange", schedule);
   window.addEventListener("fenda:reality", relight);
+  // Primeiro quadro já no tamanho certo e com a luz da realidade em que a página abriu.
+  resize();
+  relight();
 
   return {
     scene,
@@ -98,8 +116,13 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
       run(parseReality(document.documentElement.dataset.reality));
       relight();
     },
+    onContext(run) {
+      contexts.push(run);
+    },
     dispose() {
       alive = false;
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
       cancelAnimationFrame(request);
       sizes.disconnect();
       views.disconnect();

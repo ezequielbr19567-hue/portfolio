@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Language, PriceItem } from "@/config/portfolio";
 import { orderText, sumPrices, totalText } from "@/lib/estimate";
 import { text } from "@/lib/i18n";
+import { isStill } from "@/lib/motion";
 import { cleanDescription, featureLabel } from "@/lib/pageContent";
 import Maquette3D from "../fenda3d/Maquette3D";
 import { planFor, styleFor, type Style } from "../fenda3d/maquetteData";
@@ -24,6 +25,8 @@ export default function Prices({ language, prices }: { language: Language; price
   const [shown, setShown] = useState(0);
   const [wanted, setWanted] = useState<Style>("studs");
   const [notice, setNotice] = useState("");
+  const [no3d, setNo3d] = useState(false);
+  const view = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -48,6 +51,13 @@ export default function Prices({ language, prices }: { language: Language; price
     } catch {
       /* navegação privada */
     }
+  }
+
+  /** No celular a maquete fica acima da lista: leva a pessoa até ela. */
+  function see(index: number) {
+    setShown(index);
+    const box = view.current?.getBoundingClientRect();
+    if (box && (box.top < 0 || box.bottom > window.innerHeight)) view.current?.scrollIntoView({ block: "start", behavior: isStill() ? "auto" : "smooth" });
   }
 
   const chosen = prices.filter((_, index) => picked.includes(keys[index]));
@@ -84,47 +94,59 @@ export default function Prices({ language, prices }: { language: Language; price
                     <input type="checkbox" checked={chosenNow} onChange={() => toggle(keys[index], index)} />
                     {t("Adicionar ao pedido", "Add to order")}
                   </label>
-                  <button type="button" className="btn" aria-pressed={shown === index} onClick={() => setShown(index)}>
-                    {t("Ver maquete", "See model")}
-                  </button>
+                  {!no3d && (
+                    <button type="button" className="btn" aria-pressed={shown === index} onClick={() => see(index)}>
+                      {t("Ver maquete", "See model")}
+                    </button>
+                  )}
                 </div>
               </li>
             );
           })}
         </ul>
-        <aside className="builder-panel">
-          <Maquette3D language={language} {...plan} style={style} label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`} />
-          <p className="builder-caption">{currentName}. {t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}</p>
-          {styles.length > 0 && (
-            <div className="builder-styles" role="group" aria-label={t("Estilo do mapa", "Map style")}>
-              {styles.map((option) => (
-                <button key={option} type="button" className="toggle" aria-pressed={style === option} onClick={() => setWanted(option)}>
-                  {STYLE_NAMES[option][language]}
+        <div className="builder-panel">
+          <div className="builder-view" ref={view}>
+            <Maquette3D
+              language={language}
+              {...plan}
+              style={style}
+              label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`}
+              caption={`${currentName}. ${t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}`}
+              onFallback={() => setNo3d(true)}
+            />
+            {!no3d && styles.length > 0 && (
+              <div className="builder-styles" role="group" aria-label={t("Estilo do mapa", "Map style")}>
+                {styles.map((option) => (
+                  <button key={option} type="button" className="toggle" aria-pressed={style === option} onClick={() => setWanted(option)}>
+                    {STYLE_NAMES[option][language]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="builder-summary">
+            <p className="builder-total" aria-live="polite">
+              {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package ticked yet.")}
+            </p>
+            {message && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() =>
+                    navigator.clipboard.writeText(message).then(
+                      () => setNotice(t("Pedido copiado. Cole no Discord.", "Order copied. Paste it on Discord.")),
+                      () => setNotice(message),
+                    )
+                  }
+                >
+                  {t("Copiar pedido", "Copy order")}
                 </button>
-              ))}
-            </div>
-          )}
-          <p className="builder-total" aria-live="polite">
-            {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package ticked yet.")}
-          </p>
-          {message && (
-            <>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() =>
-                  navigator.clipboard.writeText(message).then(
-                    () => setNotice(t("Pedido copiado. Cole no Discord.", "Order copied. Paste it on Discord.")),
-                    () => setNotice(message),
-                  )
-                }
-              >
-                {t("Copiar pedido", "Copy order")}
-              </button>
-              <p role="status" className="builder-notice">{notice}</p>
-            </>
-          )}
-        </aside>
+                <p role="status" className="builder-notice">{notice}</p>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </section>
   );

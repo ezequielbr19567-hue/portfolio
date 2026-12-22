@@ -122,9 +122,17 @@ function load(file,mocks={}){
  assert.deepEqual(parsePrice('R$ 1.500 ou 30.000 Robux'),{brl:1500,robux:30000,from:false});
  assert.deepEqual(parsePrice('Negociamos no DM.'),{brl:null,robux:null,from:false});
  const s=sumPrices(['R$ 80 ou 2500 Robux.','R$ 250+ ou 10000+ Robux.','Negociamos no DM.']);
- assert.deepEqual(s,{brl:330,robux:12500,from:true,open:1});
- assert.deepEqual(sumPrices([]),{brl:0,robux:0,from:false,open:0});
+ assert.deepEqual([s.brl,s.robux,s.from,s.open],[330,12500,true,1]);
+ assert.deepEqual([sumPrices([]).brl,sumPrices([]).robux,sumPrices([]).open],[0,0,0]);
  const msg=orderText('pt',['Mapas pequenos.','Sistemas'],sumPrices(['R$ 80 ou 2500 Robux.','Negociamos no DM.']));
  assert.ok(msg.includes('Mapas pequenos')&&msg.includes('R$ 80')&&msg.includes('2.500 Robux')&&/combinar/.test(msg),msg);}
+ // achados da revisão: moedas que não cobrem todos os pacotes e formatos comuns do painel
+ {const {parsePrice,sumPrices,totalText}=load('lib/estimate.ts');const total=list=>totalText('pt',sumPrices(list));
+ assert.equal(total(['R$ 80']),'R$ 80');assert.equal(total(['R$ 80 ou 2500 Robux','R$ 50']),'R$ 130');
+ assert.equal(total(['500 Robux','R$ 80 ou 2500 Robux']),'3.000 Robux');assert.equal(total(['R$ 80','500 Robux']),'R$ 80 + 500 Robux');
+ assert.equal(total(['R$ 80 ou 2500 Robux','Negociamos no DM']),'R$ 80 ou 2.500 Robux + itens a combinar');
+ assert.equal(parsePrice('2,500 Robux').robux,2500);assert.equal(parsePrice('R$ 1.500,00').brl,1500);assert.equal(parsePrice('R$ 80,00').brl,80);
+ assert.deepEqual(parsePrice('a partir de R$ 100'),{brl:100,robux:null,from:true});assert.deepEqual(parsePrice('R$ 80 a 150'),{brl:80,robux:null,from:true});
+ assert.equal(parsePrice('R$ 80 ou 2500 Robux.').from,false);}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

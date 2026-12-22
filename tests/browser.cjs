@@ -138,7 +138,7 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.setViewportSize({width:320,height:700});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=320),'sem rolagem lateral');
  await p.setViewportSize({width:1280,height:800});
  await p.getByLabel('Adicionar ao pedido').nth(0).check();await p.getByLabel('Adicionar ao pedido').nth(2).check();
- assert.match(await p.locator('.builder-total').innerText(),/a partir de R\$ \d+ ou [\d.]+ Robux/);
+ assert.match(await p.locator('.builder-total').innerText(),/a partir de R\$ 330$/);
  await p.reload();await hydrated(p);await p.locator('.builder-total strong').waitFor();assert.equal(await p.locator('.price.chosen').count(),2);
  await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
  await c.grantPermissions(['clipboard-read','clipboard-write']);await p.getByRole('button',{name:'Copiar pedido'}).click();await p.getByText('Pedido copiado.').waitFor();
@@ -204,6 +204,27 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const still=await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]);
  if(still[0]!=='auto'||still[1]!=='0s')fails.push('movimento desligado ainda anima rolagem ou atalho');await p.context().close();}
  assert.deepEqual(fails,[]);console.log('PASS verification fixes: video frame, touch pin over handle, motion off');}
+
+ // achados da revisão: abertura, ilha, abertura da fenda, maquete no celular
+ {const fails=[];const open=async(opts={},seen=true)=>{const c=await browser.newContext({locale:'pt-BR',...opts});if(seen)await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});return c.newPage()};
+ let p=await open({},false);await p.goto(base);await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Pular'}).focus();await p.waitForTimeout(4500);
+ if(!await p.locator('#intro').isVisible())fails.push('abertura fecha com o foco do teclado dentro dela');
+ else{await island(p);const [drawn,width]=await p.locator('.island-stage canvas').evaluate(e=>[e.dataset.drawn,String(e.width)]);if(drawn!==width)fails.push(`ilha em branco atrás da abertura (${drawn} de ${width})`);}
+ await p.context().close();
+ p=await open();await p.goto(base);await hydrated(p);await island(p);await p.getByLabel('Abrir a fenda').fill('80');await p.mouse.wheel(0,120);await p.waitForTimeout(400);await p.mouse.wheel(0,-120);await p.waitForTimeout(400);
+ const opened=await p.locator('.island-stage canvas').evaluate(e=>e.dataset.open);if(opened!=='80'||await p.getByLabel('Abrir a fenda').inputValue()!=='80')fails.push('rolar muda a escolha da fenda: '+opened);await p.context().close();
+ p=await open();await p.goto(base);await hydrated(p);await island(p);await p.evaluate(()=>window.scrollTo(0,500));await p.waitForTimeout(400);
+ if(Number(await p.getByLabel('Abrir a fenda').inputValue())<=20)fails.push('o controle não acompanha a abertura pela rolagem');await p.context().close();
+ p=await open({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await p.goto(base+'/servicos');await hydrated(p);
+ await p.getByRole('button',{name:'Ver maquete'}).nth(3).click();await p.waitForTimeout(900);
+ const view=await p.locator('.maquette canvas').boundingBox();if(!view||view.y+view.height<120||view.y>724)fails.push('ver maquete não mostra a maquete no celular');
+ await p.getByLabel('Adicionar ao pedido').nth(3).check();await p.getByLabel('Adicionar ao pedido').nth(3).scrollIntoViewIfNeeded();await p.waitForTimeout(400);
+ const sum=await p.locator('.builder-total').boundingBox();if(!sum||sum.y>844||sum.y+sum.height<0)fails.push('total fora da tela ao marcar no celular');await p.context().close();
+ p=await open();await p.goto(base);await hydrated(p);await island(p);
+ const lose=type=>p.locator('.island-stage canvas').evaluate((e,type)=>{window.lost??=(e.getContext('webgl2')||e.getContext('webgl')).getExtension('WEBGL_lose_context');window.lost[type]()},type);
+ await lose('loseContext');await p.locator('.island3d[data-state="fallback"]').waitFor({timeout:5000}).catch(()=>fails.push('perder o WebGL deixa a ilha em branco'));
+ await lose('restoreContext');await p.locator('.island3d[data-state="ready"]').waitFor({timeout:5000}).catch(()=>fails.push('o WebGL volta e a ilha não'));await p.context().close();
+ assert.deepEqual(fails,[]);console.log('PASS review 3D: intro focus and repaint, rift slider, mobile builder, context loss');}
 
  // === novas seções do site entram acima desta linha ===
 

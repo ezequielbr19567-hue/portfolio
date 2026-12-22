@@ -35,7 +35,7 @@ export default async function Home() {
       <a className="skip-link" href="/#projetos">{t("Ir para os projetos", "Skip to projects")}</a>
       <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
       <Intro language={language}>
-        <img src="/art/zefim.webp" alt="" width={600} height={372} />
+        <img src="/art/zefim.webp" alt="" width={555} height={363} />
       </Intro>
       <TopBar language={language} />
       <main>

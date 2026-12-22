@@ -1,399 +1,611 @@
+// Zefim: o dragão-pipa do desenho 2D em 3D. Espaço do modelo = o desenho de perfil (cabeça em +X, lado visível em +Z).
 import * as THREE from 'three';
-import { Build, Kit, P3, Reality, Ctx, clamp, hash, hex, mix, place, ramp, smooth, tubeRings } from '../shared-criaturas';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { sculpt, ell, smin, limb, snap, v3, clamp01, smooth, type Sdf, type Reality } from './shared';
 
-// ---- palette -------------------------------------------------------------
+type G = THREE.BufferGeometry;
+type Paint = string | ((p: THREE.Vector3, out: THREE.Color) => void);
+type Pointer = { x: number; y: number };
+
 const C = {
-  orange: 0xff7a1c, orangeHi: 0xff9a35, orangeLo: 0xe4500f, ember: 0xc22f14, red: 0xb3202a, amber: 0xffb52e, gold: 0xffcf5c,
-  violet: 0x6b3fb5, violetLo: 0x43247f, wood: 0xa8683a, woodHi: 0xd79a5c, bone: 0xffe9c4, ink: 0x2a1440, teal: 0x25c3b4, cream: 0xfff6e4,
+  orange: '#f8841d', deep: '#d8620c', light: '#ffb75a', red: '#ea4330', yellow: '#ffc62b', peach: '#ffa64d',
+  purple: '#7d3a94', ivory: '#fff1d6', white: '#fffaf3', lilac: '#e4d9f3', line: '#5c220c', blush: '#ff4f55', teal: '#17897f',
 };
+const col = (s: string) => new THREE.Color(s);
+const WHITE_UV: [number, number] = [0.5, 0.975];
 
-// ---- animated spine: tail tip -> neck top -> frames shared by every skinned part ------------
-const RINGS = 36, STRING = 26, LEGS = 4;
-const FR = RINGS + STRING + LEGS;
-const SPINE: P3[] = [
-  [1.75, 0.62, -2.25], [1.4, 0.06, -2.15], [0.8, -0.32, -1.78], [0.2, -0.34, -1.2], [0, -0.14, -0.55],
-  [0, 0.1, 0.02], [0, 0.4, 0.5], [0.02, 0.93, 0.78], [-0.1, 1.45, 0.62], [-0.1, 1.9, 0.44], [0, 2.24, 0.74],
-];
-const radius = (s: number) => {
-  // hand-tuned profile: whip tail, haunch, tucked waist, deep chest, swan neck
-  const k: [number, number][] = [[0, 0.035], [0.1, 0.075], [0.22, 0.15], [0.33, 0.29], [0.41, 0.375], [0.49, 0.335], [0.57, 0.4], [0.64, 0.37], [0.71, 0.255], [0.79, 0.17], [0.9, 0.135], [1, 0.17]];
-  for (let i = 1; i < k.length; i++) if (s <= k[i][0]) { const w = (s - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * w * w * (3 - 2 * w); }
-  return 0.19;
-};
-
-/** Vertices bound to one frame each: position = c + side*x + up*y + forward*z. */
-class Skin {
-  build = new Build();
-  frame: number[] = [];
-  bind(from: number, frame: number | ((i: number) => number)) {
-    for (let i = from; i < this.build.pos.length / 3; i++) this.frame[i] = typeof frame === 'number' ? frame : frame(i);
+/** Deixa a geometria pronta para fundir: position, normal, color, uv, aGlow. */
+function dress(geo: G, paint: Paint, glow = 0, uv: [number, number] | null = WHITE_UV): G {
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  const pos = geo.attributes.position, n = pos.count;
+  const c = new Float32Array(n * 3), p = v3(0, 0, 0), k = typeof paint === 'string' ? col(paint) : new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    if (typeof paint !== 'string') paint(p.fromBufferAttribute(pos, i), k);
+    k.toArray(c, i * 3);
   }
-  part(frame: number, fn: (b: Build) => void) { const n = this.build.pos.length / 3; fn(this.build); this.bind(n, frame); }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  geo.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
+  if (uv) { const a = new Float32Array(n * 2); for (let i = 0; i < n; i++) a.set(uv, i * 2); geo.setAttribute('uv', new THREE.BufferAttribute(a, 2)); }
+  if (!geo.index) geo.setIndex(Array.from({ length: n }, (_, i) => i));
+  return geo;
+}
+function fuse(list: G[]): G {
+  const g = mergeGeometries(list, false);
+  if (!g) throw new Error('fusão falhou');
+  list.forEach((x) => x.dispose());
+  return g;
+}
+const ball = (r: number, x: number, y: number, z: number, w = 8, h = 6) => new THREE.SphereGeometry(r, w, h).translate(x, y, z);
+const oval = (rx: number, ry: number, rz: number, m: THREE.Matrix4, w = 14, h = 10) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz).applyMatrix4(m);
+
+/** Tubo de raio variável sobre uma curva, com pontas redondas. */
+function pipe(pts: THREE.Vector3[], r: (u: number) => number, seg: number, sides: number, paint: Paint, glow = 0): G {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), fr = curve.computeFrenetFrames(seg, false);
+  const P: number[] = [], N: number[] = [], I: number[] = [], q = v3(0, 0, 0), n = v3(0, 0, 0);
+  for (let i = 0; i <= seg; i++) {
+    curve.getPointAt(i / seg, q);
+    for (let j = 0; j < sides; j++) {
+      const a = (j / sides) * Math.PI * 2;
+      n.copy(fr.normals[i]).multiplyScalar(Math.cos(a)).addScaledVector(fr.binormals[i], Math.sin(a));
+      P.push(q.x + n.x * r(i / seg), q.y + n.y * r(i / seg), q.z + n.z * r(i / seg)); N.push(n.x, n.y, n.z);
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < sides; j++) {
+    const a = i * sides + j, b = i * sides + ((j + 1) % sides);
+    I.push(a, b, a + sides, b, b + sides, a + sides);
+  }
+  for (const e of [0, 1]) {
+    const k = P.length / 3, T = fr.tangents[e * seg], s = e ? 1 : -1, rr = r(e);
+    curve.getPointAt(e, q);
+    P.push(q.x + T.x * s * rr, q.y + T.y * s * rr, q.z + T.z * s * rr); N.push(T.x * s, T.y * s, T.z * s);
+    for (let j = 0; j < sides; j++) { const a = e * seg * sides + j, b = e * seg * sides + ((j + 1) % sides); if (e) I.push(a, b, k); else I.push(b, a, k); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  g.setIndex(I);
+  return dress(g, paint, glow);
 }
 
-function body(): Skin {
-  const sk = new Skin(), b = sk.build, M = 10;
-  const ring = (i: number, j: number): P3 => {
-    const s = i / (RINGS - 1), r = radius(s), w = Math.PI / 2 + (j / M) * Math.PI * 2;
-    const up = Math.sin(w), side = Math.cos(w);
-    const wide = 1 + 0.12 * smooth(0.52, 0.6, s) * (1 - smooth(0.62, 0.7, s)) + 0.1 * smooth(0.34, 0.41, s) * (1 - smooth(0.42, 0.5, s));
-    return [side * r * wide * (up < -0.2 ? 0.86 : 1), up * r * (up > 0.9 ? 1.12 : 1), 0];
+// ---------- material de pelúcia: céu, vazio e planta ----------
+function material(uMode: { value: number }, map: THREE.Texture | null, rough: number, rim: number, side: THREE.Side = THREE.FrontSide) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: rough, metalness: 0, side });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uMode = uMode;
+    s.uniforms.uRim = { value: rim };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlow; varying vec3 vObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; vObj = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGlow; varying vec3 vObj; uniform float uMode, uRim;')
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>
+        #ifdef USE_MAP
+          float ink3(vec2 uv) { return dot(texture2D(map, uv).rgb, vec3(.3,.59,.11)); }
+        #endif`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 paint = diffuseColor.rgb; float lum = dot(paint, vec3(.3,.59,.11));
+        if (uMode > 1.5) diffuseColor.rgb = vec3(.006,.040,.130);
+        else if (uMode > .5) diffuseColor.rgb = paint * vec3(.66,.52,.72);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float f = 1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), fres = f * f * sqrt(f);
+          if (uMode > 1.5) {
+            
+            #ifdef USE_MAP
+              vec2 dx = dFdx(vMapUv) * .8, dy = dFdy(vMapUv) * .8;
+              float edge = smoothstep(.03, .2, length(vec2(ink3(vMapUv + dx) - ink3(vMapUv - dx), ink3(vMapUv + dy) - ink3(vMapUv - dy))));
+            #else
+              float edge = 0.;
+            #endif
+            float c = vObj.x * 4.5, g = abs(fract(c) - .5) / max(fwidth(c), 1e-4);
+            float iso = (1. - smoothstep(.4, 1.5, g)) * .28 * (1. - smoothstep(.06, .16, fwidth(c)));
+            float ink = max(max(smoothstep(.22, .55, fres), edge * .9), max(iso, step(.6, vGlow) * .7));
+            totalEmissiveRadiance += vec3(.52,.78,1.) * ink * .85;
+          } else if (uMode > .5) totalEmissiveRadiance += paint * (.20 + vGlow) + vec3(.50,.32,1.) * fres * .7 * uRim;
+          else totalEmissiveRadiance += paint * (.09 + min(vGlow, .5) * .8) + (paint * .6 + vec3(.20,.14,.10)) * fres * .5 * uRim;
+        }`);
   };
-  const push = (j: number, ij: [number, number][], paint: THREE.Color[]) => {
-    const n = b.pos.length / 3, k = 1 + (hash(n, 1.3) - 0.5) * 0.09;
-    ij.forEach(([i, jj], q) => {
-      const p = ring(i, jj), c = paint[q];
-      b.pos.push(...p); b.col.push(c.r * k, c.g * k, c.b * k); b.glow.push(Math.min(j, 9 - j) > 3 ? 0.16 : 0.05, 0.12);
-      sk.frame[n + q] = i;
-    });
+  m.customProgramCacheKey = () => 'zefim-plush';
+  return m;
+}
+
+function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+  const el = document.createElement('canvas');
+  el.width = w; el.height = h;
+  const ctx = el.getContext('2d');
+  if (!ctx) throw new Error('sem canvas 2d');
+  draw(ctx);
+  const t = new THREE.CanvasTexture(el);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+// ---------- corpo em S ----------
+const SPINE = ([[1.34, 1.02, 0], [1.02, 0.6, 0], [0.86, 0.04, 0], [0.4, -0.34, 0], [-0.2, -0.21, 0], [-0.78, 0.22, 0.03],
+  [-1.3, 0.3, 0.17], [-1.62, -0.14, 0.35], [-1.76, -0.66, 0.52], [-2.1, -0.88, 0.68], [-2.42, -0.64, 0.78]] as const).map((p) => v3(p[0], p[1], p[2]));
+const RAD = [0.26, 0.28, 0.37, 0.43, 0.37, 0.29, 0.235, 0.19, 0.145, 0.1, 0.05];
+const RINGS = 48, SIDES = 18;
+
+function spine() {
+  const curve = new THREE.CatmullRomCurve3(SPINE, false, 'centripetal');
+  const radius = (t: number) => { const f = t * (RAD.length - 1), i = Math.min(RAD.length - 2, Math.floor(f)); return THREE.MathUtils.lerp(RAD[i], RAD[i + 1], f - i); };
+  const at = (t: number) => {
+    const c = curve.getPoint(t), T = curve.getTangent(t).normalize();
+    const S = v3(0, 0, 1).addScaledVector(T, -T.z).normalize(), U = v3(0, 0, 0).crossVectors(T, S);
+    return { c, T, S, U, r: radius(t) };
   };
-  const colour = (i: number, j: number, face: number): THREE.Color => {
-    const s = i / (RINGS - 1);
-    const lane = Math.min(face, M - 1 - face); // 0 = back, 4 = throat/underside
-    const back = ramp([[0, C.violet], [0.12, C.red], [0.3, C.orangeLo], [0.6, C.orangeLo], [1, C.orange]], s).clone();
-    const flank = ramp([[0, C.violet], [0.14, C.ember], [0.3, C.orange], [0.7, C.orange], [1, C.orangeHi]], s).clone();
-    if (lane === 0) return back;
-    if (lane === 1) return back.lerp(flank, 0.65);
-    if (lane === 4) return flank.lerp(hex(C.orangeLo), 0.25);
-    return lane === 3 ? flank.lerp(hex(C.orangeLo), 0.22) : flank.lerp(hex(C.orangeHi), 0.3 * (j % 2));
-  };
-  for (let i = 0; i < RINGS - 1; i++) for (let j = 0; j < M; j++) {
-    const k = (j + 1) % M, even = i % 2 === 0;
-    const a: [number, number] = [i, j], q: [number, number] = [i, k], c: [number, number] = [i + 1, k], d: [number, number] = [i + 1, j];
-    const cc = (x: [number, number]) => colour(x[0], x[1], j);
-    if (j === 4 || j === 5) {
-      // belly: a chain of small kite scales, tip to tip along the midline
-      const sc = ramp([[0, C.violet], [0.16, C.ember], [0.36, 0xffa432], [1, 0xffb23e]], i / (RINGS - 1)).clone();
-      const tri = (v: [number, number][], scale: boolean) => push(j, v, v.map((x) => (scale ? sc : cc(x))));
-      if ((j === 4) === even) { tri([a, q, d], j !== 4); tri([q, c, d], j === 4); }
-      else { tri([a, q, c], j === 4); tri([a, c, d], j !== 4); }
-    } else if ((i + j) % 2) { push(j, [a, q, c], [cc(a), cc(q), cc(c)]); push(j, [a, c, d], [cc(a), cc(c), cc(d)]); }
-    else { push(j, [a, q, d], [cc(a), cc(q), cc(d)]); push(j, [q, c, d], [cc(q), cc(c), cc(d)]); }
-  }
-  // kite-shaped dorsal plates
-  for (let i = 5; i < RINGS - 2; i += 2) {
-    const s = i / (RINGS - 1), r = radius(s), h = 0.1 + 0.22 * Math.sin(Math.PI * clamp((s - 0.08) / 0.95)) , tone = (i >> 1) % 3;
-    const col = [C.red, C.violet, C.amber][tone], lo = [0x7d1522, C.violetLo, C.orangeLo][tone];
-    sk.part(i, (g) => {
-      const y = r * 1.02, w = 0.045, l = 0.13;
-      const top: P3 = [0, y + h, -l * 1.1], f: P3 = [0, y - 0.02, l], bk: P3 = [0, y - 0.02, -l], L: P3 = [-w, y + h * 0.34, -l * 0.25], R: P3 = [w, y + h * 0.34, -l * 0.25];
-      const p = (_x: number, yy: number) => mix(lo, col, (yy - y) / h * 1.4);
-      g.tri(f, L, top, p, 0, 0.35).tri(top, L, bk, p, 0, 0.35).tri(f, top, R, p, 0, 0.35).tri(top, bk, R, p, 0, 0.35);
-    });
-  }
-  // kite string with bows
-  const cord = 0.016;
-  for (let i = 0; i < STRING - 1; i++) {
-    const A = i === 0 ? 0 : RINGS + i - 1, B = RINGS + i;
-    for (let j = 0; j < 3; j++) {
-      const w0 = (j / 3) * Math.PI * 2, w1 = ((j + 1) / 3) * Math.PI * 2, n = b.pos.length / 3;
-      const p0: P3 = [Math.cos(w0) * cord, Math.sin(w0) * cord, 0], p1: P3 = [Math.cos(w1) * cord, Math.sin(w1) * cord, 0];
-      b.tri(p0, p1, p1, C.bone, 0, 0.5).tri(p0, p1, p0, C.bone, 0, 0.5);
-      [A, A, B, A, B, B].forEach((f, q) => (sk.frame[n + q] = f));
+  const len: number[] = [0];
+  for (let i = 1; i <= RINGS; i++) len.push(len[i - 1] + curve.getPoint(i / RINGS).distanceTo(curve.getPoint((i - 1) / RINGS)));
+  return { at, radius, len, total: len[RINGS] };
+}
+type Spine = ReturnType<typeof spine>;
+
+function bodyTexture(sp: Spine) {
+  return canvas(1024, 256, (c) => {
+    const H = 256, span = 230.4, y = (frac: number) => H - frac * span;
+    const g = c.createLinearGradient(0, y(0), 0, y(1));
+    g.addColorStop(0, C.deep); g.addColorStop(0.2, '#ee7614'); g.addColorStop(0.38, C.orange); g.addColorStop(0.62, C.orange); g.addColorStop(0.8, '#ee7614'); g.addColorStop(1, C.deep);
+    c.fillStyle = g; c.fillRect(0, 0, 1024, H);
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 1024, 16);
+    // losangos nas costas, menores conforme o corpo afina
+    c.fillStyle = C.light; c.strokeStyle = C.light; c.lineJoin = 'round'; c.lineWidth = 5;
+    for (let s = 0.55; s < sp.total - 0.12;) {
+      let i = 1; while (i < RINGS && sp.len[i] < s) i++;
+      const t = (i - 1 + (s - sp.len[i - 1]) / (sp.len[i] - sp.len[i - 1])) / RINGS, r = sp.radius(t);
+      const x = (s / sp.total) * 1024, w = (r * 0.36 / sp.total) * 1024;
+      for (const side of [0.66, 0.34]) {
+        c.beginPath(); c.moveTo(x - w, y(side)); c.lineTo(x, y(side + 0.048)); c.lineTo(x + w, y(side)); c.lineTo(x, y(side - 0.048)); c.closePath(); c.fill(); c.stroke();
+      }
+      s += r * 0.9 + 0.02;
     }
-  }
-  const bows: [number, number, number, number][] = [[3, C.amber, 0xe08a10, 1.05], [8, C.red, 0x7d1522, 1], [13, C.violet, C.violetLo, 0.92], [18, C.amber, 0xe08a10, 0.82], [23, C.red, 0x7d1522, 0.72]];
-  for (const [i, hi, lo, z] of bows) sk.part(RINGS + i, (g) => {
-    for (const d of [-1, 1]) {
-      const tip = 0.36 * z * d, a: P3 = [0, 0, 0], u: P3 = [tip, 0.19 * z, 0.03], l: P3 = [tip * 0.92, -0.17 * z, -0.03], m: P3 = [tip * 0.72, 0.01, 0.075 * z], m2: P3 = [tip * 0.72, 0.01, -0.075 * z];
-      g.tri(a, u, m, hi, 0, 0.5).tri(a, m, l, lo, 0, 0.5).tri(u, l, m, hi, 0, 0.5).tri(a, u, m2, lo, 0, 0.5).tri(a, m2, l, hi, 0, 0.5).tri(u, l, m2, lo, 0, 0.5);
-    }
-    g.geo(new THREE.OctahedronGeometry(0.055 * z), C.bone, undefined, 0, 0.5);
   });
-  // legs: rounded thigh, slim shin, broad paw with three claws
-  for (let q = 0; q < LEGS; q++) {
-    const hind = q > 1, d = q % 2 ? 1 : -1;
-    sk.part(RINGS + STRING + q, (g) => {
-      const path: P3[] = hind
-        ? [[d * -0.1, 0.16, 0.02], [d * 0.06, 0.04, 0.06], [d * 0.14, -0.16, 0.1], [d * 0.15, -0.36, 0.02], [d * 0.14, -0.52, -0.1], [d * 0.14, -0.63, -0.1], [d * 0.14, -0.7, -0.02]]
-        : [[d * -0.1, 0.12, 0], [d * 0.05, 0.02, 0.0], [d * 0.11, -0.16, -0.02], [d * 0.12, -0.32, 0.03], [d * 0.12, -0.45, 0.12], [d * 0.12, -0.54, 0.16], [d * 0.12, -0.6, 0.24]];
-      const r = hind ? [0.16, 0.27, 0.25, 0.165, 0.11, 0.115, 0.1] : [0.12, 0.19, 0.175, 0.125, 0.092, 0.1, 0.09];
-      g.loft(tubeRings(path, r, 8), (_x, y) => ramp([[0, C.ember], [0.35, C.orangeLo], [0.75, C.orange], [1, C.orange]], (y + 0.7) / 0.85), { night: 0.1 });
-      const e = path[path.length - 1];
-      // paw
-      const pw = hind ? 0.155 : 0.135, px = e[0], py = e[1], pz = e[2];
-      const sec = (z: number, w: number, h: number, y: number): P3[] => [[px - w, y - h * 0.55, z], [px - w * 1.02, y, z], [px - w * 0.55, y + h, z], [px + w * 0.55, y + h, z], [px + w * 1.02, y, z], [px + w, y - h * 0.55, z]];
-      g.loft([sec(pz - 0.12, pw * 0.7, 0.08, py), sec(pz, pw, 0.12, py), sec(pz + 0.14, pw * 1.12, 0.1, py - 0.02), sec(pz + 0.24, pw * 0.95, 0.055, py - 0.035)], (_x, _y, z) => mix(C.ember, C.red, (z - pz) * 3), { night: 0.1 });
-      for (const o of [-1, 0, 1]) {
-        const cx = px + o * pw * 0.68, cz = pz + 0.2 - Math.abs(o) * 0.02, y = py - 0.03, t: P3 = [cx, y - 0.055, cz + 0.15];
-        const A: P3 = [cx - 0.04, y - 0.03, cz], B: P3 = [cx, y + 0.045, cz], D: P3 = [cx + 0.04, y - 0.03, cz];
-        g.tri(A, B, t, C.bone, 0, 0.3).tri(B, D, t, C.bone, 0, 0.3).tri(D, A, t, C.bone, 0, 0.3);
+}
+
+/** Corpo, patinhas e espinhos numa malha só; aS = posição ao longo da cauda, para a ondulação. */
+function bodyGeometry(sp: Spine): { geo: G; aS: Float32Array } {
+  const P: number[] = [], N: number[] = [], UV: number[] = [], I: number[] = [], S: number[] = [];
+  const rings: { c: THREE.Vector3; T: THREE.Vector3; S: THREE.Vector3; U: THREE.Vector3; r: number; s: number; tilt: number }[] = [];
+  for (let i = 0; i <= RINGS; i++) rings.push({ ...sp.at(i / RINGS), s: sp.len[i] / sp.total, tilt: 0 });
+  const end = rings[RINGS];
+  for (const a of [0.45, 0.95, 1.4]) rings.push({ ...end, c: end.c.clone().addScaledVector(end.T, Math.sin(a) * end.r), r: end.r * Math.cos(a), tilt: a });
+  const n = v3(0, 0, 0);
+  for (const g of rings) for (let j = 0; j <= SIDES; j++) {
+    const a = (j / SIDES) * Math.PI * 2 - Math.PI;
+    n.copy(g.U).multiplyScalar(Math.cos(a)).addScaledVector(g.S, Math.sin(a));
+    P.push(g.c.x + n.x * g.r, g.c.y + n.y * g.r, g.c.z + n.z * g.r);
+    n.multiplyScalar(Math.cos(g.tilt)).addScaledVector(g.T, Math.sin(g.tilt));
+    N.push(n.x, n.y, n.z);
+    UV.push(g.s, (j / SIDES) * 0.9); S.push(g.s);
+  }
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < SIDES; j++) {
+    const a = i * (SIDES + 1) + j, b = a + 1, c = a + SIDES + 1, d = c + 1;
+    I.push(a, c, b, b, c, d);
+  }
+  const tube = new THREE.BufferGeometry();
+  tube.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  tube.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  tube.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  tube.setIndex(I);
+  dress(tube, '#ffffff', 0, null);
+
+  const parts: G[] = [tube];
+  const add = (g: G, s: number) => { parts.push(g); for (let i = 0; i < g.attributes.position.count; i++) S.push(s); };
+
+  // espinhos vermelhos arredondados, inclinados para trás
+  const prof = [[0.001, -0.3], [0.5, -0.05], [0.47, 0.25], [0.3, 0.62], [0.13, 0.92], [0.001, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+  for (let k = 0; k < 10; k++) {
+    const t = 0.43 + k * 0.057, f = sp.at(t), h = 0.12 + f.r * 0.72;
+    const dir = f.U.clone().addScaledVector(f.T, 0.4).normalize(), x = v3(0, 0, 0).crossVectors(dir, f.S).normalize();
+    const m = new THREE.Matrix4().makeBasis(x, dir, v3(0, 0, 0).crossVectors(x, dir)).setPosition(f.c.clone().addScaledVector(f.U, f.r * 0.9));
+    const g = new THREE.LatheGeometry(prof, 6).scale(h * 0.85, h, h * 0.42), a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) { const y = Math.max(0, a.getY(i)); a.setX(i, a.getX(i) - (y * y * 0.3) / h); }
+    g.computeVertexNormals(); g.applyMatrix4(m);
+    let i = 1; while (i < RINGS && i / RINGS < t) i++;
+    add(dress(g, C.red, 0.08), sp.len[i] / sp.total);
+  }
+
+  // patinhas curtas
+  const paw: Sdf = (() => { const a = limb([-0.02, 0.14, 0], [0.04, -0.17, 0], 0.17, 0.12), b = ell(0.09, -0.22, 0, 0.19, 0.12, 0.155); return (x, y, z) => smin(a(x, y, z), b(x, y, z), 0.09); })();
+  const base = dress(sculpt(paw, [-0.3, -0.46, -0.28], [0.42, 0.42, 0.28], 0.07), C.orange);
+  const toes = [-0.075, 0, 0.075].map((z) => dress(ball(0.047, 0.25 - Math.abs(z) * 0.35, -0.245, z, 6, 4), C.ivory, 0.05));
+  const whole = fuse([base, ...toes]);
+  for (const [x, y, z, s, rz] of [[0.78, -0.4, 0.27, 1.02, 0.75], [0.86, -0.36, -0.25, 1, 0.95], [-0.42, -0.3, 0.27, 1.08, -0.95], [-0.32, -0.32, -0.25, 1, -0.8]]) {
+    add(whole.clone().applyMatrix4(new THREE.Matrix4().compose(v3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-z * 0.5, 0, rz)), v3(s, s, s))), 0.2);
+  }
+  whole.dispose();
+  return { geo: fuse(parts), aS: Float32Array.from(S) };
+}
+
+// ---------- cabeça ----------
+const EYE_Y = 0.13;
+function headSdf(): Sdf {
+  const skull = ell(-0.02, 0.07, 0, 0.55, 0.52, 0.57), muzzle = ell(0.4, -0.15, 0, 0.36, 0.23, 0.3), nose = ell(0.64, -0.09, 0, 0.2, 0.17, 0.235);
+  const cl = ell(0.16, -0.14, 0.25, 0.25, 0.22, 0.24), cr = ell(0.16, -0.14, -0.25, 0.25, 0.22, 0.24);
+  return (x, y, z) => smin(smin(smin(skull(x, y, z), muzzle(x, y, z), 0.16), nose(x, y, z), 0.1), Math.min(cl(x, y, z), cr(x, y, z)), 0.12);
+}
+function eyeFrame(f: Sdf, side: number) {
+  const n = v3(0.9, 0.08, 0.45 * side).normalize(), p = snap(f, v3(0.47, EYE_Y, 0.262 * side), -0.012);
+  const x = v3(0, 1, 0).cross(n).normalize(), y = v3(0, 0, 0).crossVectors(n, x);
+  return { m: new THREE.Matrix4().makeBasis(x, y, n).setPosition(p) };
+}
+const arc = (m: THREE.Matrix4, rx: number, ry: number, z: number, a0: number, a1: number, dy = 0) =>
+  Array.from({ length: 7 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / 6; return v3(Math.cos(a) * rx, Math.sin(a) * ry + dy, z).applyMatrix4(m); });
+
+function headGeometry(f: Sdf): G {
+  const skinG = sculpt(f, [-0.66, -0.56, -0.68], [0.94, 0.68, 0.68], 0.08);
+  const orange = col(C.orange), deep = col('#e66a10'), light = col('#ff9a2e'), blush = col(C.blush);
+  const cheeks = [1, -1].map((s) => snap(f, v3(0.36, -0.13, 0.43 * s)));
+  const parts: G[] = [dress(skinG, (p, o) => {
+    o.copy(orange).lerp(deep, smooth(-0.22, -0.42, p.y)).lerp(light, smooth(0.45, 0.75, p.x) * smooth(-0.04, 0.09, p.y));
+    const d = Math.min(p.distanceTo(cheeks[0]), p.distanceTo(cheeks[1]));
+    o.lerp(blush, (1 - smooth(0.06, 0.16, d)) * 0.85);
+  })];
+  // sorriso
+  const mouth = ([[0.45, -0.15, 0.37], [0.54, -0.23, 0.32], [0.66, -0.265, 0.25], [0.77, -0.25, 0.15], [0.84, -0.235, 0]] as const).map((p) => v3(p[0], p[1], p[2]));
+  const full = [...mouth, ...mouth.slice(0, -1).reverse().map((p) => v3(p.x, p.y, -p.z))].map((p) => snap(f, p, 0.012));
+  const curve = new THREE.CatmullRomCurve3(full, false, 'centripetal');
+  const smile = curve.getPoints(28).map((p) => snap(f, p, 0.012));
+  parts.push(pipe(smile, (u) => 0.009 + 0.008 * Math.sin(Math.PI * u), 24, 5, C.line));
+  for (const s of [1, -1]) {
+    // narinas
+    parts.push(dress(oval(0.028, 0.036, 0.028, new THREE.Matrix4().setPosition(snap(f, v3(0.87, 0.0, 0.09 * s), -0.004)), 8, 6), '#a03c08'));
+    // sobrancelha
+    const e = eyeFrame(f, s);
+    const brow = arc(e.m, 0.13, 0.08, 0, 0.5, Math.PI - 0.5, 0.245).map((p) => snap(f, p, 0.015));
+    parts.push(pipe(brow, (u) => 0.012 + 0.016 * Math.sin(Math.PI * u), 10, 5, '#c4520a'));
+    // orelha em folha, miolo vermelho
+    const dir = v3(-0.5, 0.34, 0.8 * s).normalize(), front = v3(1, 0.1, 0.25 * s);
+    front.addScaledVector(dir, -front.dot(dir)).normalize();
+    const side = v3(0, 0, 0).crossVectors(dir, front);
+    const ear = (w: number, len: number, th: number, push: number, paint: string) => {
+      const g = new THREE.SphereGeometry(1, 8, 7);
+      const a = g.attributes.position;
+      for (let i = 0; i < a.count; i++) { const k = 1 - Math.max(0, a.getY(i)) * 0.7; a.setXYZ(i, a.getX(i) * w * k, a.getY(i) * len, a.getZ(i) * th * k); }
+      g.computeVertexNormals();
+      g.applyMatrix4(new THREE.Matrix4().makeBasis(side, dir, front).setPosition(v3(-0.19, 0.08, 0.46 * s).addScaledVector(dir, 0.2).addScaledVector(front, push)));
+      parts.push(dress(g, paint));
+    };
+    ear(0.175, 0.33, 0.075, 0, C.orange);
+    ear(0.115, 0.25, 0.05, 0.045, C.red);
+    // chifre de marfim curvado para trás
+    const horn = ([[0.0, 0.42, 0.2], [-0.05, 0.68, 0.27], [-0.18, 0.9, 0.33], [-0.4, 1.07, 0.37], [-0.66, 1.14, 0.38]] as const).map(([x, y, z]) => v3(x, y, z * s));
+    const ivory = col(C.ivory), amber = col('#f7a04a');
+    parts.push(pipe(horn, (u) => 0.125 * Math.pow(1 - u, 0.8) + 0.01, 14, 9, (p, o) => o.copy(amber).lerp(ivory, smooth(0.52, 0.76, p.y)), 0.04));
+  }
+  return fuse(parts);
+}
+
+/** Olho inteiro pintado numa textura: nada salta da silhueta e a íris pode acompanhar o ponteiro. */
+function eyeTexture() {
+  return canvas(256, 256, (c) => {
+    const blob = (x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill(); };
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 256, 256);
+    const iris = c.createLinearGradient(0, 30, 0, 236);
+    iris.addColorStop(0, '#3a1003'); iris.addColorStop(0.45, '#7a2c08'); iris.addColorStop(0.75, '#d8701a'); iris.addColorStop(1, '#ffb545');
+    blob(128, 132, 108, 112, '#3a1204'); blob(128, 132, 101, 105, iris);
+    blob(128, 126, 64, 72, '#150502');
+    blob(164, 82, 35, 38, '#ffffff'); blob(88, 184, 17, 18, '#ffffff');
+  });
+}
+const EYE = { rx: 0.172, ry: 0.212, rz: 0.075 };
+function eyesGeometry(f: Sdf): G {
+  const lashes = [1, -1].map((s) => pipe(arc(eyeFrame(f, s).m, 0.178, 0.218, 0.012, 0.1, Math.PI - 0.1), (u) => 0.008 + 0.016 * Math.sin(Math.PI * u), 14, 5, C.line));
+  return fuse([...lashes, ...[1, -1].map((s) => {
+    const g = new THREE.SphereGeometry(1, 22, 7, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), a = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < a.count; i++) uv.setXY(i, 0.5 + a.getX(i) * 0.6 - 0.045 * s, 0.5 + a.getY(i) * 0.6);
+    return dress(g.scale(EYE.rx, EYE.ry, EYE.rz).applyMatrix4(eyeFrame(f, s).m), '#ffffff', 0.25, null);
+  })]).translate(0, -EYE_Y, 0);
+}
+function lidGeometry(f: Sdf): G {
+  return fuse([1, -1].map((s) => pipe(arc(eyeFrame(f, s).m, 0.135, 0.1, 0.035, 0.15, Math.PI - 0.15, -0.04), (u) => 0.012 + 0.02 * Math.sin(Math.PI * u), 14, 6, C.line)));
+}
+
+// ---------- juba de nuvem ----------
+const MANE = v3(1.04, 0.74, 0);
+function maneGeometry(): G {
+  const e1 = v3(-0.8, 0.6, 0), e2 = v3(0, 0, 1), axis = v3(0.6, 0.8, 0);
+  const puffs: [THREE.Vector3, number][] = [];
+  const ring = (count: number, R: number, push: number, r: number, phase: number) => {
+    for (let i = 0; i < count; i++) {
+      const a = ((i + phase) / count) * Math.PI * 2, low = (1 - Math.cos(a)) / 2;
+      const c = e1.clone().multiplyScalar(Math.cos(a) * R).addScaledVector(e2, Math.sin(a) * R).addScaledVector(axis, push);
+      puffs.push([c, r * (0.86 + 0.3 * low + (i % 2) * 0.09)]);
+    }
+  };
+  ring(10, 0.53, 0.0, 0.215, 0);
+  ring(8, 0.37, -0.19, 0.21, 0.5);
+  for (const [x, y, z, r] of [[-0.56, 0.42, 0.2, 0.25], [-0.58, 0.4, -0.22, 0.24], [-0.36, 0.0, 0.42, 0.22], [0.36, -0.42, 0.16, 0.24], [0.1, -0.52, -0.02, 0.22], [0.4, -0.38, -0.2, 0.22]]) puffs.push([v3(x, y, z), r]);
+  const balls = puffs.map(([c, r]) => ell(c.x, c.y, c.z, r, r, r));
+  const f: Sdf = (x, y, z) => { let d = balls[0](x, y, z); for (let i = 1; i < balls.length; i++) d = smin(d, balls[i](x, y, z), 0.028); return d; };
+  const white = col(C.white), lilac = col(C.lilac);
+  return dress(sculpt(f, [-0.88, -0.92, -0.92], [0.8, 0.8, 0.92], 0.09), (p, o) => o.copy(lilac).lerp(white, smooth(-0.55, 0.05, p.y)), 0.07);
+}
+
+// ---------- asas de pipa (coordenadas do próprio desenho 2D) ----------
+const BOX = { x: 20, y: 40, w: 580, h: 370 };
+const wx = (px: number) => (px - 566) / 232, wy = (py: number) => (372 - py) / 232;
+const wuv = (px: number, py: number): [number, number] => [(px - BOX.x) / BOX.w, 1 - (py - BOX.y) / BOX.h];
+type P2 = [number, number];
+// bordo de ataque e recortes: [ponto de controle, fim]
+const LEAD: [P2, P2][] = [[[565, 270], [515, 200]], [[440, 95], [330, 70]], [[200, 48], [46, 108]]];
+const TRAIL: [P2, P2][] = [[[14, 180], [52, 242]], [[78, 278], [118, 262]], [[82, 322], [140, 356]], [[196, 382], [240, 326]], [[268, 380], [346, 352]], [[372, 410], [430, 372]], [[505, 398], [566, 372]]];
+const HOLES: P2[][] = [[[224, 141], [318, 116], [446, 208]], [[283, 255], [346, 228], [456, 284]]];
+const FRAMES: P2[][] = [[[180, 144], [320, 98], [484, 233]], [[246, 263], [346, 211], [501, 298]]];
+
+function wingTexture() {
+  return canvas(BOX.w, BOX.h, (c) => {
+    c.translate(-BOX.x, -BOX.y);
+    const fill = (color: string, path: () => void) => { c.fillStyle = color; c.beginPath(); path(); c.closePath(); c.fill(); };
+    const all = () => c.rect(BOX.x, BOX.y, BOX.w, BOX.h);
+    fill(C.yellow, all);
+    const lower = () => { c.moveTo(0, 248); c.bezierCurveTo(230, 168, 420, 225, 580, 372); c.lineTo(600, 430); c.lineTo(0, 430); };
+    fill(C.peach, lower);
+    // faixas da ponta: roxo por fora, vermelho por dentro
+    fill(C.red, () => { c.moveTo(0, 0); c.lineTo(175, 0); c.quadraticCurveTo(125, 130, 190, 222); c.quadraticCurveTo(205, 300, 268, 350); c.lineTo(260, 430); c.lineTo(0, 430); });
+    fill(C.purple, () => { c.moveTo(0, 0); c.lineTo(100, 0); c.quadraticCurveTo(45, 140, 100, 232); c.quadraticCurveTo(105, 320, 190, 372); c.lineTo(190, 430); c.lineTo(0, 430); });
+    c.strokeStyle = C.purple; c.lineWidth = 30; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(190, 372);
+    for (const [q, e] of TRAIL.slice(3)) c.quadraticCurveTo(q[0], q[1], e[0], e[1]);
+    c.stroke();
+    c.strokeStyle = '#8a3b10'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(0, 248); c.bezierCurveTo(230, 168, 420, 225, 580, 372); c.stroke();
+    c.beginPath(); c.moveTo(64, 172); c.bezierCurveTo(240, 108, 440, 180, 540, 300); c.stroke();
+    for (const t of FRAMES) fill(C.purple, () => { c.moveTo(t[0][0], t[0][1]); c.lineTo(t[1][0], t[1][1]); c.lineTo(t[2][0], t[2][1]); });
+    c.fillStyle = '#ffffff'; c.fillRect(BOX.x, BOX.y + BOX.h - 24, 24, 24);
+  });
+}
+
+const billow = (x: number, y: number) => 0.17 * Math.sin(Math.PI * clamp01(-x / 2.45)) - 0.05 * y * y;
+const w3 = (p: P2, lift = 0) => v3(wx(p[0]), wy(p[1]), billow(wx(p[0]), wy(p[1])) + lift);
+
+function wingGeometry(): G {
+  const sample = (from: P2, list: [P2, P2][], n: number) => {
+    const out: THREE.Vector2[] = [];
+    let a = from;
+    for (const [q, e] of list) {
+      for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; out.push(new THREE.Vector2(u * u * a[0] + 2 * u * t * q[0] + t * t * e[0], u * u * a[1] + 2 * u * t * q[1] + t * t * e[1])); }
+      a = e;
+    }
+    return out;
+  };
+  const root: P2 = [566, 372];
+  const lead = sample(root, LEAD, 7), trail = sample([46, 108], TRAIL, 6);
+  const outline = [...lead, ...trail];
+  const holes = HOLES.map((h) => h.map((p) => new THREE.Vector2(...p)));
+  if (THREE.ShapeUtils.isClockWise(outline)) holes.forEach((h) => { if (THREE.ShapeUtils.isClockWise(h)) h.reverse(); });
+  else { outline.reverse(); holes.forEach((h) => { if (!THREE.ShapeUtils.isClockWise(h)) h.reverse(); }); }
+  let tris = THREE.ShapeUtils.triangulateShape(outline, holes);
+  const pts = [outline, ...holes].flat();
+  for (let level = 0; level < 2; level++) {
+    const mids = new Map<string, number>(), next: number[][] = [];
+    const mid = (a: number, b: number) => {
+      const k = a < b ? `${a},${b}` : `${b},${a}`;
+      let m = mids.get(k);
+      if (m === undefined) { m = pts.length; pts.push(pts[a].clone().add(pts[b]).multiplyScalar(0.5)); mids.set(k, m); }
+      return m;
+    };
+    for (const [a, b, c] of tris) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); next.push([a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]); }
+    tris = next;
+  }
+  const P: number[] = [], UV: number[] = [];
+  for (const p of pts) { P.push(...w3([p.x, p.y]).toArray()); UV.push(...wuv(p.x, p.y)); }
+  const sheet = new THREE.BufferGeometry();
+  sheet.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  sheet.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+  sheet.setIndex(tris.flat());
+  sheet.computeVertexNormals();
+  dress(sheet, '#ffffff', 0.5, null);
+
+  const patch: P2 = [BOX.x + 10, BOX.y + BOX.h - 10], white = wuv(...patch);
+  const tube = (g: G) => { const a = g.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < a.count; i++) a.setXY(i, white[0], white[1]); return g; };
+  const parts: G[] = [sheet];
+  const line = (list: THREE.Vector2[]) => list.map((p) => w3([p.x, p.y]));
+  // costura grossa no bordo de ataque, com o cachinho na ponta
+  const curl = ([[46, 108], [28, 116], [18, 134], [24, 154], [42, 160], [54, 148], [46, 136]] as P2[]).map((p) => w3(p));
+  parts.push(tube(pipe([w3(root), ...line(lead)], (u) => 0.05 * (1 - u) + 0.02, 22, 5, '#b04a0a')));
+  parts.push(tube(pipe(curl, () => 0.02, 14, 5, '#b04a0a')));
+  parts.push(tube(pipe([w3([46, 108]), ...line(trail)], () => 0.022, 38, 4, C.purple, 0.3)));
+  for (const h of HOLES) h.forEach((a, i) => parts.push(tube(pipe([w3(a), w3([(a[0] + h[(i + 1) % 3][0]) / 2, (a[1] + h[(i + 1) % 3][1]) / 2]), w3(h[(i + 1) % 3])], () => 0.019, 3, 4, C.purple, 0.3))));
+  // braço acolchoado, com a garrinha
+  parts.push(tube(pipe(([[584, 414], [564, 325], [549, 262], [517, 205], [470, 150]] as P2[]).map((p) => w3(p, 0.01)), (u) => 0.105 * (1 - u) + 0.024, 14, 8, C.orange)));
+  return fuse(parts);
+}
+
+// ---------- fita, linha e pipinhas ----------
+const RIB = 18, STR = 8;
+function streamers() {
+  const P: number[] = [], Cc: number[] = [], I: number[] = [], N: number[] = [];
+  const vert = (c: THREE.Color) => { P.push(0, 0, 0); N.push(0, 0, 1); Cc.push(c.r, c.g, c.b); return P.length / 3 - 1; };
+  const strip = (n: number, color: string) => {
+    const first = P.length / 3, c = col(color);
+    for (let i = 0; i <= n; i++) { vert(c); vert(c); }
+    for (let i = 0; i < n; i++) { const a = first + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    return first;
+  };
+  const rib = strip(RIB, C.red), str = strip(STR, C.line);
+  const kite = (a: string, b: string) => {
+    const first = P.length / 3;
+    for (const h of [col(a), col(b)]) for (let i = 0; i < 4; i++) vert(h); // cima, lado, baixo, centro
+    for (const [o, flip] of [[0, false], [4, true]] as const) {
+      const [t, s, d, m] = [0, 1, 2, 3].map((i) => first + o + i);
+      if (flip) I.push(t, s, m, m, s, d); else I.push(t, m, s, m, d, s);
+    }
+    return first;
+  };
+  const kites = [kite(C.yellow, C.peach), kite(C.ivory, C.teal)];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((P.length / 3) * 2).fill(0.975), 2));
+  geo.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(P.length / 3).fill(0.62), 1));
+  geo.setIndex(I);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  pos.setUsage(THREE.DynamicDrawUsage);
+  const p = v3(0, 0, 0), q = v3(0, 0, 0);
+  const update = (tip: THREE.Vector3, t: number) => {
+    const ribbon = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.72, tip.y - u * 0.36 + Math.sin(u * 8.5 - t * 5) * 0.12 * u, tip.z + u * 0.12 + Math.cos(u * 7 - t * 4) * 0.07 * u);
+    for (let i = 0; i <= RIB; i++) {
+      const u = i / RIB, w = 0.1 - 0.02 * u;
+      ribbon(u, p); ribbon(u + 0.02, q).sub(p).normalize();
+      const nx = -q.y * w, ny = q.x * w, cut = i === RIB ? 0.07 : 0;
+      pos.setXYZ(rib + i * 2, p.x - nx, p.y - ny, p.z); pos.setXYZ(rib + i * 2 + 1, p.x + nx - cut, p.y + ny, p.z);
+    }
+    const cord = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.68, tip.y + u * 0.74 - u * u * 0.18 + Math.sin(u * 5 - t * 3) * 0.06 * u, tip.z + Math.sin(u * 3 - t * 2) * 0.08 * u);
+    for (let i = 0; i <= STR; i++) { cord(i / STR, p); pos.setXYZ(str + i * 2, p.x - 0.007, p.y - 0.007, p.z); pos.setXYZ(str + i * 2 + 1, p.x + 0.007, p.y + 0.007, p.z); }
+    [[0.55, 0.23], [1.05, 0.26]].forEach(([u, s], k) => {
+      cord(u, p);
+      const a = 0.65 + Math.sin(t * 2.4 + k * 2) * 0.2, sx = Math.sin(a) * s, cy = Math.cos(a) * s;
+      for (const [o, side] of [[0, -1], [4, 1]]) {
+        const i = kites[k] + o;
+        pos.setXYZ(i, p.x + sx, p.y + cy, p.z);
+        pos.setXYZ(i + 1, p.x + side * cy * 0.72, p.y - side * sx * 0.72, p.z);
+        pos.setXYZ(i + 2, p.x - sx, p.y - cy, p.z);
+        pos.setXYZ(i + 3, p.x, p.y, p.z + 0.035);
       }
     });
-  }
-  return sk;
-}
-
-// ---- head ----------------------------------------------------------------
-// stations: z, half width, top, bottom, squareness
-const ST = [
-  [-0.3, 0.17, 0.12, -0.16], [-0.17, 0.31, 0.33, -0.22], [0.04, 0.405, 0.455, -0.25], [0.26, 0.41, 0.45, -0.25], [0.44, 0.345, 0.335, -0.235],
-  [0.58, 0.262, 0.21, -0.215], [0.71, 0.208, 0.14, -0.182], [0.83, 0.19, 0.172, -0.14], [0.91, 0.12, 0.125, -0.07],
-];
-const station = (z: number) => {
-  let i = 1; while (i < ST.length - 1 && z > ST[i][0]) i++;
-  const a = ST[i - 1], b = ST[i], k = clamp((z - a[0]) / (b[0] - a[0]));
-  return a.map((x, q) => x + (b[q] - x) * k);
-};
-/** Point on the head surface at depth z and angle (0 = side, 90 = top), pushed out by `out`. */
-const skull = (z: number, deg: number, out = 1): P3 => {
-  const [, w, t, bt] = station(z), a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), mid = (t + bt) / 2 - 0.02, pw = 0.82;
-  const x = Math.sign(c) * Math.abs(c) ** pw * w, y = s > 0 ? mid + s ** pw * (t - mid) : mid - Math.abs(s) ** pw * (mid - bt);
-  return [x * out, mid + (y - mid) * out, z];
-};
-
-function head(): Build {
-  const b = new Build(), M = 12;
-  const rings = ST.map(([z]) => Array.from({ length: M }, (_, j) => skull(z, 90 + (j / M) * 360)));
-  b.loft(rings, C.orange, { night: 0.1, by: (_i, j) => {
-    const lane = Math.min(j, M - 1 - j);
-    return (_x: number, _y: number, z: number) => lane <= 0 ? mix(C.orangeLo, C.orange, z + 0.2) : lane === 1 ? mix(C.orange, C.orangeHi, z) : lane >= 4 ? mix(C.amber, C.gold, z) : mix(C.orange, C.orangeHi, z * 0.9 + 0.2);
-  } });
-  for (const d of [-1, 1]) {
-    const mir = (p: P3): P3 => [p[0] * d, p[1], p[2]];
-    // smile: a tapered dark cut that turns up at the cheek
-    const N = 9, up: P3[] = [], lo: P3[] = [];
-    for (let i = 0; i <= N; i++) {
-      const k = i / N, z = 0.912 - k * 0.582, deg = -14 - 14 * Math.sin(k * Math.PI * 0.9) + 26 * smooth(0.7, 1, k), h = 4 + 5.5 * Math.sin(k * Math.PI) ** 0.8;
-      up.push(mir(skull(z, deg + h, 1.022))); lo.push(mir(skull(z, deg - h, 1.022)));
-    }
-    for (let i = 0; i < N; i++) b.quad(up[i], up[i + 1], lo[i + 1], lo[i], C.ink, 0, 0.1);
-    // front half of the join across the snout tip
-    const mu: P3 = [0, up[0][1] - 0.012, 0.918], ml: P3 = [0, lo[0][1] - 0.012, 0.918];
-    b.quad(mu, up[0], lo[0], ml, C.ink, 0, 0.1);
-    // one small fang per side
-    const f0 = mir(skull(0.76, -20, 1.03)), f1 = mir(skull(0.69, -21, 1.03)), f2 = mir(skull(0.715, -38, 1.06));
-    b.tri(f0, f1, f2, C.cream, 0, 0.5);
-    // nostril
-    const n = (z: number, a: number) => mir(skull(z, a, 1.02));
-    b.tri(n(0.885, 50), n(0.83, 63), n(0.82, 39), C.red);
-    // kite freckles on the cheek
-    for (const [z, a, s] of [[0.17, -9, 0.042], [0.06, -19, 0.032], [0.2, -27, 0.024]] as const) {
-      b.quad(n(z + s, a), n(z, a + s * 170), n(z - s, a), n(z, a - s * 230), C.orangeLo, 0.05);
-    }
-    // horn: curved, ringed, tapering to violet
-    const hp: P3[] = [[0.17, 0.36, 0.0], [0.2, 0.48, -0.05], [0.235, 0.565, -0.14], [0.255, 0.615, -0.255], [0.255, 0.62, -0.375]];
-    b.tube(hp.map(mir), [0.08, 0.066, 0.048, 0.03, 0.005], 6, (_x, y, z) => ramp([[0, C.gold], [0.4, C.bone], [0.72, 0xc79ae0], [1, C.violet]], (y - 0.37 - z * 0.5) / 0.42), { night: 0.35 });
-    // kite ear, echoing the wings
-    b.with(place(0.33 * d, 0.22, -0.16, d * 0.42, 1, 0, d * 0.34), () => {
-      const X = (x: number) => x * d, o: P3 = [0, 0, 0], tip: P3 = [X(0.74), 0, -0.05], t: P3 = [X(0.3), 0.21, -0.02], u: P3 = [X(0.3), -0.18, -0.02], c: P3 = [X(0.3), 0.0, 0.045];
-      b.tri(o, t, c, C.violet, 0, 0.4).tri(t, tip, c, C.red, 0, 0.4).tri(o, c, u, C.red, 0, 0.4).tri(u, c, tip, C.amber, 0, 0.4);
-      b.tube([[X(-0.05), 0, 0.03], [X(0.3), 0, 0.055], [X(0.79), 0, -0.05]], 0.017, 5, C.woodHi).tube([[X(0.3), 0.24, -0.02], [X(0.3), 0, 0.055], [X(0.3), -0.21, -0.02]], 0.014, 5, C.wood);
-    });
-  }
-  // kite mark on the forehead, and a small crest running down the nape
-  const f = (z: number, a: number, o = 1.03) => skull(z, a, o);
-  const zs = [0.1, 0.15, 0.26, 0.35, 0.44, 0.52, 0.62], half = [0, 9, 23, 17, 11, 6, 0];
-  for (let i = 0; i < zs.length - 1; i++) for (const d of [-1, 1]) {
-    const e = (q: number) => f(zs[q], 90 + d * half[q], 1.035), m = (q: number) => f(zs[q], 90, 1.05);
-    b.quad(m(i), m(i + 1), e(i + 1), e(i), (i < 2) === d > 0 ? C.red : i < 2 ? C.violet : C.amber, 0.05, 0.5);
-  }
-  for (const [z, h, c] of [[-0.02, 0.2, C.violet], [-0.19, 0.17, C.amber]] as const) {
-    const p = f(z, 90, 0.98), T: P3 = [0, p[1] + h, z - 0.2], F = f(z + 0.12, 90, 0.98), K: P3 = [0, p[1] - 0.14, z - 0.13];
-    for (const d of [-1, 1]) { const m: P3 = [0.05 * d, p[1] + h * 0.35, z - 0.06]; b.tri(F, m, T, c, 0, 0.35).tri(T, m, K, c, 0, 0.35); }
-  }
-  return b;
-}
-
-/** Eye: cream almond, violet iris lit from below in teal, kite-shaped pupil and glints. */
-function eye(d: number): Build {
-  const b = new Build(); b.vary = 0.02;
-  const N = 12, W = 0.185, H = 0.225;
-  const ring = (k: number, z: number, ox = 0, oy = 0): P3[] => Array.from({ length: N }, (_, j) => {
-    const a = (j / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    return [ox + c * W * k * (1 - 0.1 * s), oy + s * H * k * (s < 0 ? 0.9 : 1) + c * d * 0.02 * k, z];
-  });
-  b.loft([ring(1.0, -0.13), ring(1.05, 0.0)], C.orangeLo, { capA: false, capB: false });
-  b.loft([ring(1.05, 0.0), ring(0.99, 0.022)], C.ink, { capA: false, capB: false });
-  b.loft([ring(0.99, 0.022), ring(0.8, 0.055), ring(0.4, 0.075)], C.cream, { capA: false, night: 0.4, day: 0.15 });
-  // soft upper lid
-  const lid = (k: number, z: number): P3[] => Array.from({ length: 8 }, (_, j) => {
-    const a = ((d > 0 ? 8 : -6) + (j / 7) * 178) * Math.PI / 180, q = k + 0.1 * Math.sin((j / 7) * Math.PI);
-    return [Math.cos(a) * W * q, Math.sin(a) * H * q, z];
-  });
-  b.loft([lid(1.2, -0.16), lid(1.13, 0.045), lid(0.93, 0.07), lid(0.9, 0.03)], (_x, y) => mix(C.orange, C.orangeLo, y / H), { open: true });
-  const ox = -d * 0.022, oy = -0.004;
-  b.loft([ring(0.74, 0.066, ox, oy), ring(0.56, 0.088, ox, oy), ring(0.3, 0.098, ox, oy)], (_x, y) => ramp([[0, 0x4fe8cf], [0.35, C.teal], [0.62, 0x5a2fa8], [1, 0x2b1257]], (y + 0.15) / 0.3), { capA: false, day: 0.15, night: 0.9 });
-  const di = (x: number, y: number, w: number, h: number, z: number, c: number, e: number) => b.quad([x - w, y, z], [x, y - h * 1.25, z], [x + w, y, z], [x, y + h, z], c, e, e);
-  di(ox, oy + 0.005, 0.062, 0.088, 0.108, 0x170a2c, 0);
-  di(ox + 0.036, oy + 0.058, 0.035, 0.042, 0.11, 0xffffff, 0.9);
-  di(ox - d * 0.03, oy - 0.062, 0.018, 0.022, 0.108, 0xffffff, 0.7);
-  return b;
-}
-
-// ---- kite wing: local +X outwards, +Z towards the top of the kite, billow along Y ---------------
-const HINGE = 1.12, TIP = 3.05, TOPZ = 1.12, LOWZ = -1.32;
-const KITE = { red: 0xd9262c, redLo: 0x9c1a2a, amber: 0xffc02a, orange: 0xff8a12, day: 0.34 };
-function wing(d: number, outer: boolean): Build {
-  const b = new Build(); b.vary = 0.035;
-  const X = (x: number) => (x - (outer ? HINGE : 0)) * d;
-  const O: P3 = [X(HINGE), 0, 0], A: P3 = [X(outer ? TIP : 0), 0, 0];
-  const panel = (z: number, bands: [number, number, number][]) => {
-    const B: P3 = [X(HINGE), 0, z], N = 5;
-    const at = (k: number, w: number): P3 => {
-      const x = O[0] + ((A[0] - O[0]) * (1 - w) + (B[0] - O[0]) * w) * k, zz = B[2] * w * k;
-      return [x, -0.2 * Math.sin(Math.PI * w) * k * (1.15 - 0.25 * k), zz];
-    };
-    for (const [k0, k1, c] of bands) for (let i = 0; i < N; i++) {
-      const w0 = i / N, w1 = (i + 1) / N, p = (_x: number, _y: number, zz: number) => mix(c, 0xffffff, 0.1 * Math.abs(zz));
-      if (k0 === 0) b.tri(O, at(k1, w0), at(k1, w1), p, KITE.day, 0.4); else b.quad(at(k0, w0), at(k1, w0), at(k1, w1), at(k0, w1), p, KITE.day, 0.4);
-    }
-    // hem
-    const hem: P3[] = []; for (let i = 0; i <= N; i++) hem.push(at(1, i / N));
-    b.tube(hem, 0.02, 4, C.bone, { night: 0.5 });
-  };
-  if (outer) {
-    panel(TOPZ, [[0, 0.36, KITE.amber], [0.36, 0.44, C.cream], [0.44, 0.88, KITE.red], [0.88, 1, KITE.redLo]]);
-    panel(LOWZ, [[0, 0.36, C.violet], [0.36, 0.44, C.cream], [0.44, 0.88, KITE.amber], [0.88, 1, KITE.orange]]);
-    b.tube([[X(HINGE), -0.012, 0], [X((HINGE + TIP) / 2), -0.012, 0], [X(TIP + 0.1), 0, 0]], [0.056, 0.05, 0.032], 6, (x) => mix(C.wood, C.woodHi, Math.abs(x) / 2), {});
-    b.geo(new THREE.OctahedronGeometry(0.07), C.violet, place(X(TIP + 0.1), 0.02, 0), 0, 0.6);
-  } else {
-    panel(TOPZ, [[0, 0.36, KITE.red], [0.36, 0.44, C.cream], [0.44, 0.88, C.orangeHi], [0.88, 1, KITE.orange]]);
-    panel(LOWZ, [[0, 0.36, C.orangeHi], [0.36, 0.44, C.cream], [0.44, 0.88, C.violet], [0.88, 1, C.violetLo]]);
-    b.tube([[X(-0.12), 0.0, 0], [X(0.5), -0.012, 0], [X(HINGE), -0.012, 0]], [0.066, 0.06, 0.056], 6, (x) => mix(C.wood, C.woodHi, Math.abs(x)));
-    b.tube([[X(HINGE), 0, LOWZ - 0.1], [X(HINGE), -0.025, 0], [X(HINGE), 0, TOPZ + 0.1]], [0.04, 0.055, 0.04], 6, (_x, _y, z) => mix(C.wood, C.woodHi, Math.abs(z)));
-    // red lashing around the crossing
-    b.geo(new THREE.TorusGeometry(0.085, 0.022, 4, 8), C.red, place(X(HINGE), -0.018, 0, 0.785)).geo(new THREE.TorusGeometry(0.085, 0.022, 4, 8), C.red, place(X(HINGE), -0.018, 0, -0.785));
-    b.geo(new THREE.OctahedronGeometry(0.065), C.amber, place(X(HINGE), 0.02, TOPZ + 0.12), 0, 0.6);
-    // tassel with a bow at the lower tip
-    const z0 = LOWZ - 0.1;
-    b.geo(new THREE.OctahedronGeometry(0.065), C.red, place(X(HINGE), 0.02, z0 - 0.02), 0, 0.6);
-    for (const [q, c] of [[-1, C.amber], [1, C.red]] as const) {
-      const x = X(HINGE);
-      b.quad([x, 0.02, z0], [x + q * 0.1, 0.03, z0 - 0.2], [x + q * 0.07, 0.0, z0 - 0.46], [x + q * 0.015, 0.03, z0 - 0.24], c, 0, 0.5);
-    }
-  }
-  return b;
-}
-
-// ---- assembly ------------------------------------------------------------
-export function create(opts: { reality: Reality }) {
-  const kit = new Kit();
-  const group = new THREE.Group(), rig = new THREE.Group();
-  group.name = 'zefim';
-  group.add(rig);
-
-  const skin = body();
-  const skinMesh = kit.mesh(skin.build, { dynamic: true, angle: 14 });
-  const pos = skinMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
-  skinMesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.5, 0.8, -0.6), 4.2); // for raycasts
-  pos.setUsage(THREE.DynamicDrawUsage);
-  const local = Float32Array.from(skin.build.pos), bind = Uint16Array.from(skin.frame), out = pos.array as Float32Array;
-  rig.add(skinMesh);
-
-  const headGroup = new THREE.Group();
-  headGroup.rotation.order = 'YXZ';
-  headGroup.scale.setScalar(1.3);
-  headGroup.add(kit.mesh(head(), { angle: 28 }));
-  const eyes = [-1, 1].map((d) => {
-    const m = kit.mesh(eye(d), { angle: 30 });
-    m.position.set(0.3 * d, 0.13, 0.4);
-    m.rotation.set(-0.12, 0.72 * d, 0, 'YXZ');
-    headGroup.add(m);
-    return m;
-  });
-  rig.add(headGroup);
-
-  const wings = [-1, 1].map((d) => {
-    const root = new THREE.Group(), tip = new THREE.Group();
-    root.rotation.order = 'ZYX';
-    root.position.set(0.24 * d, 0.62, 0.12);
-    root.add(kit.mesh(wing(d, false), { angle: 30 }), tip);
-    tip.position.x = HINGE * d;
-    tip.add(kit.mesh(wing(d, true), { angle: 30 }));
-    rig.add(root);
-    return { d, root, tip };
-  });
-
-  // preallocated state
-  const ctrl = SPINE.map((p) => new THREE.Vector3(...p));
-  const c = Array.from({ length: FR }, () => new THREE.Vector3());
-  const S = Array.from({ length: FR }, () => new THREE.Vector3()), U = Array.from({ length: FR }, () => new THREE.Vector3()), T = Array.from({ length: FR }, () => new THREE.Vector3());
-  const look = { x: 0, y: 0 };
-  let last = 0, pokeAt = -10;
-  const legAt = [15, 15, 15, 15];
-  legAt[0] = legAt[1] = Math.round(0.585 * (RINGS - 1)); legAt[2] = legAt[3] = Math.round(0.4 * (RINGS - 1));
-
-  const curve = (s: number, o: THREE.Vector3) => {
-    const f = s * (ctrl.length - 1), i = Math.min(ctrl.length - 2, Math.floor(f)), k = f - i;
-    const p0 = ctrl[Math.max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
-    const k2 = k * k, k3 = k2 * k, a = -0.5 * k3 + k2 - 0.5 * k, b = 1.5 * k3 - 2.5 * k2 + 1, d = -1.5 * k3 + 2 * k2 + 0.5 * k, e = 0.5 * k3 - 0.5 * k2;
-    o.set(p0.x * a + p1.x * b + p2.x * d + p3.x * e, p0.y * a + p1.y * b + p2.y * d + p3.y * e, p0.z * a + p1.z * b + p2.z * d + p3.z * e);
-  };
-  const frames = (from: number, to: number) => {
-    for (let i = from; i < to; i++) {
-      T[i].subVectors(c[Math.min(to - 1, i + 1)], c[Math.max(from, i - 1)]).normalize();
-      S[i].set(1, 0, 0).addScaledVector(T[i], -T[i].x).normalize();
-      U[i].crossVectors(T[i], S[i]);
-    }
-  };
-
-  function update(t: number, ctx: Ctx) {
-    const dt = clamp(t - last, 0, 0.1); last = t;
-    const still = ctx.still, time = still ? 0.62 : t;
-    const ease = still ? 1 : 1 - Math.exp(-dt * 6);
-    look.x += (clamp(ctx.pointer.x, -1, 1) - look.x) * ease;
-    look.y += (clamp(ctx.pointer.y, -1, 1) - look.y) * ease;
-    const beat = time * 2.7, flap = Math.sin(beat);
-    const sway = still ? 2.9 : t; // still pose: tail and ribbon swung out, clear of the wing
-
-    // happy loop: a somersault with a small hop and a faster flutter
-    const k = still ? 1 : clamp((t - pokeAt) / 1.25), e = k * k * (3 - 2 * k), joy = Math.sin(Math.PI * k);
-    rig.rotation.x = k < 1 ? -e * Math.PI * 2 : 0;
-    rig.position.set(0, -0.95 + 0.09 * Math.sin(beat - 1.2) + joy * 0.7, 0.25);
-    rig.rotation.z = 0.035 * Math.sin(time * 0.9);
-
-    for (let i = 0; i < ctrl.length; i++) {
-      const p = SPINE[i], tail = clamp((4 - i) / 4), neck = clamp((i - 6) / 4);
-      ctrl[i].set(
-        p[0] + tail * tail * 0.42 * Math.sin(sway * 1.5 - (4 - i) * 0.75) + neck * neck * look.x * 0.3,
-        p[1] + tail * 0.16 * Math.sin(sway * 1.9 - (4 - i) * 0.8) + neck * (0.035 * Math.sin(beat - 0.6) + look.y * 0.07),
-        p[2] + neck * 0.03 * Math.sin(time * 1.3));
-    }
-    for (let i = 0; i < RINGS; i++) curve(i / (RINGS - 1), c[i]);
-    frames(0, RINGS);
-    // the string leaves the tail tip and streams in a growing wave
-    for (let i = 0; i < STRING; i++) {
-      const q = (i + 1) / STRING, w = sway * 2.2 - q * 5.2, o = c[RINGS + i];
-      o.set(c[0].x + q * 1.05 + Math.sin(w) * 0.14 * q, c[0].y + 0.95 * Math.sin(q * 2.5) + Math.sin(w * 1.1 + 1) * 0.2 * q - 0.25 * q * q, c[0].z + 0.5 * q - 0.35 * Math.sin(q * 2.2) + Math.cos(w) * 0.12 * q);
-    }
-    frames(RINGS, RINGS + STRING);
-    for (let q = 0; q < LEGS; q++) {
-      const i = RINGS + STRING + q, r = legAt[q], hind = q > 1, d = q % 2 ? 1 : -1, R = radius(r / (RINGS - 1));
-      c[i].copy(c[r]).addScaledVector(S[r], d * R * 0.8).addScaledVector(U[r], -R * 0.42);
-      const a = (hind ? 0.32 : -0.12) + 0.1 * Math.sin(beat - 0.8 + q * 0.7) + joy * 0.5;
-      T[i].set(0, Math.sin(a), Math.cos(a)); S[i].set(1, 0, 0); U[i].set(0, Math.cos(a), -Math.sin(a));
-    }
-    for (let i = 0, j = 0; i < bind.length; i++, j += 3) {
-      const f = bind[i], x = local[j], y = local[j + 1], z = local[j + 2], cc = c[f], s = S[f], u = U[f], w = T[f];
-      out[j] = cc.x + s.x * x + u.x * y + w.x * z;
-      out[j + 1] = cc.y + s.y * x + u.y * y + w.y * z;
-      out[j + 2] = cc.z + s.z * x + u.z * y + w.z * z;
-    }
     pos.needsUpdate = true;
+  };
+  return { geo, update };
+}
 
-    const n = c[RINGS - 1];
-    headGroup.position.set(n.x, n.y + 0.06, n.z + 0.1);
-    headGroup.rotation.set(0.1 - look.y * 0.32, look.x * 0.55, -look.x * 0.12 + 0.05 * Math.sin(time * 0.8));
-    // blink: quick, every few seconds, sometimes double
-    const cyc = time % 4.3, bl = still ? 0 : Math.max(1 - Math.abs(cyc - 3.4) / 0.09, 1 - Math.abs(cyc - 3.72) / 0.08, joy > 0.5 ? 1 : 0, 0);
-    for (let i = 0; i < 2; i++) eyes[i].scale.y = 1 - 0.92 * clamp(bl);
+export function create({ reality }: { reality: Reality }) {
+  const MODE: Record<Reality, number> = { ceu: 0, vazio: 1, planta: 2 };
+  const uMode = { value: MODE[reality] };
+  const sp = spine(), skinMap = bodyTexture(sp), wingMap = wingTexture();
+  const matte = material(uMode, null, 0.93, 1);
+  const bodyMat = material(uMode, skinMap, 0.93, 0.85);
+  const eyeMap = eyeTexture(), gloss = material(uMode, eyeMap, 0.6, 0.1);
+  const wingMat = material(uMode, wingMap, 0.82, 0.3, THREE.DoubleSide);
+  const flag = material(uMode, null, 0.9, 0.3, THREE.DoubleSide);
 
-    const lift = still ? 0.5 : 0.36 + 0.36 * flap + joy * 0.25, fold = still ? 0.02 : -0.02 + 0.3 * Math.sin(beat - 1.0);
+  const geos: G[] = [];
+  const mesh = (g: G, m: THREE.Material, parent: THREE.Object3D) => {
+    geos.push(g);
+    const o = new THREE.Mesh(g, m);
+    o.frustumCulled = false;
+    parent.add(o);
+    return o;
+  };
+
+  const group = new THREE.Group(), yaw = new THREE.Group(), bob = new THREE.Group(), spin = new THREE.Group(), model = new THREE.Group();
+  group.name = 'zefim';
+  group.add(yaw); yaw.add(bob); bob.add(spin); spin.add(model);
+  yaw.rotation.y = -0.16;
+  const PIVOT = v3(-0.45, 0.25, 0.1);
+  spin.position.set(0, 0, 0); model.position.copy(PIVOT).negate();
+
+  const body = bodyGeometry(sp);
+  mesh(body.geo, bodyMat, model);
+  const bodyPos = body.geo.attributes.position as THREE.BufferAttribute;
+  bodyPos.setUsage(THREE.DynamicDrawUsage);
+  const bind = Float32Array.from(bodyPos.array as Float32Array);
+
+  const f = headSdf();
+  const head = new THREE.Group();
+  head.rotation.order = 'YZX';
+  head.position.set(1.44, 1.2, 0);
+  head.scale.setScalar(1.23);
+  model.add(head);
+  mesh(headGeometry(f), matte, head);
+  const eyes = mesh(eyesGeometry(f), gloss, head);
+  eyes.position.y = EYE_Y;
+  const lids = mesh(lidGeometry(f), matte, head);
+
+  const mane = new THREE.Group();
+  mane.rotation.order = 'YZX';
+  mane.position.copy(MANE);
+  model.add(mane);
+  mesh(maneGeometry(), matte, mane);
+
+  const wingGeo = wingGeometry();
+  const wingBind = Float32Array.from(wingGeo.attributes.position.array as Float32Array);
+  const farGeo = wingGeo.clone();
+  const wings = [1, -1].map((s) => {
+    const g = s > 0 ? wingGeo : farGeo;
+    const pivot = new THREE.Group();
+    pivot.rotation.order = 'YXZ';
+    pivot.position.set(s > 0 ? 0.16 : 0.42, s > 0 ? 0.08 : 0.2, 0.14 * s);
+    pivot.scale.setScalar(s > 0 ? 1.14 : 1.08);
+    model.add(pivot);
+    mesh(g, wingMat, pivot);
+    (g.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    return { s, pivot, pos: g.attributes.position as THREE.BufferAttribute };
+  });
+
+  const tails = streamers();
+  mesh(tails.geo, flag, model);
+
+  const look = { x: 0, y: 0 };
+  const tip = v3(0, 0, 0), off = v3(0, 0, 0);
+  let now = 0, pokeAt = -100, wantPoke = false;
+
+  function wave(s: number, t: number, amp: number, o: THREE.Vector3) {
+    const w = smooth(0.42, 1, s) * amp;
+    return o.set(0, Math.sin(t * 2.3 - s * 7.5) * 0.13 * w, Math.sin(t * 1.7 - s * 6) * 0.2 * w);
+  }
+
+  function update(t: number, { pointer, still }: { pointer: Pointer; still: boolean }) {
+    const dt = Math.min(0.1, Math.max(0, t - now));
+    now = t;
+    if (wantPoke) { pokeAt = t; wantPoke = false; }
+    const time = still ? 0 : t, amp = still ? 0 : 1;
+    const ease = still ? 1 : 1 - Math.exp(-dt * 6);
+    look.x += ((still ? 0 : THREE.MathUtils.clamp(pointer.x, -1, 1)) - look.x) * ease;
+    look.y += ((still ? 0 : THREE.MathUtils.clamp(pointer.y, -1, 1)) - look.y) * ease;
+    const beat = time * 3.1, flap = Math.sin(beat) * amp;
+
+    // acrobacia: uma volta completa com pulinho
+    const k = still ? 1 : clamp01((t - pokeAt) / 1.4), joy = k < 1 ? Math.sin(Math.PI * k) : 0;
+    spin.rotation.z = k < 1 ? k * k * (3 - 2 * k) * Math.PI * 2 : 0;
+    spin.rotation.x = joy * 0.25;
+    bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp + joy * 0.75, PIVOT.z);
+    bob.rotation.z = Math.sin(time * 0.9) * 0.035 * amp;
+
+    const a = bodyPos.array as Float32Array;
+    for (let i = 0; i < body.aS.length; i++) {
+      wave(body.aS[i], time, amp, off);
+      a[i * 3 + 1] = bind[i * 3 + 1] + off.y; a[i * 3 + 2] = bind[i * 3 + 2] + off.z;
+    }
+    bodyPos.needsUpdate = true;
+    tip.copy(SPINE[SPINE.length - 1]).add(wave(1, time, amp, off));
+    tails.update(tip, still ? 0.35 : t);
+
+    eyeMap.offset.set(-look.x * 0.05, -look.y * 0.04);
+    const nod = Math.sin(beat - 0.5) * 0.03 * amp;
+    head.position.y = 1.2 + nod;
+    head.rotation.set(-0.05, -0.82 + look.x * 0.42, 0.02 + look.y * 0.24);
+    mane.position.y = MANE.y + nod * 0.6;
+    mane.rotation.set(0, look.x * 0.14, look.y * 0.08);
+
+    const c = time % 3.7;
+    const open = still ? 1 : joy > 0.25 ? 0 : c > 3.5 ? Math.abs(c - 3.6) / 0.1 : 1;
+    eyes.visible = open > 0.25;
+    eyes.scale.y = Math.max(0.25, open);
+    lids.visible = !eyes.visible;
+
     for (const w of wings) {
-      w.root.rotation.set(-1.3 - 0.1 * Math.cos(beat), w.d * (0.1 - 0.06 * flap), w.d * lift);
-      w.tip.rotation.z = w.d * fold;
+      w.pivot.rotation.set(w.s * (0.4 + flap * 0.3), w.s > 0 ? 0.4 : -0.08, (w.s > 0 ? -0.42 : -0.5) - flap * 0.17 - joy * 0.2 * Math.sin(t * 16));
+      const arr = w.pos.array as Float32Array;
+      for (let i = 0; i < w.pos.count; i++) {
+        const x = wingBind[i * 3], y = wingBind[i * 3 + 1], d = clamp01(Math.hypot(x, y) / 2.4);
+        arr[i * 3 + 2] = (wingBind[i * 3 + 2] + Math.sin(beat - d * 2.4) * 0.17 * d * d * amp) * w.s;
+      }
+      w.pos.needsUpdate = true;
     }
   }
 
   update(0, { pointer: { x: 0, y: 0 }, still: true });
-  kit.set(opts.reality); // after the first pose: blueprint edges are found on posed vertices
-  last = 0;
+
   return {
     group,
     update,
-    setReality: (r: Reality) => kit.set(r),
-    dispose: () => kit.dispose(),
-    poke() { pokeAt = last; },
+    setReality(r: Reality) { uMode.value = MODE[r]; },
+    poke() { wantPoke = true; },
+    dispose() {
+      geos.forEach((g) => g.dispose());
+      [matte, bodyMat, gloss, wingMat, flag].forEach((m) => m.dispose());
+      skinMap.dispose(); wingMap.dispose(); eyeMap.dispose();
+      group.removeFromParent();
+    },
   };
 }

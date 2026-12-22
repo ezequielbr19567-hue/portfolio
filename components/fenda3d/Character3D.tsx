@@ -16,7 +16,7 @@ export default function Character3D({ label, children }: { label: string; childr
     import("./character")
       .then(({ mountZefim }) => {
         if (gone) return;
-        const mounted = mountZefim(element, () => setReady(true));
+        const mounted = mountZefim(element, setReady);
         if (!mounted) return;
         poke.current = mounted.poke;
         cleanup = mounted.dispose;

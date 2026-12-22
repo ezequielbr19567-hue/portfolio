@@ -4,16 +4,16 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Language } from "@/config/portfolio";
 import type { Kind, Size, Style } from "./maquetteData";
 
-type Props = { language: Language; kind: Kind; size: Size; seed: number; style: Style; label: string };
+type Props = { language: Language; kind: Kind; size: Size; seed: number; style: Style; label: string; caption?: string; onFallback?: () => void };
 type Control = { show(kind: Kind, size: Size, seed: number, style: Style): void; turn(delta: number): void; dispose(): void };
 
 /** Maquete que gira: arraste, setas do teclado ou os botões. O three.js só é baixado quando ela aparece. */
-export default function Maquette3D({ language, kind, size, seed, style, label }: Props) {
+export default function Maquette3D({ language, kind, size, seed, style, label, caption, onFallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const control = useRef<Control | null>(null);
   const wanted = useRef({ kind, size, seed, style });
   const drag = useRef<number | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "fallback">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "lost" | "fallback">("loading");
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   wanted.current = { kind, size, seed, style };
 
@@ -27,8 +27,10 @@ export default function Maquette3D({ language, kind, size, seed, style, label }:
       const viewer = createViewer(element, 26);
       if (!viewer) {
         setState("fallback");
+        onFallback?.();
         return;
       }
+      viewer.onContext((lost) => setState(lost ? "lost" : "ready"));
       let model: ReturnType<typeof buildMaquette> | null = null;
       let yaw = 0.7;
       const show: Control["show"] = (k, s, n, st) => {
@@ -64,7 +66,10 @@ export default function Maquette3D({ language, kind, size, seed, style, label }:
     const near = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       near.disconnect();
-      start().catch(() => setState("fallback"));
+      start().catch(() => {
+        setState("fallback");
+        onFallback?.();
+      });
     }, { rootMargin: "300px" });
     near.observe(element);
     return () => {
@@ -85,7 +90,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label }:
     drag.current = event.clientX;
   }
 
-  if (state === "fallback") return null;
+  if (state === "fallback") return <p className="maquette-off">{t("A maquete 3D não abre neste aparelho.", "The 3D model can't open on this device.")}</p>;
   return (
     <div className="maquette" data-state={state}>
       <canvas
@@ -105,6 +110,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label }:
         <span>{t("Arraste para girar", "Drag to turn")}</span>
         <button type="button" className="toggle" onClick={() => control.current?.turn(Math.PI / 6)} aria-label={t("Girar para a direita", "Turn right")}>›</button>
       </p>
+      {caption && <p className="builder-caption">{caption}</p>}
     </div>
   );
 }

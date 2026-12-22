@@ -37,9 +37,13 @@ export default function Island3D({ language, art, children }: Props) {
     const start = async () => {
       const [{ mountIsland }] = await Promise.all([import("./island")]);
       if (gone) return;
-      const island = mountIsland(element, holder, () => {
-        setState("ready");
-        announce();
+      const island = mountIsland(element, holder, {
+        ready: () => {
+          setState("ready");
+          announce();
+        },
+        opened: setOpen,
+        context: (lost) => setState(lost ? "fallback" : "ready"),
       });
       if (!island) {
         setState("fallback");

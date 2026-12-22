@@ -11,6 +11,8 @@ const SEAM = "0,44 9,52 14,50 24,60 31,57 42,65 50,61 61,64 68,57 79,58 86,48 93
 const STAGES = ["page", "fonts", "scene", "images"] as const;
 type Stage = (typeof STAGES)[number];
 const MIN = 1400;
+/** Parada, fica mais tempo: dá para achar e usar "Ativar movimento". */
+const MIN_STILL = 3000;
 const MAX = 3400;
 
 export default function Intro({ language, children }: { language: Language; children: ReactNode }) {
@@ -43,6 +45,13 @@ export default function Intro({ language, children }: { language: Language; chil
     }
   }
 
+  /** Fecha sozinha, menos enquanto alguém está escolhendo um botão pelo teclado. */
+  function auto() {
+    const focused = document.activeElement;
+    if (focused && root.current?.contains(focused)) limit.current = window.setTimeout(auto, 500);
+    else close();
+  }
+
   /** Quem está com as animações do sistema desligadas vê a tela parada e pode ligar aqui. */
   function enableMotion() {
     const html = document.documentElement;
@@ -51,12 +60,18 @@ export default function Intro({ language, children }: { language: Language; chil
     writeCookie("motion", "on");
     setStill(false);
     window.clearTimeout(limit.current);
-    limit.current = window.setTimeout(() => close(), MAX);
+    limit.current = window.setTimeout(auto, MAX);
   }
 
   useEffect(() => {
     const html = document.documentElement;
     if (!html.dataset.intro) return;
+    // Página muito lenta: o CSS já escondeu a abertura, então ela não volta.
+    if (root.current && getComputedStyle(root.current).visibility === "hidden") {
+      delete html.dataset.intro;
+      return;
+    }
+    const least = html.dataset.intro === "still" ? MIN_STILL : MIN;
     setStill(html.dataset.intro === "still");
     root.current?.setAttribute("data-ready", "");
     const started = performance.now();
@@ -67,7 +82,7 @@ export default function Intro({ language, children }: { language: Language; chil
       if (gone) return;
       done.add(stage);
       setLit([...done]);
-      if (done.size === STAGES.length && !soon) soon = window.setTimeout(() => close(), Math.max(350, MIN - (performance.now() - started)));
+      if (done.size === STAGES.length && !soon) soon = window.setTimeout(auto, Math.max(350, least - (performance.now() - started)));
     };
     const scene = () => light("scene");
     const images = () => light("images");
@@ -77,7 +92,7 @@ export default function Intro({ language, children }: { language: Language; chil
     else window.addEventListener("fenda:scene", scene);
     if (document.readyState === "complete") images();
     else window.addEventListener("load", images);
-    limit.current = window.setTimeout(() => close(), MAX);
+    limit.current = window.setTimeout(auto, MAX);
 
     const skip = () => close();
     const onKey = (event: KeyboardEvent) => {

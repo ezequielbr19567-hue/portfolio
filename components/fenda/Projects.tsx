@@ -24,10 +24,15 @@ export default function Projects({ language, page }: { language: Language; page:
             <div className="featured-visual">
               {image ? <ImageViewer src={image} alt={title} className="featured-image" language={language} /> : <ProjectArt id={project.id} />}
               {project.id === "bunker" && (
-                <>
-                  <Maquette3D language={language} kind="bunker" size="g" seed={36} style="studs" label={t("Maquete em blocos inspirada no Build a Bunker", "Block model inspired by Build a Bunker")} />
-                  <p className="builder-caption">{t("Maquete estilizada, feita para este site. A foto é o mapa real.", "Stylised model made for this site. The photo is the real map.")}</p>
-                </>
+                <Maquette3D
+                  language={language}
+                  kind="bunker"
+                  size="g"
+                  seed={36}
+                  style="studs"
+                  label={t("Maquete em blocos inspirada no Build a Bunker", "Block model inspired by Build a Bunker")}
+                  caption={image ? t("Maquete estilizada, feita para este site. A foto é o mapa real.", "Stylised model made for this site. The photo is the real map.") : t("Maquete estilizada, feita para este site.", "Stylised model made for this site.")}
+                />
               )}
             </div>
             <div>
