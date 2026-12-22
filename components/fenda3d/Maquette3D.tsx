@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import type { Language } from "@/config/portfolio";
+import type { Kind, Size, Style } from "./maquetteData";
+
+type Props = { language: Language; kind: Kind; size: Size; seed: number; style: Style; label: string };
+type Control = { show(kind: Kind, size: Size, seed: number, style: Style): void; turn(delta: number): void; dispose(): void };
+
+/** Maquete que gira: arraste, setas do teclado ou os botões. O three.js só é baixado quando ela aparece. */
+export default function Maquette3D({ language, kind, size, seed, style, label }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const control = useRef<Control | null>(null);
+  const wanted = useRef({ kind, size, seed, style });
+  const drag = useRef<number | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "fallback">("loading");
+  const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  wanted.current = { kind, size, seed, style };
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    let gone = false;
+    const start = async () => {
+      const [{ createViewer }, { buildMaquette }, { maquetteVoxels }] = await Promise.all([import("./engine"), import("./maquette"), import("./maquetteData")]);
+      if (gone) return;
+      const viewer = createViewer(element, 26);
+      if (!viewer) {
+        setState("fallback");
+        return;
+      }
+      let model: ReturnType<typeof buildMaquette> | null = null;
+      let yaw = 0.7;
+      const show: Control["show"] = (k, s, n, st) => {
+        if (model) {
+          viewer.scene.remove(model.group);
+          model.dispose();
+        }
+        model = buildMaquette(maquetteVoxels(k, n, s), st);
+        viewer.scene.add(model.group);
+        viewer.invalidate();
+      };
+      viewer.onFrame((time, still) => {
+        if (!model) return;
+        const fit = model.radius / Math.sin((viewer.camera.fov * Math.PI) / 360) / Math.min(1.1, Math.max(0.8, viewer.camera.aspect));
+        viewer.camera.position.set(0, fit * 0.52, fit * 0.85);
+        viewer.camera.lookAt(0, -0.5, 0);
+        model.group.rotation.y = yaw + (still ? 0 : time * 0.18);
+      });
+      show(wanted.current.kind, wanted.current.size, wanted.current.seed, wanted.current.style);
+      control.current = {
+        show,
+        turn(delta) {
+          yaw += delta;
+          viewer.invalidate();
+        },
+        dispose() {
+          model?.dispose();
+          viewer.dispose();
+        },
+      };
+      setState("ready");
+    };
+    const near = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      near.disconnect();
+      start().catch(() => setState("fallback"));
+    }, { rootMargin: "300px" });
+    near.observe(element);
+    return () => {
+      gone = true;
+      near.disconnect();
+      control.current?.dispose();
+      control.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    control.current?.show(kind, size, seed, style);
+  }, [kind, size, seed, style]);
+
+  function move(event: PointerEvent<HTMLCanvasElement>) {
+    if (drag.current === null) return;
+    control.current?.turn((event.clientX - drag.current) / 120);
+    drag.current = event.clientX;
+  }
+
+  if (state === "fallback") return null;
+  return (
+    <div className="maquette" data-state={state}>
+      <canvas
+        ref={canvas}
+        role="img"
+        aria-label={label}
+        onPointerDown={(event) => {
+          drag.current = event.clientX;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={move}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+      />
+      <p className="maquette-turn">
+        <button type="button" className="toggle" onClick={() => control.current?.turn(-Math.PI / 6)} aria-label={t("Girar para a esquerda", "Turn left")}>‹</button>
+        <span>{t("Arraste para girar", "Drag to turn")}</span>
+        <button type="button" className="toggle" onClick={() => control.current?.turn(Math.PI / 6)} aria-label={t("Girar para a direita", "Turn right")}>›</button>
+      </p>
+    </div>
+  );
+}

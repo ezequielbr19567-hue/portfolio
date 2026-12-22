@@ -4,6 +4,8 @@ const fixture=path.join(root,'tests/fixtures/content.json');
 function serve(port,extra){return require('node:child_process').spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(port)],{cwd:root,stdio:'ignore',env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'',SUPABASE_SERVICE_ROLE_KEY:'',SUPABASE_SECRET_KEY:'',...extra}});}
 const content=JSON.parse(fs.readFileSync(fixture,'utf8'));
 const hydrated=p=>p.locator('html[data-hydrated]').waitFor();
+const framesOf=p=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
+const island=p=>p.locator('.island3d[data-state="ready"]').waitFor({timeout:20000});
 async function ready(url){for(let i=0;i<80;i++){try{await fetch(url);return}catch{await new Promise(r=>setTimeout(r,250))}}}
 const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
 (async()=>{
@@ -31,28 +33,29 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.getByRole('button',{name:'PT',exact:true}).click();await page.locator('html[lang="pt-BR"]').waitFor();
  console.log('PASS language switch');
 
- // realidades: seletor, arraste, personagens
+ // realidades: seletor e personagens 3D
  const settled=(p,v)=>p.waitForFunction(v=>document.documentElement.dataset.reality===v&&!('switching' in document.documentElement.dataset),v);
  await page.getByRole('radio',{name:'Vazio'}).click();await settled(page,'vazio');
  await page.reload();await hydrated(page);await settled(page,'vazio');
  await page.getByRole('radio',{name:'Céu'}).click();await settled(page,'ceu');
- const handle=page.getByRole('button',{name:'Arrastar a fenda'});
- const hb=await handle.boundingBox();assert.ok(hb.width>=24&&hb.height>=24);
- assert.equal(await page.locator('.scene-stage').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
- const stage=await page.locator('.scene-stage').boundingBox();
- const reveal=()=>page.locator('.scene-stage').evaluate(e=>getComputedStyle(e).getPropertyValue('--reveal').trim());
- const drag=async(f,cancel)=>{const b=await handle.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2,before=await reveal();await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-stage.width*f,y,{steps:8});assert.notEqual(await reveal(),before,'a alça não foi pega');if(cancel)await page.keyboard.press('Escape');await page.mouse.up();};
- await drag(0.3);await settled(page,'ceu');
- await drag(0.75,true);await settled(page,'ceu');
- await drag(0.75);await settled(page,'vazio');
- await handle.press('Enter');await settled(page,'ceu');
- await handle.click();await settled(page,'ceu');
- for(const name of ['Zefim, o dragão','Risco, a fenda que ri'])await page.getByRole('button',{name}).first().click();
+ await island(page);
+ assert.equal(await page.locator('.island-stage canvas').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
+ const poke=page.getByRole('button',{name:'Cutucar o Risco'});
+ await poke.click();await settled(page,'vazio');await poke.press('Enter');await settled(page,'planta');await poke.click();await settled(page,'ceu');
+ await page.getByRole('button',{name:'Chamar o Zefim'}).click();
+ await page.getByLabel('Abrir a fenda').fill('90');assert.equal(await page.getByLabel('Abrir a fenda').inputValue(),'90');
+ const frames=()=>page.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
+ const f0=await frames();await page.waitForTimeout(600);assert.ok(await frames()>f0+3,'3D parado com movimento ligado');
  await page.setViewportSize({width:320,height:700});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral em 320px');
  await page.setViewportSize({width:1280,height:720});
+ {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);await island(p);
+ const count=()=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));await p.waitForTimeout(500);const a=await count();await p.waitForTimeout(600);assert.equal(await count(),a,'3D se mexe sem movimento');
+ await p.getByLabel('Abrir a fenda').fill('80');await p.waitForTimeout(200);assert.ok(await count()>a,'parado não redesenha ao abrir a fenda');await c.close();}
+ {const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)}});const p=await c.newPage();await p.goto(base);await hydrated(p);
+ await p.locator('.island3d[data-state="fallback"]').waitFor();assert.ok(await p.locator('.island-art .poster-ceu').evaluate(e=>e.complete&&e.naturalWidth>0),'sem WebGL a imagem some');await c.close();}
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
- const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');assert.equal(await bp.getByRole('button',{name:'Arrastar a fenda'}).count(),0);assert.deepEqual(be,[]);await blocked.close();
- console.log('PASS realities: picker, saved choice, drag, keyboard, characters, 320px, blocked storage');
+ const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await bp.getByRole('radio',{name:'Planta'}).click();await settled(bp,'planta');await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar ao pedido').first().check();assert.deepEqual(be,[]);await blocked.close();
+ console.log('PASS realities, 3D island, reduced motion, no WebGL, 320px, blocked storage');
 
  // provas, projetos, contato
  await page.goto(base);await hydrated(page);
@@ -71,6 +74,8 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
 
  // galeria e falha do banco
  await page.goto(base);await hydrated(page);
+ assert.equal(await page.locator('#mundos,#precos').count(),0);assert.equal(await page.getByRole('link',{name:'Entrar na área de jogos'}).getAttribute('href'),'/servicos');
+ await page.goto(base+'/servicos');await hydrated(page);
  assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Disaster Map','Build a Bunker  — 27/07/2025','99 noites na Lua — 31/07/2025','2022','Menu Inicial'].map(s=>s.replace(/\s+/g,' ')));
  assert.ok(!(await page.content()).includes('Descreva este projeto.'));
  assert.equal(await page.locator('#jogos').count(),0);assert.equal(await page.locator('#mais').count(),1);
@@ -90,27 +95,29 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
  p=await open();await p.locator('#intro[data-ready]').waitFor();await p.getByRole('button',{name:'Entrar com som'}).click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
  assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');await p.context().close();
- for(const [url,opts] of [[base+'/#contato',{}],[base,{reducedMotion:'reduce'}]]){p=await open(url,opts);assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();}
- console.log('PASS loading screen: skip, esc, auto, with sound, not on hash or reduced motion');
+ p=await open(base+'/#contato');assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
+ p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'still');
+ assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'none');
+ await p.getByRole('button',{name:'Ativar movimento'}).first().click();await p.locator('html[data-motion="on"][data-intro="play"]').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:6000});await p.context().close();
+ p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:6000});await p.context().close();
+ console.log('PASS loading screen: skip, esc, auto, sound, shown still when motion is off, not on hash');
 
  // som e movimento
  p=await open(base+'/#titulo');await hydrated(p);const sound=p.getByRole('button',{name:'Som',exact:true});
  assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await p.evaluate(()=>window.audioCount),0);
  await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),1);
- await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Risco, a fenda que ri'}).click();await p.getByRole('button',{name:'Zefim, o dragão'}).first().click();assert.equal(await p.evaluate(()=>window.audioCount),1);
+ await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Cutucar o Risco'}).click();await p.getByRole('button',{name:'Chamar o Zefim'}).click();assert.equal(await p.evaluate(()=>window.audioCount),1);
  await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
- await p.getByRole('button',{name:'Movimento',exact:true}).click();await p.locator('html[data-motion="off"]').waitFor();
+ await p.getByRole('button',{name:'Reduzir movimento'}).click();await p.locator('html[data-motion="off"]').waitFor();
  await p.reload();await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
  p=await open(base,{reducedMotion:'reduce'});await p.locator('html[data-motion="off"]').waitFor();await p.context().close();
  console.log('PASS sound off by default, one audio context, motion saved');
 
  // interação na ilha
- await page.goto(base);await hydrated(page);
- for(const [name,href] of [[/Build a Bunker/,'#projetos'],[/Onde trabalhei/,'#experiencia'],[/Fale comigo/,'#contato']])assert.equal(await page.locator('.scene-stage').getByRole('link',{name}).getAttribute('href'),href);
- const box=await page.locator('.scene-stage').boundingBox();await page.mouse.move(box.x+box.width*0.9,box.y+box.height*0.8);
- assert.ok(Number(await page.locator('.scene-stage').evaluate(e=>e.style.getPropertyValue('--px')))>0.5);
- await page.locator('.scene-stage').getByRole('link',{name:/Onde trabalhei/}).click();await page.waitForURL(/#experiencia$/);
- console.log('PASS island pins and parallax');
+ await page.goto(base);await hydrated(page);await island(page);
+ for(const [name,href] of [[/Build a Bunker/,'#projetos'],[/Onde trabalhei/,'#experiencia'],[/Fale comigo/,'#contato']])assert.equal(await page.locator('.island-stage').getByRole('link',{name}).getAttribute('href'),href);
+ await page.locator('.island-stage').getByRole('link',{name:/Onde trabalhei/}).click();await page.waitForURL(/#experiencia$/);
+ console.log('PASS island pins');
 
  // serviços: página separada, só Roblox, sem dado pessoal
  {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));const scripts=[];
@@ -129,7 +136,14 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.locator('.reviewForm input[maxlength="90"]').fill('Mapa');await p.locator('.reviewForm textarea').fill('Bom trabalho');
  await p.locator('.reviewSubmit').click();await p.locator('.reviewNotice.success').waitFor();
  await p.setViewportSize({width:320,height:700});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=320),'sem rolagem lateral');
- await c.close();console.log('PASS services page: separate, no personal data, prices, discord, review form');}
+ await p.setViewportSize({width:1280,height:800});
+ await p.getByLabel('Adicionar ao pedido').nth(0).check();await p.getByLabel('Adicionar ao pedido').nth(2).check();
+ assert.match(await p.locator('.builder-total').innerText(),/a partir de R\$ \d+ ou [\d.]+ Robux/);
+ await p.reload();await hydrated(p);await p.locator('.builder-total strong').waitFor();assert.equal(await p.locator('.price.chosen').count(),2);
+ await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
+ await c.grantPermissions(['clipboard-read','clipboard-write']);await p.getByRole('button',{name:'Copiar pedido'}).click();await p.getByText('Pedido copiado.').waitFor();
+ assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/Mapas pequenos.*Estimativa/);
+ await c.close();console.log('PASS services page: separate, no personal data, package builder, discord, review form');}
 
  // marca, título e prévia
  await page.goto(base);await hydrated(page);assert.equal(await page.title(),'Ezequiel Brasil Pothin Filho: mapas, sistemas e automações');
@@ -145,7 +159,7 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   await ctx.addCookies([{name:'reality',value:r,url:base}]);await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');
   assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);}
  await ctx.addCookies([{name:'reality',value:'ceu',url:base}]);await page.goto(base);await hydrated(page);
- assert.ok(await page.locator('.scene-stage').evaluate(e=>e.outerHTML.length)<=150000);
+ assert.ok(await page.locator('.island-stage').evaluate(e=>e.outerHTML.length)<=150000);
  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Ir para os projetos');
  // zoom de 200% (metade da largura em pixels CSS) sem rolagem lateral
  await page.setViewportSize({width:640,height:360});
@@ -161,14 +175,14 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const card=new URL(await page.locator('meta[property="og:image"]').getAttribute('content'));
  const cardImage=await fetch(base+card.pathname+card.search);assert.equal(cardImage.headers.get('content-type'),'image/png');
  {const c=await browser.newContext({locale:'pt-BR',viewport:{width:390,height:844},hasTouch:true,isMobile:true});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
- const p=await c.newPage();await p.goto(base);await hydrated(p);
+ const p=await c.newPage();await p.goto(base);await hydrated(p);await island(p);await p.waitForTimeout(600);
  const boxes=await p.locator('.pin-label').evaluateAll(list=>list.map(e=>{const r=e.getBoundingClientRect();return {shown:getComputedStyle(e).opacity==='1'&&r.width>0,l:r.left,r:r.right,t:r.top,b:r.bottom}}));
  assert.equal(boxes.length,3);assert.ok(boxes.every(b=>b.shown),'atalho sem rótulo no toque');assert.ok(boxes.every(b=>b.l>=0&&b.r<=390),'rótulo fora da tela');
  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)assert.ok(boxes[i].r<=boxes[j].l||boxes[j].r<=boxes[i].l||boxes[i].b<=boxes[j].t||boxes[j].b<=boxes[i].t,`rótulos ${i} e ${j} sobrepostos`);
  await c.close();}
- {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});const p=await c.newPage();await p.goto(base);await hydrated(p);await p.locator('html[data-motion="off"]').waitFor();
- await p.getByRole('button',{name:'Movimento',exact:true}).click();
- assert.notEqual(await p.locator('.anim').first().evaluate(e=>getComputedStyle(e).animationName),'none','Movimento ligado não move nada');await c.close();}
+ {const c=await browser.newContext({locale:'pt-BR',reducedMotion:'reduce'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();await p.goto(base);await hydrated(p);await p.locator('html[data-motion="off"]').waitFor();
+ await island(p);await p.getByRole('button',{name:'Ativar movimento'}).click();
+ const n=await framesOf(p);await p.waitForTimeout(700);assert.ok(await framesOf(p)>n+3,'Movimento ligado não move nada');await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
  await p.evaluate(()=>{document.getElementById('intro').style.visibility='hidden';document.querySelector('.hero-actions a').focus()});await p.keyboard.press('Escape');await p.waitForTimeout(700);
  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Ver projetos','intro terminada ainda rouba o foco');await c.close();}
@@ -176,16 +190,16 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
 
  // verificação: vídeo dentro do cartão, atalho acima do puxador, movimento desligado de verdade
  {const fails=[];
- const fresh=async(opts,cookie)=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
- if(cookie)await c.addCookies([{...cookie,url:base}]);const p=await c.newPage();await p.goto(base);await hydrated(p);return p;};
- for(const width of [320,1040]){const p=await fresh({viewport:{width,height:844}});
+ const fresh=async(opts,cookie,path='')=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
+ if(cookie)await c.addCookies([{...cookie,url:base}]);const p=await c.newPage();await p.goto(base+path);await hydrated(p);return p;};
+ for(const width of [320,1040]){const p=await fresh({viewport:{width,height:844}},undefined,'/servicos');
  const spill=await p.locator('.videoFacade').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().right>e.closest('.videoPlayer').getBoundingClientRect().right+0.5).length);
  if(spill)fails.push(`vídeo sai do cartão em ${width}px`);await p.context().close();}
- {const p=await fresh({viewport:{width:320,height:700},hasTouch:true,isMobile:true});await p.locator('.scene-stage').scrollIntoViewIfNeeded();
+ {const p=await fresh({viewport:{width:320,height:700},hasTouch:true,isMobile:true});await island(p);await p.locator('.island-stage').scrollIntoViewIfNeeded();
  const covered=await p.locator('.pin-label').evaluateAll(list=>list.filter(e=>{const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.right-8,r.top+3);return !hit||!hit.closest('.pin')}).length);
  if(covered)fails.push('puxador cobre o nome de um atalho');await p.context().close();}
- {const p=await fresh({});await p.waitForTimeout(200);await p.emulateMedia({reducedMotion:'reduce'});
- if(await p.locator('.anim').first().evaluate(e=>getComputedStyle(e).animationName)!=='none')fails.push('ligar redução de movimento com a página aberta não para nada');await p.context().close();}
+ {const p=await fresh({});await island(p);await p.emulateMedia({reducedMotion:'reduce'});await p.waitForTimeout(400);const n=await framesOf(p);await p.waitForTimeout(600);
+ if(await framesOf(p)!==n)fails.push('ligar redução de movimento com a página aberta não para nada');await p.context().close();}
  {const p=await fresh({},{name:'motion',value:'off'});
  const still=await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]);
  if(still[0]!=='auto'||still[1]!=='0s')fails.push('movimento desligado ainda anima rolagem ou atalho');await p.context().close();}

@@ -71,7 +71,9 @@ function load(file,mocks={}){
  const {INTRO_SCRIPT}=load('lib/intro.ts');
  const runIntro=({seen=null,hash='',reduced=false,blocked=false,cookie=''}={})=>{const doc={documentElement:{dataset:{}},cookie};const store={getItem(){if(blocked)throw 1;return seen},setItem(){}};
   new Function('document','location','sessionStorage','matchMedia',INTRO_SCRIPT)(doc,{hash},store,()=>({matches:reduced}));return doc.documentElement.dataset.intro;};
- assert.equal(runIntro(),'play');for(const o of [{seen:'1'},{hash:'#contato'},{reduced:true},{blocked:true},{cookie:'motion=off'}])assert.equal(runIntro(o),undefined);
+ assert.equal(runIntro(),'play');for(const o of [{seen:'1'},{hash:'#contato'},{blocked:true}])assert.equal(runIntro(o),undefined);
+ // sem movimento a tela aparece parada; a escolha da pessoa vale mais que a do sistema
+ assert.equal(runIntro({reduced:true}),'still');assert.equal(runIntro({cookie:'motion=off'}),'still');assert.equal(runIntro({reduced:true,cookie:'a=1; motion=on'}),'play');
  // som
  const {createSoundEngine,MASTER_GAIN}=load('lib/sound.ts');
  let created=0;const node=()=>new Proxy(function(){},{get:(_,k)=>k==='then'?undefined:k===Symbol.toPrimitive?()=>0:node(),apply:()=>node(),set:()=>true});
@@ -102,5 +104,27 @@ function load(file,mocks={}){
  assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
  assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
  assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
+ // 3D: movimento, maquetes determinísticas e estilo por item do pacote
+ {const {stillFrom}=load('lib/motion.ts');
+ assert.equal(stillFrom('off',false),true);assert.equal(stillFrom(undefined,true),true);assert.equal(stillFrom('on',true),false);assert.equal(stillFrom(undefined,false),false);
+ const {maquetteVoxels,styleFor,planFor,MAX_VOXELS}=load('components/fenda3d/maquetteData.ts');
+ const a=maquetteVoxels('ilha',7,'m'),b=maquetteVoxels('ilha',7,'m');assert.deepEqual(a,b);assert.notDeepEqual(a,maquetteVoxels('ilha',8,'m'));
+ for(const kind of ['bunker','cidade','ilha','arena'])for(const size of ['p','m','g']){const v=maquetteVoxels(kind,3,size);
+  assert.ok(v.length>60&&v.length<=MAX_VOXELS,`${kind}-${size}: ${v.length}`);
+  assert.equal(new Set(v.map(c=>`${c.x},${c.y},${c.z}`)).size,v.length,`${kind}-${size}: cubos sobrepostos`);}
+ assert.ok(maquetteVoxels('cidade',3,'p').length<maquetteVoxels('cidade',3,'g').length);
+ assert.deepEqual(['Stud-Style','Semi-Realism','Semi-Realismo','Low Poly','Realism','Lógica de gameplay'].map(styleFor),['studs','semi','semi','lowpoly','realista',null]);
+ assert.deepEqual([0,1,2,3,4].map(i=>planFor(i).kind),['ilha','cidade','arena','bunker','ilha']);}
+ // estimativa de preço dos pacotes
+ {const {parsePrice,sumPrices,orderText}=load('lib/estimate.ts');
+ assert.deepEqual(parsePrice(' R$ 80 ou 2500 Robux.'),{brl:80,robux:2500,from:false});
+ assert.deepEqual(parsePrice('R$ 250+ ou 10000+ Robux.'),{brl:250,robux:10000,from:true});
+ assert.deepEqual(parsePrice('R$ 1.500 ou 30.000 Robux'),{brl:1500,robux:30000,from:false});
+ assert.deepEqual(parsePrice('Negociamos no DM.'),{brl:null,robux:null,from:false});
+ const s=sumPrices(['R$ 80 ou 2500 Robux.','R$ 250+ ou 10000+ Robux.','Negociamos no DM.']);
+ assert.deepEqual(s,{brl:330,robux:12500,from:true,open:1});
+ assert.deepEqual(sumPrices([]),{brl:0,robux:0,from:false,open:0});
+ const msg=orderText('pt',['Mapas pequenos.','Sistemas'],sumPrices(['R$ 80 ou 2500 Robux.','Negociamos no DM.']));
+ assert.ok(msg.includes('Mapas pequenos')&&msg.includes('R$ 80')&&msg.includes('2.500 Robux')&&/combinar/.test(msg),msg);}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

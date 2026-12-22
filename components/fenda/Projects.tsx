@@ -3,6 +3,7 @@ import type { Language, LocalizedText } from "@/config/portfolio";
 import { PROFILE } from "@/config/profile";
 import { text } from "@/lib/i18n";
 import { featuredImage, type PageContent } from "@/lib/pageContent";
+import Maquette3D from "../fenda3d/Maquette3D";
 import ProjectArt from "./ProjectArt";
 
 export default function Projects({ language, page }: { language: Language; page: PageContent }) {
@@ -22,6 +23,12 @@ export default function Projects({ language, page }: { language: Language; page:
           <article className="featured" key={project.id}>
             <div className="featured-visual">
               {image ? <ImageViewer src={image} alt={title} className="featured-image" language={language} /> : <ProjectArt id={project.id} />}
+              {project.id === "bunker" && (
+                <>
+                  <Maquette3D language={language} kind="bunker" size="g" seed={36} style="studs" label={t("Maquete em blocos inspirada no Build a Bunker", "Block model inspired by Build a Bunker")} />
+                  <p className="builder-caption">{t("Maquete estilizada, feita para este site. A foto é o mapa real.", "Stylised model made for this site. The photo is the real map.")}</p>
+                </>
+              )}
             </div>
             <div>
               <h3>{title}</h3>

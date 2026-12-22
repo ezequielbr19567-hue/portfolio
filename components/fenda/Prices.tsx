@@ -1,30 +1,131 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import type { Language, PriceItem } from "@/config/portfolio";
+import { orderText, sumPrices, totalText } from "@/lib/estimate";
 import { text } from "@/lib/i18n";
 import { cleanDescription, featureLabel } from "@/lib/pageContent";
+import Maquette3D from "../fenda3d/Maquette3D";
+import { planFor, styleFor, type Style } from "../fenda3d/maquetteData";
 
+const STORE = "pedido";
+const STYLE_NAMES: Record<Style, { pt: string; en: string }> = {
+  studs: { pt: "Stud-Style", en: "Stud-Style" },
+  semi: { pt: "Semi-Realismo", en: "Semi-Realism" },
+  lowpoly: { pt: "Low Poly", en: "Low Poly" },
+  realista: { pt: "Realismo", en: "Realism" },
+};
+
+/** Valores que viram pedido: marque os pacotes, veja a maquete no estilo escolhido e copie a mensagem. */
 export default function Prices({ language, prices }: { language: Language; prices: PriceItem[] }) {
+  const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  const keys = prices.map((item, index) => `${text(item.title, "pt")}-${index}`);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [shown, setShown] = useState(0);
+  const [wanted, setWanted] = useState<Style>("studs");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(STORE) ?? "[]");
+      if (Array.isArray(saved)) setPicked(keys.filter((key) => saved.includes(key)));
+    } catch {
+      /* sem armazenamento: o pedido só não é lembrado */
+    }
+    // Só na montagem: depois disso quem manda é a escolha na tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (!prices.length) return null;
+
+  function toggle(key: string, index: number) {
+    const next = picked.includes(key) ? picked.filter((item) => item !== key) : [...picked, key];
+    setPicked(next);
+    setShown(index);
+    setNotice("");
+    try {
+      localStorage.setItem(STORE, JSON.stringify(next));
+    } catch {
+      /* navegação privada */
+    }
+  }
+
+  const chosen = prices.filter((_, index) => picked.includes(keys[index]));
+  const total = sumPrices(chosen.map((item) => text(item.price, "pt")));
+  const message = chosen.length ? orderText(language, chosen.map((item) => text(item.title, language)), total) : "";
+  const current = prices[Math.min(shown, prices.length - 1)];
+  const styles = [...new Set(current.features.map((feature) => styleFor(text(feature, "pt"))).filter((style): style is Style => style !== null))];
+  const style = styles.includes(wanted) ? wanted : (styles[0] ?? "semi");
+  const plan = planFor(Math.min(shown, prices.length - 1));
+  const currentName = text(current.title, language).replace(/[.\s]+$/, "");
+
   return (
     <section id="precos" className="section section-wide">
-      <h2>{language === "pt" ? "Valores" : "Pricing"}</h2>
-      <ul className="prices">
-        {prices.map((item, index) => {
-          const highlight = item.highlight ? text(item.highlight, language) : "";
-          return (
-            <li key={`${text(item.title, "pt")}-${index}`} className={highlight ? "price highlighted" : "price"}>
-              <h3>{text(item.title, language)}</h3>
-              {highlight && <p className="price-tag">{highlight}</p>}
-              <p className="price-value">{text(item.price, language)}</p>
-              {cleanDescription(item.description, language) && <p>{cleanDescription(item.description, language)}</p>}
-              <ul>
-                {item.features.map((feature) => featureLabel(feature, language)).filter(Boolean).map((feature, i) => (
-                  <li key={`${feature}-${i}`}>{feature}</li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ul>
+      <h2>{t("Valores", "Pricing")}</h2>
+      <p className="builder-lead">{t("Marque o que você quer e veja a estimativa. Nada é enviado sozinho.", "Tick what you need and see the estimate. Nothing is sent on its own.")}</p>
+      <div className="builder">
+        <ul className="prices">
+          {prices.map((item, index) => {
+            const highlight = item.highlight ? text(item.highlight, language) : "";
+            const chosenNow = picked.includes(keys[index]);
+            return (
+              <li key={keys[index]} className={["price", highlight ? "highlighted" : "", chosenNow ? "chosen" : ""].join(" ").trim()}>
+                <h3>{text(item.title, language)}</h3>
+                {highlight && <p className="price-tag">{highlight}</p>}
+                <p className="price-value">{text(item.price, language)}</p>
+                {cleanDescription(item.description, language) && <p>{cleanDescription(item.description, language)}</p>}
+                <ul>
+                  {item.features.map((feature) => featureLabel(feature, language)).filter(Boolean).map((feature, i) => (
+                    <li key={`${feature}-${i}`}>{feature}</li>
+                  ))}
+                </ul>
+                <div className="price-actions">
+                  <label className="price-pick">
+                    <input type="checkbox" checked={chosenNow} onChange={() => toggle(keys[index], index)} />
+                    {t("Adicionar ao pedido", "Add to order")}
+                  </label>
+                  <button type="button" className="btn" aria-pressed={shown === index} onClick={() => setShown(index)}>
+                    {t("Ver maquete", "See model")}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <aside className="builder-panel">
+          <Maquette3D language={language} {...plan} style={style} label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`} />
+          <p className="builder-caption">{currentName}. {t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}</p>
+          {styles.length > 0 && (
+            <div className="builder-styles" role="group" aria-label={t("Estilo do mapa", "Map style")}>
+              {styles.map((option) => (
+                <button key={option} type="button" className="toggle" aria-pressed={style === option} onClick={() => setWanted(option)}>
+                  {STYLE_NAMES[option][language]}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="builder-total" aria-live="polite">
+            {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package ticked yet.")}
+          </p>
+          {message && (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() =>
+                  navigator.clipboard.writeText(message).then(
+                    () => setNotice(t("Pedido copiado. Cole no Discord.", "Order copied. Paste it on Discord.")),
+                    () => setNotice(message),
+                  )
+                }
+              >
+                {t("Copiar pedido", "Copy order")}
+              </button>
+              <p role="status" className="builder-notice">{notice}</p>
+            </>
+          )}
+        </aside>
+      </div>
     </section>
   );
 }

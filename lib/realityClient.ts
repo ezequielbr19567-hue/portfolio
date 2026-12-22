@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { writeCookie } from "./cookie";
+import { isStill } from "./motion";
 import { parseReality, type Reality } from "./reality";
 
 type StartViewTransition = (update: () => void) => { finished: Promise<void> };
@@ -18,7 +19,7 @@ export function applyReality(next: Reality, also?: () => void) {
     writeCookie("reality", next);
     window.dispatchEvent(new CustomEvent("fenda:reality", { detail: next }));
   };
-  const still = html.dataset.motion === "off" || (html.dataset.motion !== "on" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const still = isStill();
   const start = (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition;
   if (still || !start) {
     swap();

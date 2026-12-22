@@ -1,21 +1,17 @@
-import { cookies } from "next/headers";
 import type { Language } from "@/config/portfolio";
-import { parseReality } from "@/lib/reality";
-import { SCENE_SVG } from "./art";
+import { REALITIES } from "@/lib/reality";
+import Island3D from "../fenda3d/Island3D";
 import IslandPins from "./IslandPins";
-import Risco from "./Risco";
-import SceneStage from "./SceneStage";
-import Zefim from "./Zefim";
 
-export default async function Scene({ language }: { language: Language }) {
-  const reality = parseReality((await cookies()).get("reality")?.value);
-  // Arte própria, gerada no projeto: é seguro inserir como HTML.
-  const art = <span className="scene-art" dangerouslySetInnerHTML={{ __html: SCENE_SVG }} />;
+export default function Scene({ language }: { language: Language }) {
+  // Fotos da própria cena 3D: seguram o lugar até ela carregar e servem quando não há WebGL.
+  // As das outras realidades ficam escondidas e, por isso, não são baixadas.
+  const art = REALITIES.map((reality) => (
+    <img key={reality} className={`poster poster-${reality}`} src={`/art/ilha-${reality}.webp`} alt="" loading="lazy" width={960} height={700} />
+  ));
   return (
-    <SceneStage language={language} initial={reality} art={art}>
-      <Zefim language={language} />
-      <Risco language={language} />
+    <Island3D language={language} art={art}>
       <IslandPins language={language} />
-    </SceneStage>
+    </Island3D>
   );
 }

@@ -2,21 +2,17 @@ import type { Metadata } from "next";
 import Contact from "@/components/fenda/Contact";
 import Experience from "@/components/fenda/Experience";
 import Footer from "@/components/fenda/Footer";
-import Gallery from "@/components/fenda/Gallery";
 import GalleryRetry from "@/components/fenda/GalleryRetry";
 import Intro from "@/components/fenda/Intro";
-import Games from "@/components/fenda/Games";
-import MoreMedia from "@/components/fenda/MoreMedia";
 import Projects from "@/components/fenda/Projects";
 import Proofs from "@/components/fenda/Proofs";
 import Scene from "@/components/fenda/Scene";
 import Skills from "@/components/fenda/Skills";
 import TopBar from "@/components/fenda/TopBar";
-import Zefim from "@/components/fenda/Zefim";
 import { PROFILE } from "@/config/profile";
 import { text } from "@/lib/i18n";
 import { INTRO_SCRIPT } from "@/lib/intro";
-import { extraMedia, galleryItems, loadPageContent, visibleGames } from "@/lib/pageContent";
+import { loadPageContent } from "@/lib/pageContent";
 import { pageFetcher } from "@/lib/pageFetcher";
 import { requestLanguage } from "@/lib/requestLanguage";
 
@@ -34,14 +30,12 @@ export const metadata: Metadata = {
 export default async function Home() {
   const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher())]);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
-  const content = page.status === "ok" ? page.content : null;
-  const games = content ? visibleGames(content) : [];
   return (
     <>
       <a className="skip-link" href="/#projetos">{t("Ir para os projetos", "Skip to projects")}</a>
       <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
       <Intro language={language}>
-        <Zefim language={language} decorative />
+        <img src="/art/zefim.webp" alt="" width={600} height={372} />
       </Intro>
       <TopBar language={language} />
       <main>
@@ -58,15 +52,12 @@ export default async function Home() {
         </section>
         <Proofs language={language} />
         <Projects language={language} page={page} />
-        {content ? (
-          <>
-            <Gallery language={language} items={galleryItems(content)} />
-            <MoreMedia language={language} media={extraMedia(content)} />
-            {games.length > 0 && <Games language={language} games={games} />}
-          </>
-        ) : (
-          <GalleryRetry language={language} />
-        )}
+        {page.status !== "ok" && <GalleryRetry language={language} />}
+        <section className="section games-door">
+          <h2>{t("Os mapas moram na área de jogos", "The maps live in the games area")}</h2>
+          <p>{t("Mundos que construí, valores com maquete 3D e avaliações, num espaço separado do currículo.", "Worlds I've built, pricing with 3D models and reviews, kept apart from the resume.")}</p>
+          <a className="btn btn-primary" href="/servicos">{t("Entrar na área de jogos", "Enter the games area")}</a>
+        </section>
         <Experience language={language} />
         <Skills language={language} />
         <Contact language={language} page={page} />
