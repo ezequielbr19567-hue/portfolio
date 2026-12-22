@@ -6,6 +6,8 @@ import GalleryRetry from "@/components/fenda/GalleryRetry";
 import Intro from "@/components/fenda/Intro";
 import Projects from "@/components/fenda/Projects";
 import Proofs from "@/components/fenda/Proofs";
+import RiscoEdge from "@/components/fenda/RiscoEdge";
+import RiscoStars from "@/components/fenda/RiscoStars";
 import Scene from "@/components/fenda/Scene";
 import Skills from "@/components/fenda/Skills";
 import TopBar from "@/components/fenda/TopBar";
@@ -69,9 +71,8 @@ export default async function Home() {
           <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
         </div>
       </noscript>
-      <svg className="edge-crack" viewBox="0 0 16 100" preserveAspectRatio="none" aria-hidden="true">
-        <polyline points="10,0 5,14 12,27 3,43 11,58 6,73 12,86 8,100" />
-      </svg>
+      <RiscoEdge />
+      <RiscoStars />
     </>
   );
 }

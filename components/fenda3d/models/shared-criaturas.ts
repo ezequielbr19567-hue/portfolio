@@ -46,7 +46,17 @@ export class Build {
   /** per-face brightness variation, gives the hand-cut look */
   vary = 0.05;
   m: THREE.Matrix4 | null = null;
+  /** how far each vertex flies when the model shatters; one value per piece */
+  off: number[] = [];
+  burst: P3 = [0, 0, 0];
+  spread: ((x: number, y: number, seed: number) => P3) | null = null;
   private faces = 0;
+
+  /** Every triangle from here on belongs to the loose piece centred at x/y. */
+  piece(x: number, y: number, seed: number) {
+    if (this.spread) this.burst = this.spread(x, y, seed);
+    return this;
+  }
 
   tri(a: P3, b: P3, c: P3, paint: Paint, day = 0, night = 0) {
     const f = this.faces++;
@@ -55,6 +65,7 @@ export class Build {
       const col = typeof paint === 'number' ? hex(paint) : paint(p[0], p[1], p[2], f);
       this.col.push(col.r * k, col.g * k, col.b * k);
       this.glow.push(day, night);
+      this.off.push(...this.burst);
       if (this.m) { v.set(p[0], p[1], p[2]).applyMatrix4(this.m); this.pos.push(v.x, v.y, v.z); }
       else this.pos.push(p[0], p[1], p[2]);
     }
@@ -129,6 +140,7 @@ export class Build {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 2));
+    if (this.off.some((k) => k)) g.setAttribute('off', new THREE.Float32BufferAttribute(this.off, 3));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return g;
@@ -183,6 +195,10 @@ export function edgeIndex(pos: ArrayLike<number>, angle = 24): number[] {
 /** Materials, blueprint lines and disposal for one model. */
 export class Kit {
   readonly night = { value: 0 };
+  /** shatter: how far the pieces are, how much they tremble and the clock of the tremble */
+  readonly apart = { value: 0 };
+  readonly jitter = { value: 0 };
+  readonly clock = { value: 0 };
   readonly mat: THREE.MeshStandardMaterial;
   readonly plan: THREE.MeshStandardMaterial;
   readonly line: THREE.LineBasicMaterial;
@@ -194,7 +210,14 @@ export class Kit {
   constructor(rimDay = 0xffe2b0, rimNight = 0xb45cff) {
     const night = this.night, rd = { value: new THREE.Color(rimDay) }, rn = { value: new THREE.Color(rimNight) };
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
+    const loose = (s: { uniforms: Record<string, { value: unknown }>; vertexShader: string }) => {
+      s.uniforms.uApart = this.apart; s.uniforms.uJitter = this.jitter; s.uniforms.uClock = this.clock;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 off;\nuniform float uApart;\nuniform float uJitter;\nuniform float uClock;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += off * (uApart + uJitter * .07 * sin(uClock * 31. + dot(off, vec3(37., 53., 71.))));');
+    };
     this.mat.onBeforeCompile = (s) => {
+      loose(s);
       s.uniforms.uNight = night; s.uniforms.uRimDay = rd; s.uniforms.uRimNight = rn;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 glow;\nvarying vec2 vGlow;')
@@ -211,6 +234,8 @@ export class Kit {
     };
     this.plan = new THREE.MeshStandardMaterial({ color: 0x1c5596, flatShading: true, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 1.5 });
     this.line = new THREE.LineBasicMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.85 });
+    this.plan.onBeforeCompile = loose;
+    this.line.onBeforeCompile = loose;
     this.trash.push(this.mat, this.plan, this.line);
   }
   own<T extends { dispose(): void }>(x: T) { this.trash.push(x); return x; }
@@ -241,9 +266,11 @@ export class Kit {
       it.mesh.material = plan ? this.plan : this.mat;
       if (plan && !it.lines && it.angle >= 0) {
         let g: THREE.BufferGeometry;
-        if (it.dynamic) {
-          const p = it.mesh.geometry.getAttribute('position');
+        const p = it.mesh.geometry.getAttribute('position'), off = it.mesh.geometry.getAttribute('off');
+        if (it.dynamic || off) {
+          // shared attributes: the lines follow the animation and the shatter
           g = new THREE.BufferGeometry().setAttribute('position', p);
+          if (off) g.setAttribute('off', off);
           g.setIndex(edgeIndex(p.array, it.angle));
         } else g = new THREE.EdgesGeometry(it.mesh.geometry, it.angle);
         it.lines = new THREE.LineSegments(this.own(g), this.line);

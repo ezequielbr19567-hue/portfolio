@@ -120,9 +120,12 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await sound.getAttribute('aria-pressed'),'false');assert.equal(await p.evaluate(()=>window.audioCount),0);
  await sound.click();assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),1);
  await p.getByRole('radio',{name:'Vazio'}).check();await p.getByRole('button',{name:'Cutucar o Risco'}).click();await p.getByRole('button',{name:'Chamar o Zefim'}).click();assert.equal(await p.evaluate(()=>window.audioCount),1);
- await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
+ // a escolha vale depois de recarregar; o áudio só volta no primeiro gesto
+ await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'true');assert.equal(await p.evaluate(()=>window.audioCount),0);
+ await p.mouse.click(5,400);assert.equal(await p.evaluate(()=>window.audioCount),1);assert.equal(await sound.getAttribute('aria-pressed'),'true');
+ await sound.click();await p.reload();await hydrated(p);assert.equal(await sound.getAttribute('aria-pressed'),'false');
  await p.context().close();
- console.log('PASS sound off by default, one audio context');
+ console.log('PASS sound off by default, one audio context, choice kept');
 
  // interação na ilha
  await page.goto(base);await hydrated(page);await island(page);
@@ -270,6 +273,81 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await p.evaluate(()=>window.dispatchEvent(new CustomEvent('fenda:reality',{detail:'vazio'})));await p.waitForTimeout(300);const redrawn=await count()-n;assert.ok(redrawn>=1&&redrawn<=3,'quadros na troca: '+redrawn);
  n=await count();await p.mouse.move(420,320);await p.waitForTimeout(600);assert.ok(await count()>n+3,'gesto não acorda '+path);await c.close();}
  console.log('PASS scenes rest after 12 s and wake on any gesture');
+
+ // voo do Zefim: sai da casa, segue, dorme, volta; nunca recebe clique
+ {const seen=c=>c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};window.log=[];for(const n of ['voo','corta','risada','tinido','pirueta'])addEventListener('fenda:'+n,e=>window.log.push(n==='voo'?e.detail.state:'*'+n))});
+ const fly=async(path='',opts={})=>{const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800},...opts});await seen(c);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+path);await hydrated(p);
+  await p.waitForFunction(()=>Number(document.querySelector('.island-stage canvas, .character3d canvas')?.dataset.frames||0)>0,null,{timeout:20000});await p.waitForTimeout(1500);return p;};
+ const voo=(p,list,timeout=9000)=>p.waitForFunction(l=>l.includes(document.documentElement.dataset.voo||'home'),list,{timeout});
+ const flying=p=>p.locator('.voo canvas').evaluate(e=>getComputedStyle(e).visibility==='visible');
+ const frames=p=>p.locator('.voo canvas').evaluate(e=>Number(e.dataset.frames||0));
+ for(const path of ['','/servicos']){const p=await fly(path);
+  assert.equal(await flying(p),false,'dois Zefins no topo '+path);
+  await p.mouse.move(700,400);await p.mouse.wheel(0,1100);await voo(p,['loose','follow']);assert.ok(await flying(p),'saiu e não aparece '+path);
+  for(let i=0;i<12;i++){await p.mouse.move(400+i*40,300+i*15);await p.waitForTimeout(60)}
+  await voo(p,['follow']);
+  // ponteiro parado: pousa, dorme e para de desenhar; qualquer gesto acorda
+  await voo(p,['sleep']);await p.waitForTimeout(500);const n=await frames(p);await p.waitForTimeout(700);assert.equal(await frames(p),n,'dormindo e desenhando '+path);assert.ok(await flying(p),'sumiu ao dormir');
+  await p.mouse.move(500,420);await p.mouse.move(520,430);await voo(p,['follow']);assert.ok(await frames(p)>n,'gesto não acorda');
+  // sobe: volta para a casa
+  await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await p.mouse.move(600,420);await voo(p,['home']);assert.equal(await flying(p),false,'não voltou '+path);
+  const log=await p.evaluate(()=>window.log.filter(x=>x[0]!=='*'));assert.equal(log[0],'loose');assert.ok(log.indexOf('sleep')>log.indexOf('perch'),'dormiu sem pousar: '+log);assert.deepEqual(log.slice(-2),['return','home']);await p.context().close();}
+ // dorme à vista: nem atrás do painel que gruda na tela (1280) nem das peças soltas dele (768)
+ for(const [width,panel] of [[1280,'.builder-panel'],[768,'.builder-view']]){const p=await fly('/servicos',{viewport:{width,height:1000}});
+  await p.evaluate(s=>{const r=document.querySelector(s).getBoundingClientRect();window.scrollTo({top:scrollY+r.bottom-560,behavior:'instant'})},panel);
+  for(let i=0;i<14;i++){await p.mouse.move(width*0.7-i*6,470);await p.waitForTimeout(60)}await voo(p,['sleep']);
+  assert.ok(await p.evaluate(s=>{const c=document.querySelector('.voo canvas').getBoundingClientRect(),x=c.left+c.width/2,y=c.top+c.height/2;return ![s,'.price'].some(q=>[...document.querySelectorAll(q)].some(e=>{const r=e.getBoundingClientRect();return x>r.left&&x<r.right&&y>r.top&&y<r.bottom}))},panel),`dorme escondido em ${width}px`);await p.context().close();}
+ console.log('PASS Zefim flight: leaves home, follows, perches, sleeps without drawing, wakes, returns');
+
+ // camadas de enfeite: nada intercepta clique, com o Zefim solto e à noite
+ for(const [path,opts] of [['',{}],['/servicos',{}],['',{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]]){const p=await fly(path,{...opts,hour:22});const height=await p.evaluate(()=>document.documentElement.scrollHeight);
+  for(const at of [0.3,0.6,1]){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),height*at);if(!opts.hasTouch)await p.mouse.move(640,400+at*50);await p.waitForTimeout(900);assert.notEqual(await p.evaluate(()=>document.documentElement.dataset.voo||'home'),'home');
+   const hit=await p.evaluate(()=>{const bad=new Set();for(let x=3;x<innerWidth;x+=24)for(let y=3;y<innerHeight;y+=24){const e=document.elementFromPoint(x,y)?.closest('.voo,.risco-edge,.risco-stars');if(e)bad.add(e.className)}return [...bad]});assert.deepEqual(hit,[],'camada na frente do clique');
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'rolagem lateral com o voo');}
+  await p.context().close();}
+ {const p=await fly();await p.context().grantPermissions(['clipboard-read','clipboard-write']);await p.locator('#contato').scrollIntoViewIfNeeded();await p.mouse.move(640,400);await voo(p,['follow','perch','sleep']);await p.waitForTimeout(1500);
+  await p.locator('.contact .zefim-pousado').click();await p.getByRole('button',{name:'Copiar e-mail'}).click();await p.locator('.risco-grin').waitFor();assert.ok(await p.evaluate(()=>window.log.includes('*risada')),'copiar não faz o Risco rir');await p.context().close();}
+ console.log('PASS decorative layers never take clicks, contact Zefim and copy button work under the flight');
+
+ // Risco corta a linha num puxão muito rápido, no máximo uma vez a cada 30 s, e ela se refaz
+ {const p=await fly();await p.mouse.move(640,400);await p.mouse.wheel(0,1300);await voo(p,['loose','follow']);
+  for(let i=0;i<30;i++){await p.mouse.move(400+(i%12)*30,400);await p.waitForTimeout(50)}await voo(p,['follow']);
+  const cuts=()=>p.evaluate(()=>window.log.filter(x=>x==='*corta').length);
+  const pull=async()=>{for(let i=0;i<8;i++){await p.mouse.move(i%2?1240:40,i%2?720:90,{steps:3});await p.waitForTimeout(190)}};
+  await pull();await p.waitForFunction(()=>window.log.includes('*corta'),null,{timeout:4000});
+  await p.waitForFunction(()=>window.log.indexOf('*risada')>window.log.indexOf('*corta'),null,{timeout:3000});
+  await p.mouse.move(700,420);await p.waitForTimeout(1500);assert.equal(await p.locator('.voo-resto').getAttribute('d'),'','a linha não se refez');await pull();await p.waitForTimeout(500);assert.equal(await cuts(),1,'corta demais');await p.context().close();}
+ // a rolagem rápida parte o Risco da ilha, que se remonta com um tinido
+ {const p=await fly();for(let i=0;i<8;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),i%2?0:300);await p.waitForTimeout(30)}
+  await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await p.waitForFunction(()=>window.log.includes('*tinido'),null,{timeout:6000});await p.context().close();}
+ console.log('PASS Risco: cuts the light line once per 30 s, shatters and rebuilds on fast scroll');
+
+ // noite automática com o voo: estrelas só de noite e nunca sobre texto
+ for(const width of [390,768,1440]){const p=await fly('',{hour:22,viewport:{width,height:850}});assert.equal(await p.locator('html').getAttribute('data-reality'),'vazio');
+  for(const y of [0,900,2000]){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),y);await p.waitForTimeout(700);
+   const over=await p.evaluate(()=>{const r=document.createRange(),texts=[...document.querySelectorAll('.site :is(h1,h2,h3,p,li,a,button)')].map(e=>{r.selectNodeContents(e);return r.getBoundingClientRect()});
+    return [...document.querySelectorAll('.risco-stars i:not([data-covered])')].filter(i=>{const s=i.getBoundingClientRect();return texts.some(t=>t.width&&s.right>t.left&&s.left<t.right&&s.bottom>t.top&&s.top<t.bottom)}).length});assert.equal(over,0,`estrela sobre texto em ${width}px, ${y}`);}
+  await p.locator('.realities label',{hasText:'Céu'}).click().catch(()=>p.getByRole('radio',{name:'Céu'}).check({force:true}));await settled(p,'ceu');assert.equal(await p.locator('.risco-stars').isVisible(),false,'estrela de dia');await p.context().close();}
+ console.log('PASS night opens by itself with stars off the text, day has none');
+
+ // som ligado por toda parte: nenhum erro, um só contexto, volta depois de recarregar
+ {const p=await fly('',{hour:18});const noise=[];p.on('console',m=>m.type()==='error'&&noise.push(m.text()));
+  await p.evaluate(()=>{window.audioCount=0;const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audioCount++}}});
+  await p.getByRole('button',{name:'Som',exact:true}).click();
+  for(const r of ['Vazio','Planta','Céu']){await p.getByRole('radio',{name:r}).click();await settled(p,{Vazio:'vazio',Planta:'planta','Céu':'ceu'}[r]);
+   await p.evaluate(()=>{const e=(n,detail)=>window.dispatchEvent(new CustomEvent('fenda:'+n,{detail}));for(const state of ['loose','follow','perch','sleep','follow','return','home'])e('voo',{state});for(const n of ['pirueta','corta','tinido','risada','zefim','risco'])e(n);e('rapido',{speed:1});for(let index=0;index<24;index++)e('estrela',{index})});await p.waitForTimeout(500);}
+  await p.evaluate(()=>{window.setHour(19);document.dispatchEvent(new Event('visibilitychange'))});await settled(p,'vazio');await p.waitForTimeout(1900);
+  assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true','anoiteceu e o som parou');assert.equal(await p.evaluate(()=>window.audioCount),1);
+  await p.goto(base+'/servicos');await hydrated(p);assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'true');
+  await p.getByRole('button',{name:'Som',exact:true}).click();assert.equal(await p.getByRole('button',{name:'Som',exact:true}).getAttribute('aria-pressed'),'false','um clique desliga');
+  assert.deepEqual(noise,[]);await p.context().close();console.log('PASS sound: every event in 3 realities without errors, survives nightfall and page change');}
+
+ // sem botão de movimento, em nenhuma página nem largura, e sem o CSS de movimento reduzido
+ for(const path of ['','/servicos'])for(const width of [390,1280])for(const reducedMotion of ['no-preference','reduce']){const p=await fly(path,{viewport:{width,height:800},reducedMotion});
+  assert.equal(await p.getByRole('button',{name:/movimento|motion/i}).count(),0);assert.equal(await p.locator('[data-motion]').count(),0);
+  assert.equal(await p.evaluate(()=>[...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>/prefers-reduced-motion/.test(r.conditionText||'')).length),0);
+  if(reducedMotion==='reduce'){await p.mouse.move(200,300);await p.mouse.wheel(0,1300);await voo(p,['loose','follow','perch']);}await p.context().close();}
+ console.log('PASS no motion button, flight for everyone');}
 
  // === novas seções do site entram acima desta linha ===
 

@@ -90,11 +90,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 [data-reality="vazio"] .risco .risco-flat, .risco.laughing .risco-flat { display: none; }
 [data-reality="planta"] .risco .risco-flat { opacity: 1; }
 
-/* ---------- Borda da página ---------- */
-.edge-crack { position: fixed; left: 2px; top: 58vh; width: 16px; height: 200px; pointer-events: none; display: none; }
-.edge-crack polyline { fill: none; stroke: var(--crack); stroke-width: 2px; opacity: 0.55; vector-effect: non-scaling-stroke; }
-@media (min-width: 1100px) { .edge-crack { display: block; } }
-
 /* ---------- Troca de realidade: a nova rasga a tela ---------- */
 ::view-transition-old(root) { animation: none; }
 ::view-transition-new(root) { animation: tear-in 0.6s cubic-bezier(0.6, 0, 0.2, 1) both; }

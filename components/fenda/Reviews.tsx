@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Language } from "@/config/portfolio";
+import { emit, EVENTS } from "@/lib/events";
+import { RiscoShard } from "./RiscoEdge";
 import type { PortfolioReview, ReviewIdentityType } from "@/lib/reviews";
 import { safeMediaUrl } from "@/lib/urls";
 
@@ -90,6 +92,7 @@ export default function Reviews({ language }: { language: Language }) {
       setImage(null);
       if (fileInput.current) fileInput.current.value = "";
       setMessage("success");
+      emit(EVENTS.risada);
     } catch {
       setMessage("error");
     } finally {
@@ -195,7 +198,7 @@ export default function Reviews({ language }: { language: Language }) {
             </button>
           </fieldset>
           {!available && <p role="status">{loaded ? labels.unavailable : labels.loading}</p>}
-          {message === "success" && <div role="status" className="reviewNotice success">{labels.success}</div>}
+          {message === "success" && <div role="status" className="reviewNotice success"><RiscoShard />{labels.success}</div>}
           {message === "error" && <div role="alert" className="reviewNotice error">{labels.error}</div>}
         </form>
       </details>

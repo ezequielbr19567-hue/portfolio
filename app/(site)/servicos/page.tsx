@@ -6,6 +6,7 @@ import Games from "@/components/fenda/Games";
 import MoreMedia from "@/components/fenda/MoreMedia";
 import Prices from "@/components/fenda/Prices";
 import Reviews from "@/components/fenda/Reviews";
+import RiscoStars from "@/components/fenda/RiscoStars";
 import VisitCounter from "@/components/fenda/VisitCounter";
 import Character3D from "@/components/fenda3d/Character3D";
 import { FIXED_WORLDS } from "@/config/worlds";
@@ -71,6 +72,7 @@ export default async function Services() {
         <span>Ezequiel</span>
         <VisitCounter language={language} />
       </footer>
+      <RiscoStars />
     </>
   );
 }

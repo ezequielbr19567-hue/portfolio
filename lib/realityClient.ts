@@ -34,7 +34,7 @@ export function applyReality(next: Reality, origin: "manual" | "auto" = "manual"
 }
 
 const CHECK_EVERY = 15_000;
-const TYPING = "textarea, select, [contenteditable], input:not([type=radio], [type=checkbox], [type=range], [type=button], [type=submit])";
+export const TYPING = "textarea, select, [contenteditable], input:not([type=radio], [type=checkbox], [type=range], [type=button], [type=submit])";
 
 /** Anoitece ou amanhece com a página aberta. Espera a aba voltar à vista e a pessoa sair do campo de texto. */
 export function watchClock() {

@@ -1,4 +1,5 @@
 import localFont from "next/font/local";
+import Flight3D from "@/components/fenda3d/Flight3D";
 import { REALITY_SCRIPT } from "@/lib/realityScript";
 import "./fenda.css";
 
@@ -10,6 +11,7 @@ export default function SiteLayout({ children }: Readonly<{ children: React.Reac
     <div className={`site ${display.variable} ${body.variable}`}>
       <script dangerouslySetInnerHTML={{ __html: REALITY_SCRIPT }} />
       {children}
+      <Flight3D />
     </div>
   );
 }

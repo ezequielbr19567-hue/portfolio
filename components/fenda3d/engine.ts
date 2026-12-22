@@ -11,11 +11,24 @@ export type Viewer = {
   invalidate(): void;
   /** Para (freando em meio segundo) ou retoma o laço. Parado, `invalidate` e a troca de realidade ainda desenham um quadro. */
   setActive(active: boolean): void;
+  /** Desenha agora, sem esperar o próximo quadro: dois canvas que trocam o Zefim mudam juntos. */
+  flush(): void;
+  /** Tamanho em px e nitidez, para quem abriu com `sized`. Limpa o canvas: chame de dentro do quadro. */
+  resize(size: number, density: number): void;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
   /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
   onContext(run: (lost: boolean) => void): void;
   dispose(): void;
+};
+
+export type ViewerOptions = {
+  /** Quadros por segundo no máximo. */
+  fps?: number;
+  /** O tamanho vem de `resize`, e não da página. */
+  sized?: boolean;
+  /** A cada 60 quadros da tela, o intervalo médio entre eles em ms. */
+  onPace?(average: number): void;
 };
 
 const SUN: Record<Reality, [number, number, number]> = { ceu: [0xfff2dd, 0x8a7a66, 2.2], vazio: [0xc9b6ff, 0x3a2470, 1.6], planta: [0xffffff, 0x1b4f8c, 1.4] };
@@ -29,7 +42,7 @@ export function restWhenIdle(viewer: Viewer) {
 }
 
 /** Um canvas transparente com luzes por realidade, que só trabalha enquanto está à vista. */
-export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null {
+export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized = false, onPace }: ViewerOptions = {}): Viewer | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -53,8 +66,25 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
   let active = true, pace = 1;
 
   let drawn = false;
-  function draw(now: number) {
+  let ticked = 0, ticks = 0, waited = 0;
+  /** Um quadro da tela: mede o ritmo do aparelho e respeita o limite de quadros da cena. */
+  function tick(now: number) {
     request = 0;
+    const gap = now - ticked;
+    ticked = now;
+    // Intervalos longos são pausa (aba escondida, sono), não lentidão.
+    if (onPace && gap < 250) {
+      waited += gap;
+      if (++ticks === 60) {
+        const average = waited / ticks;
+        ticks = waited = 0;
+        onPace(average);
+      }
+    }
+    if (fps && drawn && now - last < 1000 / fps - 4) schedule();
+    else draw(now);
+  }
+  function draw(now: number) {
     const still = isStill();
     const step = Math.min(0.05, Math.max(0, (now - last) / 1000));
     pace = Math.min(1, Math.max(0, pace + (active ? step : -step) * 2));
@@ -70,7 +100,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
   function schedule() {
     // Atrás da tela de carregamento basta o primeiro quadro: não disputa o processador com ela.
     if (drawn && document.documentElement.dataset.intro) return;
-    if (!request && alive && onScreen && !document.hidden) request = requestAnimationFrame(draw);
+    if (!request && alive && onScreen && !document.hidden) request = requestAnimationFrame(tick);
   }
   function relight() {
     const reality = parseReality(document.documentElement.dataset.reality);
@@ -102,18 +132,19 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
   canvas.addEventListener("webglcontextrestored", restored);
 
   const sizes = new ResizeObserver(resize);
-  sizes.observe(canvas);
+  if (!sized) sizes.observe(canvas);
   const views = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
     schedule();
   });
-  views.observe(canvas);
+  // Quem voa pode entrar de fora da tela: ele mesmo decide quando parar.
+  if (!sized) views.observe(canvas);
   const marks = new MutationObserver(schedule);
   marks.observe(document.documentElement, { attributes: true, attributeFilter: ["data-intro", "data-still"] });
   document.addEventListener("visibilitychange", schedule);
   window.addEventListener("fenda:reality", relight);
   // Primeiro quadro já no tamanho certo e com a luz da realidade em que a página abriu.
-  resize();
+  if (!sized) resize();
   relight();
 
   return {
@@ -124,6 +155,16 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30): Viewer | null
     setActive(next) {
       active = next;
       schedule();
+    },
+    flush() {
+      cancelAnimationFrame(request);
+      request = 0;
+      draw(performance.now());
+    },
+    resize(size, density) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, density));
+      renderer.setSize(size, size, false);
+      drawn = false;
     },
     onFrame(run) {
       frames.push(run);

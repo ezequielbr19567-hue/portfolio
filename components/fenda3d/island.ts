@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { parseReality, REALITIES } from "@/lib/reality";
 import { applyReality } from "@/lib/realityClient";
 import { createViewer, restWhenIdle } from "./engine";
+import { homeFor, setHome } from "./home";
 import { create as createIlha } from "./models/ilha/ilha";
 import { create as createRisco } from "./models/risco/risco";
 import { create as createZefim } from "./models/zefim/zefim";
@@ -78,7 +79,12 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     ilha.setOpen(amount);
     viewer.invalidate();
   };
-  viewer.onContext(on.context);
+  // O Zefim sai daqui quando a pessoa desce a página; enquanto isso, o suporte dele segue na órbita, vazio.
+  const home = homeFor({ zefim, holder: dragon, width: span * 0.47, viewer, frame: canvas });
+  viewer.onContext((lost) => {
+    setHome(lost ? null : home);
+    on.context(lost);
+  });
 
   viewer.onReality((next) => {
     ilha.setReality(next);
@@ -101,13 +107,13 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
 
     // Zefim dá voltas lentas; parado, fica pairando à esquerda.
     const angle = still ? -0.9 : -0.9 + Math.sin(time * 0.35) * 0.7;
-    dragon.position.set(center.x + Math.sin(angle) * span * 0.58, box.max.y + span * (0.035 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
+    dragon.position.set(center.x + Math.sin(angle) * span * 0.58, box.max.y + span * (0.005 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
     dragon.rotation.y = angle * -0.35 + 0.35;
     // Risco espia por baixo, do lado em que a rocha se abre.
     villain.position.set(center.x - span * 0.27, center.y - size.y * 0.24, center.z + span * 0.46);
 
     ilha.update(time, { pointer, still });
-    zefim.update(time, { pointer, still });
+    if (!home.away) zefim.update(time, { pointer, still });
     risco.update(time, { pointer, still });
 
     ilha.group.updateMatrixWorld(true);
@@ -153,6 +159,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     });
     if (!drawn) {
       drawn = true;
+      setHome(home);
       requestAnimationFrame(on.ready);
     }
   });
@@ -167,7 +174,14 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     viewer!.invalidate();
   }
 
+  let lastY = window.scrollY, lastAt = performance.now();
   function onScroll() {
+    // Rolagem rápida parte o Risco em cacos; 3500 px por segundo é um arremesso.
+    const now = performance.now();
+    risco.setShatter?.(THREE.MathUtils.clamp(Math.abs(window.scrollY - lastY) / Math.max(8, now - lastAt) / 3.5, 0, 1));
+    lastY = window.scrollY;
+    lastAt = now;
+    viewer!.invalidate();
     if (chosen) return;
     scrolled = Math.min(1, window.scrollY / Math.max(1, window.innerHeight * 0.8));
     apply();
@@ -211,6 +225,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
       viewer.invalidate();
     },
     dispose() {
+      setHome(null);
       stopResting();
       window.removeEventListener("pointermove", follow);
       window.removeEventListener("scroll", onScroll);

@@ -6,6 +6,21 @@ import { sculpt, ell, smin, limb, snap, v3, clamp01, smooth, type Sdf, type Real
 type G = THREE.BufferGeometry;
 type Paint = string | ((p: THREE.Vector3, out: THREE.Color) => void);
 type Pointer = { x: number; y: number };
+/** Jeito de estar no voo. Sem pose, é o Zefim da ilha. */
+export type Pose = {
+  /** 1 virado para a direita, -1 para a esquerda; 0 é de frente, no meio da virada. */
+  side: number;
+  /** Quanto a cabeça alcança o ponteiro além do giro discreto da ilha, de 0 a 1. */
+  gaze: number;
+  /** Pousado: asas baixas e corpo quieto. */
+  rest: number;
+  asleep: number;
+  yawn: number;
+  nod: number;
+  /** Ritmo das asas; 1 é o da ilha. */
+  flap: number;
+};
+const ISLAND_POSE: Pose = { side: 1, gaze: 0, rest: 0, asleep: 0, yawn: 0, nod: 0, flap: 1 };
 
 const C = {
   orange: '#f8841d', deep: '#d8620c', light: '#ffb75a', red: '#ea4330', yellow: '#ffc62b', peach: '#ffa64d',
@@ -442,8 +457,8 @@ function streamers() {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   pos.setUsage(THREE.DynamicDrawUsage);
   const p = v3(0, 0, 0), q = v3(0, 0, 0);
-  const update = (tip: THREE.Vector3, t: number) => {
-    const ribbon = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.72, tip.y - u * 0.36 + Math.sin(u * 8.5 - t * 5) * 0.12 * u, tip.z + u * 0.12 + Math.cos(u * 7 - t * 4) * 0.07 * u);
+  const update = (tip: THREE.Vector3, t: number, side: number) => {
+    const ribbon = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.72, tip.y - u * 0.36 + Math.sin(u * 8.5 - t * 5) * 0.12 * u, tip.z + u * 0.12 * side + Math.cos(u * 7 - t * 4) * 0.07 * u);
     for (let i = 0; i <= RIB; i++) {
       const u = i / RIB, w = 0.1 - 0.02 * u;
       ribbon(u, p); ribbon(u + 0.02, q).sub(p).normalize();
@@ -460,7 +475,7 @@ function streamers() {
         pos.setXYZ(i, p.x + sx, p.y + cy, p.z);
         pos.setXYZ(i + 1, p.x + side * cy * 0.72, p.y - side * sx * 0.72, p.z);
         pos.setXYZ(i + 2, p.x - sx, p.y - cy, p.z);
-        pos.setXYZ(i + 3, p.x, p.y, p.z + 0.035);
+        pos.setXYZ(i + 3, p.x, p.y, p.z + 0.035 * side);
       }
     });
     pos.needsUpdate = true;
@@ -499,6 +514,8 @@ export function create({ reality }: { reality: Reality }) {
   const bodyPos = body.geo.attributes.position as THREE.BufferAttribute;
   bodyPos.setUsage(THREE.DynamicDrawUsage);
   const bind = Float32Array.from(bodyPos.array as Float32Array);
+  // A cauda sai do plano do corpo, para o lado visível: ao virar, ela passa para o outro lado.
+  const lean = Float32Array.from(body.aS, (s) => { let i = 1; while (i < RINGS && sp.len[i] / sp.total < s) i++; return sp.at(i / RINGS).c.z; });
 
   const f = headSdf();
   const head = new THREE.Group();
@@ -524,8 +541,6 @@ export function create({ reality }: { reality: Reality }) {
     const g = s > 0 ? wingGeo : farGeo;
     const pivot = new THREE.Group();
     pivot.rotation.order = 'YXZ';
-    pivot.position.set(s > 0 ? 0.16 : 0.42, s > 0 ? 0.08 : 0.2, 0.14 * s);
-    pivot.scale.setScalar(s > 0 ? 1.14 : 1.08);
     model.add(pivot);
     mesh(g, wingMat, pivot);
     (g.attributes.position as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
@@ -537,54 +552,66 @@ export function create({ reality }: { reality: Reality }) {
 
   const look = { x: 0, y: 0 };
   const tip = v3(0, 0, 0), off = v3(0, 0, 0);
-  let now = 0, pokeAt = -100, wantPoke = false;
+  // Relógio do próprio modelo: ilha e voo contam o tempo cada um do seu jeito, e ele não pode saltar na troca.
+  let now = 0, clock = 0, beat = 0, pokeAt = -100, wantPoke = false;
 
   function wave(s: number, t: number, amp: number, o: THREE.Vector3) {
     const w = smooth(0.42, 1, s) * amp;
     return o.set(0, Math.sin(t * 2.3 - s * 7.5) * 0.13 * w, Math.sin(t * 1.7 - s * 6) * 0.2 * w);
   }
 
-  function update(t: number, { pointer, still }: { pointer: Pointer; still: boolean }) {
-    const dt = Math.min(0.1, Math.max(0, t - now));
-    now = t;
+  function update(clockNow: number, { pointer, still, pose = ISLAND_POSE }: { pointer: Pointer; still: boolean; pose?: Pose }) {
+    const passed = clockNow - now, dt = passed < 0 || passed > 0.06 ? 0.016 : passed;
+    now = clockNow;
+    clock += dt;
+    const t = clock, { side, gaze, rest, asleep, yawn, nod: bow } = pose;
     if (wantPoke) { pokeAt = t; wantPoke = false; }
     const time = still ? 0 : t, amp = still ? 0 : 1;
     const ease = still ? 1 : 1 - Math.exp(-dt * 6);
     look.x += ((still ? 0 : THREE.MathUtils.clamp(pointer.x, -1, 1)) - look.x) * ease;
     look.y += ((still ? 0 : THREE.MathUtils.clamp(pointer.y, -1, 1)) - look.y) * ease;
-    const beat = time * 3.1, flap = Math.sin(beat) * amp;
+    beat = still ? 0 : beat + dt * 3.1 * pose.flap;
+    const flap = Math.sin(beat) * amp * (1 - rest * 0.72);
+    yaw.rotation.y = -0.16 * side;
 
     // acrobacia: uma volta completa com pulinho
     const k = still ? 1 : clamp01((t - pokeAt) / 1.4), joy = k < 1 ? Math.sin(Math.PI * k) : 0;
     spin.rotation.z = k < 1 ? k * k * (3 - 2 * k) * Math.PI * 2 : 0;
     spin.rotation.x = joy * 0.25;
-    bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp + joy * 0.75, PIVOT.z);
+    bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp * (1 - rest * 0.7) + joy * 0.75, PIVOT.z);
     bob.rotation.z = Math.sin(time * 0.9) * 0.035 * amp;
+    bob.scale.y = 1 + yawn * 0.07 + Math.sin(time * 1.6) * 0.012 * rest * amp;
 
     const a = bodyPos.array as Float32Array;
     for (let i = 0; i < body.aS.length; i++) {
       wave(body.aS[i], time, amp, off);
-      a[i * 3 + 1] = bind[i * 3 + 1] + off.y; a[i * 3 + 2] = bind[i * 3 + 2] + off.z;
+      a[i * 3 + 1] = bind[i * 3 + 1] + off.y; a[i * 3 + 2] = bind[i * 3 + 2] + off.z * side + lean[i] * (side - 1);
     }
     bodyPos.needsUpdate = true;
     tip.copy(SPINE[SPINE.length - 1]).add(wave(1, time, amp, off));
-    tails.update(tip, still ? 0.35 : t);
+    tip.z *= side;
+    tails.update(tip, still ? 0.35 : t, side);
 
     eyeMap.offset.set(-look.x * 0.05, -look.y * 0.04);
     const nod = Math.sin(beat - 0.5) * 0.03 * amp;
     head.position.y = 1.2 + nod;
-    head.rotation.set(-0.05, -0.82 + look.x * 0.42, 0.02 + look.y * 0.24);
+    head.rotation.set(-0.05 * side, -0.82 * side + look.x * (0.42 + gaze * 0.4), 0.02 + look.y * (0.24 + gaze * 0.26) + yawn * 0.42 - bow * 0.4 - asleep * 0.26);
     mane.position.y = MANE.y + nod * 0.6;
     mane.rotation.set(0, look.x * 0.14, look.y * 0.08);
 
     const c = time % 3.7;
-    const open = still ? 1 : joy > 0.25 ? 0 : c > 3.5 ? Math.abs(c - 3.6) / 0.1 : 1;
+    const blink = still ? 1 : joy > 0.25 ? 0 : c > 3.5 ? Math.abs(c - 3.6) / 0.1 : 1;
+    const open = Math.min(blink, 1 - asleep, 1 - yawn * 1.3);
     eyes.visible = open > 0.25;
     eyes.scale.y = Math.max(0.25, open);
     lids.visible = !eyes.visible;
 
     for (const w of wings) {
-      w.pivot.rotation.set(w.s * (0.4 + flap * 0.3), w.s > 0 ? 0.4 : -0.08, (w.s > 0 ? -0.42 : -0.5) - flap * 0.17 - joy * 0.2 * Math.sin(t * 16));
+      // A asa de cá e a de lá têm encaixes diferentes; na virada elas trocam de papel aos poucos.
+      const near = (w.s * side + 1) / 2, mix = THREE.MathUtils.lerp;
+      w.pivot.position.set(mix(0.42, 0.16, near), mix(0.2, 0.08, near), 0.14 * w.s);
+      w.pivot.scale.setScalar(mix(1.08, 1.14, near));
+      w.pivot.rotation.set(w.s * (0.4 + flap * 0.3 - rest * 0.2), w.s * mix(0.08, 0.4, near), mix(-0.5, -0.42, near) - flap * 0.17 - joy * 0.2 * Math.sin(t * 16) + rest * 0.34 + asleep * 0.12 - yawn * 0.4);
       const arr = w.pos.array as Float32Array;
       for (let i = 0; i < w.pos.count; i++) {
         const x = wingBind[i * 3], y = wingBind[i * 3 + 1], d = clamp01(Math.hypot(x, y) / 2.4);
@@ -600,6 +627,9 @@ export function create({ reality }: { reality: Reality }) {
     group,
     update,
     setReality(r: Reality) { uMode.value = MODE[r]; },
+    /** Onde estão agora a ponta da cauda e a cabeça, no mundo da cena em que ele está. */
+    tail: (o: THREE.Vector3) => model.localToWorld(o.copy(tip)),
+    head: (o: THREE.Vector3) => head.getWorldPosition(o),
     poke() { wantPoke = true; },
     dispose() {
       geos.forEach((g) => g.dispose());

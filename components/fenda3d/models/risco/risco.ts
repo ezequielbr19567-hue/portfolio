@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Build, Ctx, Kit, P3, Paint, Reality, clamp, hash, hex, mix, ramp, smooth } from '../shared-criaturas';
+import { emit, EVENTS } from '../../../../lib/events';
+import { createShatter } from './shatter';
 
 const C = {
   slab: 0x3b1f6e, slabHi: 0x7a48c9, slabLo: 0x1d0e3d, hot: 0xff3fb4, pink: 0xff8ad6, violet: 0x8a3ffc, deep: 0x220a4a, pale: 0xfff0fb, lilac: 0xc9a5ff,
@@ -17,6 +19,7 @@ function rift(b: Build, top: P2[], bot: P2[], o: { seed: number; rim: number; de
     const T0 = grow(top[i], bot[i], 0.16), T1 = grow(top[i + 1], bot[i + 1], 0.16), B0 = grow(bot[i], top[i], 0.16), B1 = grow(bot[i + 1], top[i + 1], 0.16);
     const lv = [0, 0.2, 0.5, 0.8, 1], cl = [C.hot, o.mid ?? 0xa11fb8, o.core, o.mid ?? 0xa11fb8, C.hot], dz = [0.02, -0.06, -0.14, -0.06, 0.02];
     const at = (A: P2, B: P2, k: number): P3 => [A[0] + (B[0] - A[0]) * lv[k], A[1] + (B[1] - A[1]) * lv[k], zv + dz[k]];
+    b.piece((top[i][0] + top[i + 1][0]) / 2, (top[i][1] + bot[i][1]) / 2, o.seed + i);
     for (let k = 0; k < 4; k++) {
       const a = at(T0, B0, k), c = at(T1, B1, k + 1), p: Paint = (_x, y) => mix(cl[k], cl[k + 1], Math.abs(y - a[1]) / (Math.abs(at(T0, B0, k + 1)[1] - a[1]) + 1e-4));
       b.quad(a, at(T1, B1, k), c, at(T0, B0, k + 1), p, 0.75, 1);
@@ -25,6 +28,7 @@ function rift(b: Build, top: P2[], bot: P2[], o: { seed: number; rim: number; de
   // the far side is plain dark rock
   for (let i = 0; i < n - 1; i++) {
     const q = (p: P2, r: P2): P3 => { const g = grow(p, r, 0.2); return [g[0], g[1], zv - 0.04]; }, m = (k: number): P3 => [(top[k][0] + bot[k][0]) / 2, (top[k][1] + bot[k][1]) / 2, zv - 0.24];
+    b.piece((top[i][0] + top[i + 1][0]) / 2, (top[i][1] + bot[i][1]) / 2, o.seed + i);
     b.quad(q(top[i], bot[i]), q(top[i + 1], bot[i + 1]), m(i + 1), m(i), C.slabHi, 0, 0.1).quad(m(i), m(i + 1), q(bot[i + 1], top[i + 1]), q(bot[i], top[i]), C.slab, 0, 0.1);
   }
   // slabs: uneven pieces of broken glass, each spanning one to three teeth of the edge
@@ -51,6 +55,7 @@ function rift(b: Build, top: P2[], bot: P2[], o: { seed: number; rim: number; de
       }
       const m = f.length, c: P2 = [0, 0];
       for (const p of f) { c[0] += p[0] / m; c[1] += p[1] / m; }
+      b.piece(c[0], c[1], s);
       const tilt = (hash(s, 15) - 0.5) * 0.28, tiltY = (hash(s, 16) - 0.6) * 0.3;
       const zz = (p: P2) => z + (p[0] - c[0]) * tilt + (p[1] - c[1]) * tiltY;
       const ins = (p: P2): P3 => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]) || 1, k = Math.max(0.3, 1 - 0.055 / d); return [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, zz(p) + 0.045]; };
@@ -82,6 +87,7 @@ function crack(b: Build, x: number, y: number, ang: number, len: number, w: numb
   const col: Paint = (px, py) => ramp([[0, C.pink], [0.25, C.pink], [0.7, C.hot], [1, C.violet]], Math.hypot(px - x, py - y) / len);
   for (let i = 0; i < N; i++) {
     const w0 = w * (1 - i / N), w1 = w * (1 - (i + 1) / N), [p, q] = [pts[i], pts[i + 1]];
+    b.piece((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, seed * 7 + i);
     const c0: P3 = [p[0], p[1], z + 0.05 * (1 - i / N)], c1: P3 = [q[0], q[1], z + 0.05 * (1 - (i + 1) / N)];
     for (const s of [1, -1]) {
       const e0: P3 = [p[0] + nx * w0 * s, p[1] + ny * w0 * s, z], e1: P3 = [q[0] + nx * w1 * s, q[1] + ny * w1 * s, z];
@@ -99,6 +105,7 @@ function tooth(b: Build, A: P2, B: P2, tip: P2, seed: number) {
   const z = -0.02, m: P2 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], k = 0.35 + 0.3 * hash(seed);
   const ridge: P3 = [m[0] + (tip[0] - m[0]) * 0.32 + (B[0] - A[0]) * (k - 0.5) * 0.5, m[1] + (tip[1] - m[1]) * 0.32, z + 0.17];
   const s1: P3 = [A[0] + (tip[0] - A[0]) * 0.5 - (B[0] - A[0]) * 0.1, A[1] + (tip[1] - A[1]) * 0.5, z + 0.015], s2: P3 = [B[0] + (tip[0] - B[0]) * 0.42 + (B[0] - A[0]) * 0.07, B[1] + (tip[1] - B[1]) * 0.42, z + 0.015];
+  b.piece((m[0] + tip[0]) / 2, (m[1] + tip[1]) / 2, seed * 13);
   const a: P3 = [A[0], A[1], z], c: P3 = [B[0], B[1], z], t: P3 = [tip[0], tip[1], z + 0.05];
   const L = Math.hypot(tip[0] - m[0], tip[1] - m[1]) || 1;
   const k0 = (x: number, y: number) => Math.hypot(x - m[0], y - m[1]) / L;
@@ -117,6 +124,7 @@ function mouth(): Build {
     top.push([x, y + h * 0.72 + (ends ? 0.02 : 0.04 + jag + 0.05 * (hash(i, 9) - 0.5))]);
     bot.push([x + (ends ? 0 : 0.04 * (hash(i, 4) - 0.5) - u * 0.02), y - h - (ends ? 0.02 : 0.04 - jag * 0.6)]);
   }
+  b.spread = (x, y, s) => [(x - 0.05) * 0.3 + (hash(s, 51) - 0.5) * 0.6, (y + 0.4) * 0.45 + (hash(s, 52) - 0.5) * 0.8, (hash(s, 53) - 0.35) * 0.8];
   rift(b, top, bot, { seed: 3, rim: 0.42, lowRim: 0.28, depth: 0.34, core: 0x0f0328, mid: 0x3c0c6e, span: 3 });
   // interlocking teeth, uneven on purpose
   b.vary = 0.04;
@@ -141,7 +149,7 @@ function mouth(): Build {
   b.vary = 0;
   for (let i = 0; i < 9; i++) {
     const p = 2 + hash(i, 21) * (N - 4), A = lerp2(top, p), B = lerp2(bot, p), k = 0.3 + 0.4 * hash(i, 22), x = A[0], y = A[1] + (B[1] - A[1]) * k, s = 0.014 + 0.018 * hash(i, 23), z = -0.3;
-    b.quad([x - s, y, z], [x, y - s * 1.6, z], [x + s, y, z], [x, y + s * 1.6, z], i % 3 ? C.pale : 0x7df3ff, 1, 1.4);
+    b.piece(x, y, i + 61).quad([x - s, y, z], [x, y - s * 1.6, z], [x + s, y, z], [x, y + s * 1.6, z], i % 3 ? C.pale : 0x7df3ff, 1, 1.4);
   }
   return b;
 }
@@ -153,12 +161,14 @@ function eye(w: number, h: number, tilt: number, seed: number): Build {
     const u = (i / N) * 2 - 1, k = (1 - Math.abs(u) ** 1.7), j = i === 0 || i === N ? 0.01 : 0.05 * h * (i % 2 ? 1 : -1) + 0.01;
     top.push(rot(u * w, h * 0.42 * k + j)); bot.push(rot(u * w + 0.03 * (hash(i, seed) - 0.5), -h * k - j));
   }
+  b.spread = (x, y, s) => [x * 0.55 + (hash(s, 54) - 0.5) * 0.35, y * 1.2 + (hash(s, 55) - 0.5) * 0.45, (hash(s, 56) - 0.35) * 0.4];
   rift(b, top, bot, { seed, rim: 0.12, depth: 0.24, core: 0x5a16a0, span: 2.6, splinters: [4, 2] });
   b.vary = 0.02;
   // pupil: a standing splinter of light
   const y0 = -h * 0.24, ph = h * 0.85, pw = Math.min(0.1, h * 0.38), z = -0.05;
   const L = rot(-pw, y0), R = rot(pw, y0), T = rot(0.02, y0 + ph * 0.95), D = rot(-0.01, y0 - ph);
   const v = (p: P2, zz: number): P3 => [p[0], p[1], zz], M = v(rot(0.01, y0), z + 0.09);
+  b.piece(0, 0, seed + 9);
   b.tri(v(L, z), M, v(T, z), C.pale, 0.8, 1.2).tri(M, v(R, z), v(T, z), C.pink, 0.7, 1.1).tri(v(L, z), v(D, z), M, C.pink, 0.7, 1.1).tri(M, v(D, z), v(R, z), C.hot, 0.6, 1);
   const a = top[0], e = top[N];
   crack(b, a[0], a[1], Math.PI + tilt + (tilt < 0 ? -0.35 : 0.3), 0.36, 0.045, seed + 1, 0.03, 1);
@@ -222,32 +232,40 @@ export function create(opts: { reality: Reality }) {
   const mats = Array.from({ length: SHARDS }, () => new THREE.Matrix4());
   const axes = Array.from({ length: SHARDS }, (_, i) => new THREE.Vector3(hash(i, 1) - 0.5, hash(i, 2) - 0.5, hash(i, 3) - 0.5).normalize());
   const look = { x: 0, y: 0 };
-  let last = 0, pokeAt = -10;
+  const shatter = createShatter();
+  let last = 0, pokeAt = -10, winkAt = -10;
 
   function update(t: number, ctx: Ctx) {
     const dt = clamp(t - last, 0, 0.1); last = t;
     const time = ctx.still ? 1.1 : t, ease = ctx.still ? 1 : 1 - Math.exp(-dt * 5);
     look.x += (clamp(ctx.pointer.x, -1, 1) - look.x) * ease;
     look.y += (clamp(ctx.pointer.y, -1, 1) - look.y) * ease;
+    const broken = ctx.still ? { apart: 0, jitter: 0, remounted: false } : shatter.step(dt), apart = broken.apart, loose = clamp(apart);
+    if (broken.remounted) { winkAt = t; emit(EVENTS.tinido); }
+    kit.apart.value = apart; kit.jitter.value = broken.jitter; kit.clock.value = time;
+    // one eye closes and opens again
+    const winking = ctx.still ? 0 : smooth(0, 0.6, 1 - Math.abs(t - winkAt - 0.24) / 0.24);
     const k = ctx.still ? 1 : clamp((t - pokeAt) / 1.5), amp = k < 1 ? (1 - k) ** 1.4 : 0, ha = amp * Math.sin((t - pokeAt) * 26), open = amp * (0.5 + 0.5 * Math.sin((t - pokeAt) * 26 + 1));
     rig.position.set(ha * 0.05, 0.08 * Math.sin(time * 1.1) + Math.abs(ha) * 0.12 - 0.1, 0);
-    rig.rotation.set(-look.y * 0.22 - amp * 0.16, look.x * 0.42, 0.045 * Math.sin(time * 0.7) + ha * 0.07);
+    rig.rotation.set(-look.y * 0.22 - amp * 0.16, look.x * 0.42, 0.045 * Math.sin(time * 0.7) + ha * 0.07 + winking * 0.05);
     grin.scale.set(1 + 0.012 * Math.sin(time * 1.6) + open * 0.05, 1 + 0.035 * Math.sin(time * 1.6) + open * 0.3, 1);
     for (let i = 0; i < 2; i++) {
       const e = eyes[i], cyc = (time + i * 0.05) % 5.2, bl = ctx.still ? 0 : clamp(1 - Math.abs(cyc - 4.6) / 0.11);
-      e.position.set(base[i].x + look.x * 0.07, base[i].y + look.y * 0.05 + 0.03 * Math.sin(time * 1.3 + i * 2) + open * 0.08, base[i].z);
-      e.scale.set(1 + 0.12 * bl, Math.max(0.12, 1 - 0.85 * bl - open * 0.5), 1);
+      const shut = Math.max(bl, i ? winking : 0);
+      e.position.set(base[i].x * (1 + 0.3 * apart) + look.x * 0.07, base[i].y * (1 + 0.3 * apart) + look.y * 0.05 + 0.03 * Math.sin(time * 1.3 + i * 2) + open * 0.08, base[i].z);
+      e.scale.set(1 + 0.12 * shut, Math.max(0.1, 1 - 0.9 * shut - open * 0.5), 1);
       e.rotation.z = (i ? 1 : -1) * open * 0.14;
     }
     const m = kit.reality === 'vazio' ? 0.75 + 0.2 * Math.sin(time * 2.1) : 1;
-    (glow.material as THREE.MeshBasicMaterial).opacity = clamp(m + open * 0.3);
+    (glow.material as THREE.MeshBasicMaterial).opacity = clamp((m + open * 0.3) * (1 - 0.65 * loose));
     for (let i = 0; i < SHARDS; i++) {
-      const a = (i / SHARDS) * Math.PI * 2 + time * (0.16 + 0.1 * hash(i, 41)) , R = 2.15 + 0.6 * hash(i, 42) + open * 0.25, M = mats[i];
-      M.makeRotationAxis(axes[i], time * (0.4 + hash(i, 43)) + i);
+      const a = (i / SHARDS) * Math.PI * 2 + time * (0.16 + 0.1 * hash(i, 41)) , R = 2.15 + 0.6 * hash(i, 42) + open * 0.25 + apart * (0.5 + 0.9 * hash(i, 47)), M = mats[i];
+      M.makeRotationAxis(axes[i], time * (0.4 + hash(i, 43)) + i + apart * (2 + 3 * hash(i, 48)));
+      const buzz = broken.jitter * 0.05 * Math.sin(time * 29 + i * 2.3);
       const x = Math.cos(a) * R, z = Math.sin(a) * R * 0.62, y = 0.15 + x * 0.34 + (hash(i, 44) - 0.5) * 1.1 + 0.08 * Math.sin(time * 1.4 + i * 1.9);
       // in front of the face the orbit dips below the grin, so nothing crosses teeth or eyes
       const near = smooth(-0.15, 0.2, Math.sin(a)), low = -1.95 + 0.14 * x * x + 0.75 * (hash(i, 46) - 0.5);
-      M.setPosition(x, y + (Math.min(y, low) - y) * near, z);
+      M.setPosition(x + buzz, y + (Math.min(y, low) - y) * near + apart * (hash(i, 49) - 0.5) * 1.4 - buzz, z);
     }
     for (let i = 0, j = 0; i < bind.length; i++, j += 3) {
       const e = mats[bind[i]].elements, x = local[j], y = local[j + 1], z = local[j + 2];
@@ -261,5 +279,8 @@ export function create(opts: { reality: Reality }) {
   update(0, { pointer: { x: 0, y: 0 }, still: true });
   last = 0;
   kit.set(opts.reality);
-  return { group, update, setReality: (r: Reality) => kit.set(r), dispose: () => kit.dispose(), poke() { pokeAt = last; } };
+  return { group, update, setReality: (r: Reality) => kit.set(r), dispose: () => kit.dispose(), poke() { pokeAt = last; },
+    /** 0..1, how hard the page is being scrolled: slow trembles, fast breaks him apart. He puts himself back. */
+    setShatter(v: number) { shatter.set(v); },
+    wink() { winkAt = last; } };
 }
