@@ -100,16 +100,11 @@ function load(file,mocks={}){
  assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
  assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
  assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
- // 3D: cena parada só nos testes, maquetes determinísticas e estilo por item do pacote
+ // 3D: cena parada só nos testes, estilo e tema da maquete por pacote
  {const {isStill}=load('lib/motion.ts');const {document:before}=globalThis;
  const still=dataset=>{globalThis.document={documentElement:{dataset}};try{return isStill()}finally{globalThis.document=before}};
  assert.equal(still({}),false);assert.equal(still({still:'1'}),true);assert.equal(still({still:'0'}),false);assert.equal(still({motion:'off'}),false);
- const {maquetteVoxels,styleFor,planFor,MAX_VOXELS}=load('components/fenda3d/maquetteData.ts');
- const a=maquetteVoxels('ilha',7,'m'),b=maquetteVoxels('ilha',7,'m');assert.deepEqual(a,b);assert.notDeepEqual(a,maquetteVoxels('ilha',8,'m'));
- for(const kind of ['bunker','cidade','ilha','arena'])for(const size of ['p','m','g']){const v=maquetteVoxels(kind,3,size);
-  assert.ok(v.length>60&&v.length<=MAX_VOXELS,`${kind}-${size}: ${v.length}`);
-  assert.equal(new Set(v.map(c=>`${c.x},${c.y},${c.z}`)).size,v.length,`${kind}-${size}: cubos sobrepostos`);}
- assert.ok(maquetteVoxels('cidade',3,'p').length<maquetteVoxels('cidade',3,'g').length);
+ const {styleFor,planFor}=load('components/fenda3d/maquetteData.ts');
  assert.deepEqual(['Stud-Style','Semi-Realism','Semi-Realismo','Low Poly','Realism','Lógica de gameplay'].map(styleFor),['studs','semi','semi','lowpoly','realista',null]);
  assert.deepEqual([0,1,2,3,4].map(i=>planFor(i).kind),['ilha','cidade','arena','bunker','ilha']);}
  // estimativa de preço dos pacotes

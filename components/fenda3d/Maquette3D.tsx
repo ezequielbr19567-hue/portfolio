@@ -22,7 +22,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
     if (!element) return;
     let gone = false;
     const start = async () => {
-      const [{ createViewer, restWhenIdle }, { buildMaquette }, { maquetteVoxels }] = await Promise.all([import("./engine"), import("./maquette"), import("./maquetteData")]);
+      const [{ createViewer, restWhenIdle }, { buildMaquette }] = await Promise.all([import("./engine"), import("./maquete")]);
       if (gone) return;
       const viewer = createViewer(element, 26);
       if (!viewer) {
@@ -33,12 +33,18 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
       viewer.onContext((lost) => setState(lost ? "lost" : "ready"));
       let model: ReturnType<typeof buildMaquette> | null = null;
       let yaw = 0.7;
+      let reality: "ceu" | "vazio" | "planta" = "ceu";
+      viewer.onReality((next) => {
+        reality = next;
+        model?.setReality?.(next);
+      });
       const show: Control["show"] = (k, s, n, st) => {
         if (model) {
           viewer.scene.remove(model.group);
           model.dispose();
         }
-        model = buildMaquette(maquetteVoxels(k, n, s), st);
+        model = buildMaquette(k, n, s, st);
+        model.setReality?.(reality);
         viewer.scene.add(model.group);
         viewer.invalidate();
       };
@@ -48,6 +54,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
         viewer.camera.position.set(0, fit * 0.52, fit * 0.85);
         viewer.camera.lookAt(0, -0.5, 0);
         model.group.rotation.y = yaw + (still ? 0 : time * 0.18);
+        model.update(time, still);
       });
       show(wanted.current.kind, wanted.current.size, wanted.current.seed, wanted.current.style);
       const stopResting = restWhenIdle(viewer);
