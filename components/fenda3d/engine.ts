@@ -18,7 +18,7 @@ export type Viewer = {
   /** Põe o sol e a câmera de sombra no tamanho da cena, para quem abriu com `shadows`. */
   shade(radius: number): void;
   /** Leva a cena à placa de vídeo antes de alguém vê-la; `rest` devolve o quadro ao navegador entre as etapas. */
-  prepare(group: THREE.Group, rest: () => Promise<void>): Promise<void>;
+  prepare(group: THREE.Object3D, rest: () => Promise<void>): Promise<void>;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
   /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
@@ -114,6 +114,8 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
   function schedule() {
     // Atrás da tela de carregamento basta o primeiro quadro: não disputa o processador com ela.
     if (drawn && document.documentElement.dataset.intro) return;
+    // Sem ninguém para desenhar, a cena ainda está sendo montada.
+    if (!frames.length) return;
     if (!request && alive && onScreen && !document.hidden) request = requestAnimationFrame(tick);
   }
   function relight() {

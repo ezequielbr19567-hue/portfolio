@@ -15,6 +15,8 @@ export default function Intro({ language, children }: { language: Language; chil
   const root = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   const limit = useRef(0);
+  /** Teclado, roda e toque só são da abertura enquanto ela existe. */
+  const ears = useRef<AbortController | null>(null);
   const [lit, setLit] = useState<Stage[]>([]);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const percent = Math.round((lit.length / STAGES.length) * 100);
@@ -25,6 +27,7 @@ export default function Intro({ language, children }: { language: Language; chil
   }
 
   function reveal() {
+    ears.current?.abort();
     delete document.documentElement.dataset.intro;
     lock(false);
   }
@@ -102,9 +105,10 @@ export default function Intro({ language, children }: { language: Language; chil
       if (/^( |Arrow|Page|Home|End)/.test(event.key)) event.preventDefault();
       enter();
     };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("wheel", skip, { passive: true });
-    window.addEventListener("touchmove", skip, { passive: true });
+    const { signal } = (ears.current = new AbortController());
+    window.addEventListener("keydown", onKey, { signal });
+    window.addEventListener("wheel", skip, { passive: true, signal });
+    window.addEventListener("touchmove", skip, { passive: true, signal });
     return () => {
       gone = true;
       lock(false);
@@ -112,9 +116,7 @@ export default function Intro({ language, children }: { language: Language; chil
       window.clearTimeout(limit.current);
       window.removeEventListener("fenda:scene", scene);
       window.removeEventListener("load", images);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("wheel", skip);
-      window.removeEventListener("touchmove", skip);
+      ears.current?.abort();
     };
   }, []);
 

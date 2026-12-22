@@ -29,13 +29,20 @@ function holderFor(group: THREE.Object3D, width: number) {
 
 type Listeners = { ready(): void; opened(percent: number): void; context(lost: boolean): void };
 
-export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: Listeners) {
+/** Devolve a página ao navegador entre uma etapa e outra. */
+const rest = () => new Promise<void>((next) => setTimeout(next));
+
+/** Monta em etapas, para a página não travar; nada aparece antes de tudo estar na placa de vídeo. */
+export async function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: Listeners) {
   const viewer = createViewer(canvas, 30);
   if (!viewer) return null;
   const reality = parseReality(document.documentElement.dataset.reality);
   const ilha = createIlha({ reality });
+  await rest();
   const zefim = createZefim({ reality });
+  await rest();
   const risco = createRisco({ reality });
+  await rest();
 
   const box = new THREE.Box3().setFromObject(ilha.group);
   const center = box.getCenter(new THREE.Vector3());
@@ -44,6 +51,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
   const dragon = holderFor(zefim.group, span * 0.47);
   const villain = holderFor(risco.group, span * 0.31);
   viewer.scene.add(ilha.group, dragon, villain);
+  await viewer.prepare(viewer.scene, rest);
 
   const radius = size.length() / 2;
   const pointer = new THREE.Vector2();
@@ -81,8 +89,8 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
   // O Zefim sai daqui quando a pessoa desce a página; enquanto isso, o suporte dele segue na órbita, vazio.
   const home = homeFor({ zefim, holder: dragon, width: span * 0.47, viewer, frame: canvas });
   viewer.onContext((lost) => {
-    setHome(lost ? null : home);
-    on.context(lost);
+    if (lost || drawn) setHome(lost ? null : home);
+    if (lost || drawn) on.context(lost);
   });
 
   viewer.onReality((next) => {

@@ -37,8 +37,12 @@ const FORWARD = new THREE.Vector3(0, 0, 1), RIGHT = new THREE.Vector3(1, 0, 0), 
  * As regras (quando sair, em que vaga ficar, que gesto fazer) são de lib/flight.ts e lib/flightGestures.ts; aqui ficam o corpo e os ouvidos.
  */
 export function mountFlight(layer: HTMLElement, home: ZefimHome) {
-  const canvas = layer.querySelector("canvas")!, html = document.documentElement, site = layer.parentElement!;
+  // Um canvas novo por voo: o que já perdeu o WebGL sem ninguém ouvindo não volta mais.
+  const frame = document.createElement("div"), canvas = document.createElement("canvas"), html = document.documentElement, site = layer.parentElement!;
   const coarse = window.matchMedia("(hover: none)").matches;
+  frame.className = "voo-corpo";
+  frame.append(canvas);
+  layer.append(frame);
   let level = 0;
   const viewer = createViewer(canvas, 30, {
     sized: true,
@@ -51,7 +55,10 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
       side = 0;
     },
   });
-  if (!viewer) return null;
+  if (!viewer) {
+    frame.remove();
+    return null;
+  }
   const { camera } = viewer, { zefim } = home;
   const holder = new THREE.Group();
   viewer.scene.add(holder);
@@ -83,7 +90,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   let wind = 0, lastY = window.scrollY, scrollAt = -1e5;
 
   // Corpo
-  let look: 1 | -1 = 1, turn = 1, tilt = 0, bank = 0, asleep = 0, resting = 0, flap = 1, bliss = 0;
+  let look: 1 | -1 = 1, turn = 1, tilt = 0, bank = 0, asleep = 0, resting = 0, flap = 1, bliss = 0, curl = 0;
   let loopAt = -10, spunAt = -1e5, loopedAt = -1e5, nodAt = -10, yawnAt = -10, clock = 0, rapidAt = 0;
 
   // Gestos
@@ -122,15 +129,16 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   function takeOff() {
     const shot = home.shot(home.rect());
     look3d(shot);
-    Object.assign(body, { x: shot.x, y: shot.y, vx: 0, vy: 0 });
+    // Quem salta pelo menu deixa a ilha longe, lá em cima: ele começa logo acima da tela, já entrando.
+    Object.assign(body, { x: shot.x, y: Math.max(shot.y, home.width * shot.unit * -0.4), vx: 0, vy: 0 });
     from = { unit: shot.unit, turn: shot.aim.clone().invert().multiply(shot.pose) };
-    launch = side = back = tilt = bank = asleep = resting = gone = bliss = 0;
+    launch = side = back = tilt = bank = asleep = resting = gone = bliss = curl = 0;
     look = turn = flap = 1;
     unit = shot.unit;
     spot = held = shard = null;
     size = sizes()[0];
     grand = !departed;
-    departed = leaving = true;
+    leaving = true;
     spun = false;
     enter("loose");
     canvas.style.visibility = "visible";
@@ -177,9 +185,30 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
       landed = greeted = played = false;
       drift = 0;
     }
-    if (next === "sleep") viewer!.setActive(false);
+    if (next === "sleep") {
+      viewer!.setActive(false);
+      snooze();
+    } else wake();
     // O pouso só é notícia quando as patas chegam.
     if (next !== "perch" || before === "sleep") announce(next);
+  }
+
+  /** Dormindo não se desenha nada: quem o faz respirar é o navegador, movendo o quadro já pronto. */
+  let breath: Animation | null = null;
+  function snooze() {
+    breath?.cancel();
+    const seated = spot?.kind === "ledge" || !!nestSpot();
+    // Sentado, as patas ficam no lugar e só o corpo enche; no ar ele boia.
+    frame.style.transformOrigin = `${body.x}px ${body.y + wide() * (seated ? FEET : 0)}px`;
+    breath = frame.animate({ transform: ["none", seated ? "scale(1.004, 1.022)" : "translateY(-4px) rotate(1.2deg)"] }, { duration: 1900, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
+  }
+
+  function wake() {
+    if (!breath) return;
+    const at = getComputedStyle(frame).transform;
+    breath.cancel();
+    breath = null;
+    frame.animate({ transform: [at, "none"] }, { duration: 220, easing: "ease-out" });
   }
 
   function announce(next: FlightState) {
@@ -430,7 +459,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     // Encolhe para caber já; crescer fica para quando a vaga se mostrar estável.
     landed = false;
     if (state === "perch") greeted = true;
-    grow(next.size > size ? resized(next, size) : next, now);
+    grow(next.size > size && next.kind !== "edge" ? resized(next, size) : next, now);
   }
 
   function grow(next: Spot, now: number) {
@@ -445,10 +474,16 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     // Em casa, quem avisa o modelo é a própria casa.
     if (home.away) zefim.setReality(next);
   });
+  let able = level;
   viewer.onContext((lost) => {
-    if (!lost) return;
-    level = GROUNDED;
-    settle();
+    if (lost) {
+      able = level;
+      level = GROUNDED;
+      return settle();
+    }
+    level = able;
+    side = 0;
+    check();
   });
 
   viewer.onFrame((time, still) => {
@@ -530,7 +565,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     if (now - movedAt > 90) speed *= Math.exp(-dt * 14);
     launch = Math.min(1, launch + dt / (grand ? GRAND_LAUNCH : LAUNCH));
     if (grand && !spun && launch > 0.6) {
-      spun = true;
+      spun = departed = true;
       pirouette();
     }
     if (state === "return") {
@@ -601,14 +636,17 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     asleep += ((state === "sleep" ? 1 : 0) - asleep) * ease(state === "sleep" ? 14 : 9);
     bliss += ((act === "carinho" ? 1 : 0) - bliss) * ease(9);
     flap += ((sitting ? 0.55 : braking ? 2 : lerp(1 + clamp(pace / 700, 0, 1.9), 1, e)) - flap) * ease(sitting ? 16 : 8);
-    if (sitting && now - gestureAt > (touch ? SLEEP_AFTER_TOUCH : SLEEP_AFTER) - 900 && clock - yawnAt > 3) yawnAt = clock;
+    const drowsy = state === "sleep" || (sitting && now - gestureAt > (touch ? SLEEP_AFTER_TOUCH : SLEEP_AFTER) - 900);
+    // No ar não há onde deitar: ele se enrola na própria cauda.
+    curl += ((drowsy && spot?.kind === "gap" && !roost ? 1 : 0) - curl) * ease(state === "sleep" ? 14 : 4);
+    if (sitting && drowsy && state !== "sleep" && clock - yawnAt > 3) yawnAt = clock;
     if (act === "caco" && shard && clock - actAt > shard.ms - 0.1 && nodAt < actAt) nodAt = clock;
     const pulse = (start: number, length: number) => Math.sin(Math.PI * clamp((clock - start) / length, 0, 1));
     // Amassa um pouco ao encostar as patas, passa do ponto e volta.
     const touchdown = down && spot?.kind === "ledge" && !roost ? clamp((clock - landedAt) / 0.3, 0, 1) : 1;
     const squash = Math.exp(-3 * touchdown) * Math.sin(Math.PI * 2 * touchdown) * 1.8;
     const pose: Pose = {
-      side: facingNow, gaze: out * (1 - e), rest: resting, asleep, flap, yawn: pulse(yawnAt, 0.8), nod: pulse(nodAt, 0.36), squash, bliss,
+      side: facingNow, gaze: out * (1 - e), rest: resting, asleep, flap, yawn: pulse(yawnAt, 0.8), nod: pulse(nodAt, 0.36), squash, bliss, curl,
       tilt: stare * 0.85 * facingNow + shake * Math.sin(p * Math.PI * 9) * 0.9 + bliss * (0.5 + Math.sin(clock * 3.2) * 0.35),
       puff: Math.max(stare, shake, bliss * 0.8, act === "caco" ? 0.6 : 0),
       blink: stare && Math.max(bump(p, 0.4, 0.13), bump(p, 0.7, 0.13)),
@@ -616,7 +654,9 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     };
 
     // Tamanho e giro: da casa para a viagem na saída, da viagem para a casa na volta.
-    const goalWide = state === "return" ? home.width * shot.unit : roost && down ? roost.width * 0.94 : size, travel = goalWide / home.width;
+    const goalWide = state === "return" ? home.width * shot.unit : roost && down ? roost.width * 0.94 : size;
+    // Na primeira saída ele cresce à vontade, mesmo que a vaga à espera seja das pequenas.
+    const show = grand && launch < 1 ? Math.max(goalWide, sizes()[0]) : goalWide, travel = lerp(show, goalWide, ramp(launch * 2 - 1)) / home.width;
     if (state === "return") {
       unit = exitUnit * (shot.unit / exitUnit) ** e;
       look3d(shot);
@@ -630,7 +670,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     zefim.update(clock, { pointer: eyes, still: false, pose });
 
     // O canvas já nasce no maior tamanho do trecho e só encolhe no fim dele: mudar de tamanho custa caro.
-    const now3d = home.width * unit, peak = launch < 1 && grand ? goalWide * (1.02 + closeUp(0.5, small(), level)) : 0;
+    const now3d = home.width * unit, peak = launch < 1 && grand ? show * (1.02 + closeUp(0.5, small(), level)) : 0;
     const need = Math.max(now3d, goalWide, peak) * ROOM;
     if (need > side || (need < side * 0.82 && launch === 1 && Math.abs(now3d - goalWide) < 2)) {
       side = Math.ceil(need * 1.03);
@@ -731,5 +771,6 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     shown.disconnect();
     ears.forEach(([target, name, run]) => target.removeEventListener(name, run, quietly));
     viewer.dispose();
+    frame.remove();
   };
 }

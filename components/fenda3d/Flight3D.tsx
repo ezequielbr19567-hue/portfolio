@@ -36,8 +36,6 @@ export default function Flight3D() {
   }, []);
 
   return (
-    <div className="voo" ref={layer} aria-hidden="true">
-      <canvas />
-    </div>
+    <div className="voo" ref={layer} aria-hidden="true" />
   );
 }

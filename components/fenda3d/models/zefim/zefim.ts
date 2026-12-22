@@ -31,8 +31,10 @@ export type Pose = {
   wag: number;
   /** Amassado do pouso: 1 abaixa 10%; negativo estica. */
   squash: number;
+  /** Enrolado para dormir no ar: cauda por baixo do corpo e asas fechadas. */
+  curl: number;
 };
-const ISLAND_POSE: Pose = { side: 1, gaze: 0, rest: 0, asleep: 0, yawn: 0, nod: 0, flap: 1, tilt: 0, puff: 0, blink: 0, bliss: 0, wag: 0, squash: 0 };
+const ISLAND_POSE: Pose = { side: 1, gaze: 0, rest: 0, asleep: 0, yawn: 0, nod: 0, flap: 1, tilt: 0, puff: 0, blink: 0, bliss: 0, wag: 0, squash: 0, curl: 0 };
 
 const C = {
   orange: '#f8841d', deep: '#d8620c', light: '#ffb75a', red: '#ea4330', yellow: '#ffc62b', peach: '#ffa64d',
@@ -134,6 +136,8 @@ const SPINE = ([[1.34, 1.02, 0], [1.02, 0.6, 0], [0.86, 0.04, 0], [0.4, -0.34, 0
   [-1.3, 0.3, 0.17], [-1.62, -0.14, 0.35], [-1.76, -0.66, 0.52], [-2.1, -0.88, 0.68], [-2.42, -0.64, 0.78]] as const).map((p) => v3(p[0], p[1], p[2]));
 const RAD = [0.26, 0.28, 0.37, 0.43, 0.37, 0.29, 0.235, 0.19, 0.145, 0.1, 0.05];
 const RINGS = 48, SIDES = 18;
+/** Dobras da cauda de quem dorme enrolado, da ponta para o corpo: início e fim ao longo dela, eixo e ângulo. */
+const COILS = [[0.6, 0.9, -1.62, -0.14, 1.5], [0.34, 0.64, -0.5, 0.1, 2]] as const;
 
 function spine() {
   const curve = new THREE.CatmullRomCurve3(SPINE, false, 'centripetal');
@@ -555,11 +559,21 @@ export function create({ reality }: { reality: Reality }) {
     return o.set(0, Math.sin(t * 2.3 - s * 7.5) * 0.13 * w, Math.sin(t * 1.7 - s * 6) * 0.2 * w);
   }
 
+  /** Dobra a cauda em dois pontos, para baixo e para a frente. */
+  function coil(s: number, amount: number, p: THREE.Vector3) {
+    for (const [at, end, x, y, angle] of COILS) {
+      const turn = smooth(at, end, s) * amount * angle, sin = Math.sin(turn), cos = Math.cos(turn), dx = p.x - x, dy = p.y - y;
+      p.x = x + dx * cos - dy * sin;
+      p.y = y + dx * sin + dy * cos;
+    }
+    return p;
+  }
+
   function update(clockNow: number, { pointer, still, pose = ISLAND_POSE }: { pointer: Pointer; still: boolean; pose?: Pose }) {
     const passed = clockNow - now, dt = passed < 0 || passed > 0.06 ? 0.016 : passed;
     now = clockNow;
     clock += dt;
-    const t = clock, { side, gaze, rest, asleep, yawn, nod: bow, tilt, puff, blink: shut, bliss, wag, squash } = pose;
+    const t = clock, { side, gaze, rest, asleep, yawn, nod: bow, tilt, puff, blink: shut, bliss, wag, squash, curl } = pose;
     if (wantPoke) { pokeAt = t; wantPoke = false; }
     wagged += dt * wag * 1.7;
     const time = still ? 0 : t, amp = still ? 0 : 1;
@@ -574,7 +588,7 @@ export function create({ reality }: { reality: Reality }) {
     const k = still ? 1 : clamp01((t - pokeAt) / 1.4), joy = k < 1 ? Math.sin(Math.PI * k) : 0;
     spin.rotation.z = k < 1 ? k * k * (3 - 2 * k) * Math.PI * 2 : 0;
     spin.rotation.x = joy * 0.25;
-    bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp * (1 - rest * 0.7) + joy * 0.75, PIVOT.z);
+    bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp * (1 - rest * 0.7) + joy * 0.75 + curl * 0.3, PIVOT.z);
     bob.rotation.z = Math.sin(time * 0.9) * 0.035 * amp;
     bob.scale.y = 1 + yawn * 0.07 + Math.sin(time * 1.6) * 0.012 * rest * amp - squash * 0.1;
     bob.scale.x = bob.scale.z = 1 + squash * 0.05;
@@ -582,18 +596,24 @@ export function create({ reality }: { reality: Reality }) {
     const a = bodyPos.array as Float32Array;
     for (let i = 0; i < body.aS.length; i++) {
       wave(body.aS[i], time, amp, off);
-      a[i * 3 + 1] = bind[i * 3 + 1] + off.y; a[i * 3 + 2] = bind[i * 3 + 2] + off.z * side + lean[i] * (side - 1);
+      a[i * 3] = bind[i * 3]; a[i * 3 + 1] = bind[i * 3 + 1] + off.y; a[i * 3 + 2] = bind[i * 3 + 2] + off.z * side + lean[i] * (side - 1);
     }
-    bodyPos.needsUpdate = true;
     tip.copy(SPINE[SPINE.length - 1]).add(wave(1, time, amp, off));
     tip.z *= side;
+    if (curl > 0.001) {
+      for (let i = 0; i < body.aS.length; i++) {
+        coil(body.aS[i], curl, off.fromArray(a, i * 3)).toArray(a, i * 3);
+      }
+      coil(1, curl, tip);
+    }
+    bodyPos.needsUpdate = true;
     tails.update(tip, still ? 0.35 : t, side, wag, still ? 0.35 : t + wagged);
 
     eyeMap.offset.set(-look.x * 0.05, -look.y * 0.04);
     const nod = Math.sin(beat - 0.5) * 0.03 * amp;
-    head.position.set(1.44 + bliss * 0.1, 1.2 + nod - bliss * 0.04, 0);
-    head.rotation.set(-0.05 * side + tilt * 0.42, -0.82 * side + look.x * (0.42 + gaze * 0.4), 0.02 + look.y * (0.24 + gaze * 0.26) + yawn * 0.42 - bow * 0.4 - asleep * 0.26);
-    mane.position.y = MANE.y + nod * 0.6;
+    head.position.set(1.44 + bliss * 0.1 - curl * 0.06, 1.2 + nod - bliss * 0.04 - curl * 0.34, 0);
+    head.rotation.set(-0.05 * side + tilt * 0.42, -0.82 * side + look.x * (0.42 + gaze * 0.4), 0.02 + look.y * (0.24 + gaze * 0.26) + yawn * 0.42 - bow * 0.4 - asleep * 0.26 - curl * 0.12);
+    mane.position.y = MANE.y + nod * 0.6 - curl * 0.24;
     mane.rotation.set(tilt * 0.2, look.x * 0.14, look.y * 0.08);
     mane.scale.setScalar(1 + puff * 0.16);
 
@@ -608,8 +628,8 @@ export function create({ reality }: { reality: Reality }) {
       // A asa de cá e a de lá têm encaixes diferentes; na virada elas trocam de papel aos poucos.
       const near = (w.s * side + 1) / 2, mix = THREE.MathUtils.lerp;
       w.pivot.position.set(mix(0.42, 0.16, near), mix(0.2, 0.08, near), 0.14 * w.s);
-      w.pivot.scale.setScalar(mix(1.08, 1.14, near));
-      w.pivot.rotation.set(w.s * (0.4 + flap * 0.3 - rest * 0.2), w.s * mix(0.08, 0.4, near), mix(-0.5, -0.42, near) - flap * 0.17 - joy * 0.2 * Math.sin(t * 16) + rest * 0.34 + asleep * 0.12 - yawn * 0.4);
+      w.pivot.scale.setScalar(mix(1.08, 1.14, near) - curl * 0.14);
+      w.pivot.rotation.set(w.s * (0.4 + flap * 0.3 - rest * 0.2 - curl * 0.12), w.s * mix(0.08, 0.4, near), mix(-0.5, -0.42, near) - flap * 0.17 - joy * 0.2 * Math.sin(t * 16) + rest * 0.34 + asleep * 0.12 + curl * 0.2 - yawn * 0.4);
       const arr = w.pos.array as Float32Array;
       for (let i = 0; i < w.pos.count; i++) {
         const x = wingBind[i * 3], y = wingBind[i * 3 + 1], d = clamp01(Math.hypot(x, y) / 2.4);

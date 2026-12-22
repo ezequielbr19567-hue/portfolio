@@ -94,7 +94,9 @@ export function spring(body: Body, target: Point, dt: number, { pull, damp, max 
 /* ---------- vagas ---------- */
 
 /** Larguras dele, da vaga grande à apertada. */
-export const SIZES = { wide: [300, 240, 190], small: [170, 140, 120] } as const;
+export const SIZES = { wide: [300, 240, 190], small: [170, 140, 120, 100] } as const;
+/** Largura de quem só espia: com a cabeça inteira à mostra, cabe em margem estreita. */
+const PEEPER = 100;
 /** Do centro do Zefim até as patas, em larguras dele. */
 export const FEET = 0.23;
 /** Ponteiro mais longe que isto: hora de procurar uma vaga mais perto dele. */
@@ -161,15 +163,18 @@ type Search = {
 
 /** Quanto vale, em px de distância: um tamanho a mais, uma beirada, espiar pela borda, não se mexer à toa. */
 const SMALLER = 130, PERCH = 260, PEEK = 340, STAY = 160;
-/** Quanto do corpo fica para fora da tela ao espiar. */
-const PEEKS = [0.04, 0.12, 0.2];
+/** Quanto o centro dele passa da borda da tela ao espiar. A partir de 0,1 o rosto sairia cortado (veja headBox). */
+const PEEKS = [0, 0.04, 0.08];
+/** Na tela pequena quase tudo é margem estreita: espiar é o último recurso, depois de qualquer vaga de corpo inteiro. */
+const LAST = 1400;
 
 /** A melhor vaga: nunca sobre texto, foto, campo ou botão; perto do ponteiro, sem colar nele; a maior que houver. */
 export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }: Search): Spot {
+  const narrow = view.width < 700, peek = narrow ? LAST : PEEK;
   const costOf = ({ x, y, size, kind }: Spot, extra: number) => {
     const away = pointer ? Math.hypot(x - pointer.x, y - pointer.y) : 0, close = size * 0.5 + 40;
     const company = pointer ? Math.max(0, away - 260) + Math.max(0, close - away) * 3 : 0;
-    return company + Math.hypot(x - from.x, y - from.y) * (pointer ? 0.35 : 0.8) + Math.max(0, sizes.indexOf(size)) * SMALLER - (kind === "ledge" ? PERCH : 0) + extra;
+    return company + Math.hypot(x - from.x, y - from.y) * (pointer ? 0.35 : 0.8) + sizes.filter((one) => one > size).length * SMALLER - (kind === "ledge" ? PERCH : 0) + extra;
   };
   let best: Spot | null = null, least = Infinity;
   const offer = (spot: Spot, extra = 0) => {
@@ -182,12 +187,13 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
   };
   if (current && current.kind !== "away" && isClear(current, boxes)) {
     best = current;
-    least = costOf(current, (current.kind === "edge" ? PEEK : 0) - STAY);
+    least = costOf(current, (current.kind === "edge" ? peek : 0) - STAY);
   }
-  const step = view.width < 700 ? 10 : 20;
-  for (const size of sizes) {
+  const step = narrow ? 10 : 20;
+  for (const size of [...new Set([...sizes, PEEPER])]) {
     const half = size * 0.46 + GAP, top = size * 0.4 + GAP, bottom = view.height - size * 0.26 - GAP;
-    for (const ledge of ledges) {
+    const whole = sizes.includes(size);
+    for (const ledge of whole ? ledges : []) {
       const inset = size * 0.28;
       if (ledge.right - ledge.left < size * 0.6) continue;
       for (const near of [from.x, pointer?.x ?? from.x, ledge.left, ledge.right]) {
@@ -196,10 +202,10 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
       }
     }
     for (let y = top; y <= bottom; y += step) {
-      for (let x = half; x <= view.width - half; x += step) offer({ x, y, size, kind: "gap" });
+      for (let x = half; whole && x <= view.width - half; x += step) offer({ x, y, size, kind: "gap" });
       // A coluna da direita, rente à borda, não cai na grade.
-      offer({ x: view.width - half, y, size, kind: "gap" });
-      for (const out of PEEKS) for (const x of [view.width + size * out, -size * out]) offer({ x, y, size, kind: "edge" }, PEEK + out * 400);
+      if (whole) offer({ x: view.width - half, y, size, kind: "gap" });
+      for (const out of PEEKS) for (const x of [view.width + size * out, -size * out]) offer({ x, y, size, kind: "edge" }, peek + out * 400);
     }
   }
   if (best) return best;

@@ -84,7 +84,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await page.locator('.island-stage canvas').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
  await page.evaluate(()=>{window.log=[];for(const n of ['risco','zefim','tinido','reality'])addEventListener('fenda:'+n,()=>window.log.push(n))});
  // sem linha de controles à vista; teclado e leitor de tela têm os mesmos comandos, que aparecem com o foco
- const poke=page.getByRole('button',{name:'Cutucar o Risco'}),call=page.getByRole('button',{name:'Chamar o Zefim'}),slider=page.getByLabel('Abrir a fenda');
+ const poke=page.getByRole('button',{name:'Risco',exact:true}),call=page.getByRole('button',{name:'Zefim',exact:true}),slider=page.getByLabel('Fenda',{exact:true});
  for(const control of [slider,poke,call]){assert.ok(await tucked(control),'controle da ilha à vista');await control.focus();assert.ok(await onScreen(control),'controle com foco fora da vista');await control.blur();assert.ok(await tucked(control),'sem foco e à vista');}
  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
  await poke.press('Enter');await page.waitForFunction(()=>window.log.includes('tinido'),null,{timeout:6000});await poke.press('Enter');await poke.press('Space');
@@ -97,9 +97,9 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  {const calls=()=>page.evaluate(()=>window.log.filter(n=>n==='zefim').length),b=await page.locator('.island-stage canvas').boundingBox();let hit=false;
   for(let y=.1;y<.8&&!hit;y+=.06)for(let x=.2;x<.9&&!hit;x+=.06){const at=[b.x+b.width*x,b.y+b.height*y];if(!await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('.island-stage canvas'),at))continue;await page.mouse.click(...at);hit=await calls()>0;}
   assert.ok(hit,'tocar o Zefim na ilha não faz nada');const before=await calls();await call.press('Enter');assert.equal(await calls(),before+1,'o comando escondido não chama o Zefim');await call.blur();}
- for(const v of ['100','0','90']){await page.getByLabel('Abrir a fenda').fill(v);assert.equal(await page.getByLabel('Abrir a fenda').inputValue(),v);}
- {await page.getByLabel('Abrir a fenda').fill('0');await page.locator('.island-stage').scrollIntoViewIfNeeded();const b=await page.locator('.island-stage canvas').boundingBox();await page.mouse.move(b.x+20,b.y+b.height-20);await page.mouse.down();await page.mouse.move(b.x+b.width-20,b.y+b.height-20,{steps:8});await page.mouse.up();
- assert.ok(Number(await page.getByLabel('Abrir a fenda').inputValue())>60,'arrastar não abre a fenda');}
+ for(const v of ['100','0','90']){await page.getByLabel('Fenda',{exact:true}).fill(v);assert.equal(await page.getByLabel('Fenda',{exact:true}).inputValue(),v);}
+ {await page.getByLabel('Fenda',{exact:true}).fill('0');await page.locator('.island-stage').scrollIntoViewIfNeeded();const b=await page.locator('.island-stage canvas').boundingBox();await page.mouse.move(b.x+20,b.y+b.height-20);await page.mouse.down();await page.mouse.move(b.x+b.width-20,b.y+b.height-20,{steps:8});await page.mouse.up();
+ assert.ok(Number(await page.getByLabel('Fenda',{exact:true}).inputValue())>60,'arrastar não abre a fenda');}
  await page.waitForTimeout(300);assert.equal(await reality(),'ceu');assert.ok(!(await page.evaluate(()=>window.log)).includes('reality'),'algo além da hora trocou a realidade');
  const frames=()=>page.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));
  const f0=await frames();await page.waitForTimeout(600);assert.ok(await frames()>f0+3,'3D parado com movimento ligado');
@@ -107,7 +107,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await page.setViewportSize({width:1280,height:720});
  {const c=await browser.newContext({locale:'pt-BR',still:true});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);await island(p);
  const count=()=>p.locator('.island-stage canvas').evaluate(e=>Number(e.dataset.frames||0));await p.waitForTimeout(500);const a=await count();await p.waitForTimeout(600);assert.equal(await count(),a,'cena parada se mexe');
- await p.getByLabel('Abrir a fenda').fill('80');await p.waitForTimeout(200);assert.ok(await count()>a,'parado não redesenha ao abrir a fenda');await c.close();}
+ await p.getByLabel('Fenda',{exact:true}).fill('80');await p.waitForTimeout(200);assert.ok(await count()>a,'parado não redesenha ao abrir a fenda');await c.close();}
  {const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)}});const p=await c.newPage();await p.goto(base);await hydrated(p);
  await p.locator('.island3d[data-state="fallback"]').waitFor();assert.ok(await p.locator('.island-art .poster-ceu').evaluate(e=>e.complete&&e.naturalWidth>0),'sem WebGL a imagem some');await c.close();}
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
@@ -306,10 +306,10 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  if(!await p.locator('#intro').isVisible())fails.push('abertura fecha com o foco do teclado dentro dela');
  else{await island(p);const [drawn,width]=await p.locator('.island-stage canvas').evaluate(e=>[e.dataset.drawn,String(e.width)]);if(drawn!==width)fails.push(`ilha em branco atrás da abertura (${drawn} de ${width})`);}
  await p.context().close();
- p=await open();await p.goto(base);await hydrated(p);await island(p);await p.getByLabel('Abrir a fenda').fill('80');await p.mouse.wheel(0,120);await p.waitForTimeout(400);await p.mouse.wheel(0,-120);await p.waitForTimeout(400);
- const opened=await p.locator('.island-stage canvas').evaluate(e=>e.dataset.open);if(opened!=='80'||await p.getByLabel('Abrir a fenda').inputValue()!=='80')fails.push('rolar muda a escolha da fenda: '+opened);await p.context().close();
+ p=await open();await p.goto(base);await hydrated(p);await island(p);await p.getByLabel('Fenda',{exact:true}).fill('80');await p.mouse.wheel(0,120);await p.waitForTimeout(400);await p.mouse.wheel(0,-120);await p.waitForTimeout(400);
+ const opened=await p.locator('.island-stage canvas').evaluate(e=>e.dataset.open);if(opened!=='80'||await p.getByLabel('Fenda',{exact:true}).inputValue()!=='80')fails.push('rolar muda a escolha da fenda: '+opened);await p.context().close();
  p=await open();await p.goto(base);await hydrated(p);await island(p);await p.evaluate(()=>window.scrollTo(0,500));await p.waitForTimeout(400);
- if(Number(await p.getByLabel('Abrir a fenda').inputValue())<=20)fails.push('o controle não acompanha a abertura pela rolagem');await p.context().close();
+ if(Number(await p.getByLabel('Fenda',{exact:true}).inputValue())<=20)fails.push('o controle não acompanha a abertura pela rolagem');await p.context().close();
  p=await open({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await p.goto(base+'/servicos');await hydrated(p);
  await p.getByRole('button',{name:'Ver maquete'}).nth(2).click();await p.waitForTimeout(900);
  const view=await p.locator('.maquette canvas').boundingBox();if(!view||view.y+view.height<120||view.y>724)fails.push('ver maquete não mostra a maquete no celular');
@@ -506,6 +506,58 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   await fling();await p.waitForTimeout(900);assert.equal(await p.evaluate(()=>window.log.filter(l=>l.n==='corta').length),1,'segundo caco antes de 30 s');await p.context().close();}
  {const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,700);await voo(p,['sleep']);await p.evaluate(()=>window.dispatchEvent(new CustomEvent('fenda:rapido',{detail:{speed:1}})));await p.waitForTimeout(900);assert.ok(!(await p.evaluate(()=>window.log)).some(l=>l.n==='caco'),'caco em quem dorme');await p.context().close();}
  console.log('PASS Risco throws a shard and Zefim heads it back');
+
+ // --- achados da revisão do destaque
+ // fechada a abertura, o teclado volta a ser da página
+ for(const close of ['sozinha','Space']){const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800}}),p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
+  if(close!=='sozinha')await p.keyboard.press(close);await p.locator('#intro').waitFor({state:'hidden',timeout:6000});await p.waitForTimeout(200);assert.equal(await p.evaluate(()=>scrollY),0);
+  for(const key of ['PageDown','Space','ArrowDown','End']){const y=await p.evaluate(()=>scrollY);await p.keyboard.press(key);await p.waitForTimeout(700);assert.ok(await p.evaluate(()=>scrollY)>y,`abertura fechada (${close}) e ${key} não rola`);}
+  await p.keyboard.press('Home');await p.waitForTimeout(700);assert.equal(await p.evaluate(()=>scrollY),0);await c.close();}
+ console.log('PASS keyboard scrolls the page once the opening is gone');
+
+ // os comandos da ilha pelo teclado: só ícones, sem frase e sem tapar nada que se lê
+ for(const [w,h] of [[1440,900],[390,844]])for(const locale of ['pt-BR','en-US']){const p=await start('',{viewport:{width:w,height:h},locale},spy);
+  assert.ok(!/cutucar|chamar o|abrir a fenda|poke risco|call zefim|open the rift/i.test(await p.evaluate(()=>document.body.innerText+[...document.querySelectorAll('[aria-label],[title]')].map(e=>e.ariaLabel+e.title).join())),'sobrou frase de comando');
+  for(const control of [p.getByRole('slider',{name:locale==='pt-BR'?'Fenda':'Rift',exact:true}),p.getByRole('button',{name:'Risco',exact:true}),p.getByRole('button',{name:'Zefim',exact:true})]){await control.focus();assert.ok(await onScreen(control));
+   const bad=await p.evaluate(()=>{const bar=document.querySelector('.island-controls'),r=bar.getBoundingClientRect(),out=bar.innerText.trim()?['texto: '+bar.innerText]:[],range=document.createRange(),walk=document.createTreeWalker(document.querySelector('.site'),4);
+    for(let n;n=walk.nextNode();){const e=n.parentElement;if(!n.textContent.trim()||bar.contains(e)||!e.checkVisibility({visibilityProperty:true,opacityProperty:true})||e.closest('.sr-only'))continue;range.selectNodeContents(n);for(const q of range.getClientRects())if(q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top)out.push(n.textContent)}
+    if(r.left<0||r.right>innerWidth)out.push('fora da tela');return out});assert.deepEqual(bad,[],`${w} ${locale}: barra da ilha`);}
+  await p.context().close();}
+ console.log('PASS island keyboard controls: icons only, nothing covered');
+
+ // pelo menu ele chega junto com a pessoa, e a primeira saída acontece à vista
+ for(const [opts,links] of [[{viewport:{width:1440,height:900}},['Contato','Experiência']],[phone,['Falar comigo','Experiência']]])for(const name of links){const p=await start('',opts,spy);
+  await p.evaluate(()=>{addEventListener('scroll',()=>window.leapt??=performance.now())});await p.getByRole('link',{name,exact:true}).first().click();await p.waitForTimeout(3200);
+  const {late,peak}=await p.evaluate(()=>{const seen=window.film.filter(a=>a.x-a.size*.3<innerWidth&&a.x+a.size*.3>0&&a.y-a.size*.2<innerHeight&&a.y+a.size*.1>0);return {late:(seen[0]?.t??1e9)-window.leapt,peak:Math.max(...seen.filter(a=>a.y>a.size*.4).map(a=>a.size))}});
+  
+  assert.ok(late<=500,`${name}: ${Math.round(late)} ms sem ele`);assert.ok(peak>=1.2*(opts===phone?170:300),`${name}: aproximação fora da vista (${peak}px)`);await p.context().close();}
+ console.log('PASS menu jumps: Zefim arrives with the visitor');
+
+ // celular: ao espiar pela borda, a cabeça aparece inteira; e quase sempre há lugar para o corpo todo
+ {const p=await start('',phone,spy);await jump(p,900);await p.waitForTimeout(2600);const cut=[],kinds=[];
+  for(let y=1560;y<=2960;y+=100){await jump(p,y);await p.waitForTimeout(1100);const a=await where(p),s=a.x>195?-1:1,near=a.x+s*a.size*.1,far=a.x+s*a.size*.46;kinds.push(a.kind+a.size);if(a.kind==='away'||Math.min(near,far)<-1||Math.max(near,far)>391)cut.push([y,a.kind,Math.round(a.x),a.size].join())}
+  assert.deepEqual(cut,[],'rosto cortado ou fora da tela');assert.ok(kinds.filter(k=>/^(gap|ledge)/.test(k)).length>=kinds.length*.6,'corpo inteiro em poucas paradas: '+kinds);await p.context().close();}
+ console.log('PASS phone case studies: whole head in sight');
+
+ // dormindo: nenhum quadro 3D, mas ele respira; ao acordar não dá tranco
+ const beds=new Set();for(const y of [830,1500,1610,2200,700]){if(beds.has('gap')&&beds.has('ledge'))break;const p=await start('',{viewport:{width:1440,height:900}},spy);await p.mouse.move(700,450);await jump(p,y);await voo(p,['sleep']);await p.waitForTimeout(900);
+  const n=await drawn(p),kind=(await where(p)).kind,bad=await p.evaluate(()=>window.over()),tops=await p.evaluate(()=>new Promise(done=>{const out=[],t=performance.now(),look=()=>{const r=document.querySelector('.voo canvas').getBoundingClientRect();out.push(r.top);performance.now()-t<4500?requestAnimationFrame(look):done(out)};look()}));
+  beds.add(kind);assert.deepEqual(bad,[],'dorme em cima do conteúdo');assert.equal(await drawn(p),n,'dormindo e desenhando');const sway=Math.max(...tops)-Math.min(...tops);assert.ok(sway>=1.5&&sway<=9,`${kind}: congelado ou agitado (${sway.toFixed(1)}px)`);
+  assert.ok(Math.max(...tops.slice(1).map((t,i)=>Math.abs(t-tops[i])))<1,'respiração aos trancos');await p.context().close();}
+ assert.ok(beds.has('gap')&&beds.has('ledge'),'só dormiu em '+[...beds]);
+ console.log('PASS asleep: breathes without drawing');
+
+ // a placa de vídeo cai e volta: ele também
+ {const ext=(p,where,type)=>p.evaluate(([where,type])=>{const e=document.querySelector(where);if(!e)return;window.exts??={};window.exts[where]??=(e.getContext('webgl2')||e.getContext('webgl'))?.getExtension('WEBGL_lose_context');window.exts[where]?.[type]()},[where,type]);
+  const flies=async(p,why)=>{await jump(p,0);await p.waitForTimeout(1500);await jump(p,1400);await p.waitForTimeout(1500);assert.notEqual((await where(p)).state,'home',why);assert.equal(await p.locator('.voo canvas').evaluate(e=>(e.getContext('webgl2')||e.getContext('webgl')).isContextLost()),false,why)};
+  for(const away of [false,true])for(const path of ['','/servicos']){const p=await start(path,{viewport:{width:1440,height:900}},spy),home=path?'.character3d canvas':'.island-stage canvas';if(away){await jump(p,1400);await p.waitForTimeout(1500)}
+   await ext(p,home,'loseContext');await p.waitForTimeout(100);await ext(p,'.voo canvas','loseContext');await p.waitForTimeout(400);await ext(p,home,'restoreContext');await p.waitForTimeout(1500);await flies(p,`casa e voo sem WebGL ${path} ${away}`);await p.context().close();}
+  const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,1400);await p.waitForTimeout(1500);await ext(p,'.voo canvas','loseContext');await p.waitForFunction(()=>!document.documentElement.dataset.voo,null,{timeout:3000});await p.waitForTimeout(300);await ext(p,'.voo canvas','restoreContext');await p.waitForTimeout(500);await flies(p,'só o voo sem WebGL');await p.context().close();}
+ console.log('PASS WebGL lost and restored: Zefim flies again');
+
+ // quem volta já com a página à vista não sente o 3D chegar: nenhum quadro trava
+ {const p=await start('',{},()=>{window.slow=0;const real=window.requestAnimationFrame;window.requestAnimationFrame=run=>real.call(window,t=>{const a=performance.now();run(t);window.slow=Math.max(window.slow,performance.now()-a)})});const ms=await p.evaluate(()=>window.slow);assert.ok(ms<200,`um quadro travou ${Math.round(ms)} ms`);await p.context().close();}
+ console.log('PASS island arrives without a frozen frame');
 
  // abertura com o celular deitado: tudo cabe sem rolar
  for(const [width,height] of [[568,320],[667,375],[844,390],[932,430]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();

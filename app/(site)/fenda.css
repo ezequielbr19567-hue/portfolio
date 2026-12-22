@@ -340,11 +340,12 @@ html[data-intro="play"] .intro-embers i { transition: background-color 0.3s, box
 .island-art { position: absolute; inset: 0; }
 .island3d[data-state="ready"] .island-art { visibility: hidden; }
 .island3d[data-state="fallback"] canvas { display: none; }
-/* Com o foco, a linha flutua logo abaixo da ilha: não empurra a página nem cobre o desenho. */
+/* Com o foco, os ícones flutuam no pé do desenho: não empurram a página nem tapam o que se lê. */
 .island3d { position: relative; }
-.island-controls { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
-.island-open { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 0.95rem; }
-.island-open input { width: clamp(120px, 18vw, 220px); accent-color: var(--accent); }
+.island-controls { position: absolute; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 8px; width: fit-content; margin: 0 auto; padding: 4px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
+.island-open { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.island-open input { width: 120px; accent-color: var(--accent); }
+.island-controls svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .island-stage canvas { transition: opacity 0.4s; }
 
 .character3d { position: relative; width: 100%; max-width: 420px; aspect-ratio: 1; justify-self: end; }

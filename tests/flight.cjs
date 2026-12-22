@@ -87,7 +87,12 @@ const view={width:1440,height:900};
  const rows=[{left:216,top:0,right:1224,bottom:300},{left:216,top:560,right:1224,bottom:900}],mid=at({boxes:rows});assert.ok(clean(mid,rows));assert.ok(mid.size>=240);
  // tela tomada até 65 px da borda: espia; tomada inteira: espera fora
  const tight=[{left:0,top:0,right:1375,bottom:900}],peek=at({boxes:tight});assert.equal(peek.kind,'edge');assert.ok(clean(peek,tight));
- const seen=Math.min(1440,F.headBox(peek,peek.size,-1).right)-F.headBox(peek,peek.size,-1).left;assert.ok(seen>peek.size*0.2,'cabeça escondida');
+ // quem espia mostra a cabeça inteira, dos dois lados e em qualquer tela
+ const face=(s,w)=>{const h=F.headBox(s,s.size,s.x>w/2?-1:1);return h.left>=0&&h.right<=w};assert.ok(face(peek,1440),'rosto cortado');
+ const left=at({from:{x:100,y:450},pointer:null,boxes:[{left:62,top:0,right:1440,bottom:900}]});assert.equal(left.kind,'edge');assert.ok(face(left,1440),'rosto cortado à esquerda');
+ // celular: a vaga de corpo inteiro ao lado de um título curto vale mais que espiar ali pertinho
+ {const boxes=[{left:16,top:0,right:340,bottom:560},{left:16,top:560,right:260,bottom:640},{left:16,top:640,right:340,bottom:844}],s=F.findSpot({from:{x:390,y:90},pointer:null,boxes,ledges:[],view:{width:390,height:844},sizes:F.SIZES.small});assert.equal(s.kind,'gap');assert.ok(clean(s,boxes));assert.ok(s.y>540&&s.y<660);
+  const only=F.findSpot({from:{x:390,y:90},pointer:null,boxes:[{left:16,top:0,right:340,bottom:844}],ledges:[],view:{width:390,height:844},sizes:F.SIZES.small});assert.equal(only.kind,'edge');assert.ok(face(only,390),'rosto cortado no celular')}
  const full=[{left:0,top:0,right:1440,bottom:900}],away=at({boxes:full});assert.equal(away.kind,'away');assert.ok(F.wingBox(away,away.size).left>=1440||F.wingBox(away,away.size).right<=0);
  // o ponteiro a 420 px não o arranca dali; oscilando 200 px, a vaga é a mesma
  let spot=at({boxes:column});const first=spot;let hops=0;

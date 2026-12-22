@@ -1,6 +1,7 @@
 /* O Zefim voa na frente dos cartões, abaixo dos atalhos (3). Nunca recebe clique: quem desvia do conteúdo é ele. */
 .site { isolation: isolate; }
 .voo { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; contain: strict; }
+.voo-corpo { position: absolute; inset: 0; }
 .voo canvas { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
 
 /* Um Zefim só: enquanto ele voa, o pousado do contato fica vazio e ele mesmo vem ocupar o lugar. */

@@ -33,9 +33,9 @@ export default function Island3D({ language, art, children }: Props) {
       window.dispatchEvent(new CustomEvent("fenda:scene"));
     };
     const start = async () => {
-      const [{ mountIsland }] = await Promise.all([import("./island")]);
+      const { mountIsland } = await import("./island");
       if (gone) return;
-      const island = mountIsland(element, holder, {
+      const island = await mountIsland(element, holder, {
         ready: () => {
           setState("ready");
           announce();
@@ -48,6 +48,7 @@ export default function Island3D({ language, art, children }: Props) {
         announce();
         return;
       }
+      if (gone) return island.dispose();
       control.current = island;
       cleanup = island.dispose;
     };
@@ -95,14 +96,18 @@ export default function Island3D({ language, art, children }: Props) {
         />
         {children}
       </div>
-      {/* Sem linha à vista: no ponteiro é tocar e arrastar; no teclado, a linha aparece com o foco. */}
+      {/* No ponteiro é tocar e arrastar. No teclado, com o foco, aparecem só os ícones; os nomes são para o leitor de tela. */}
       <div className="island-controls focus-only">
         <label className="island-open">
-          <span>{t("Abrir a fenda", "Open the rift")}</span>
-          <input type="range" min={0} max={100} value={open} disabled={state !== "ready"} onChange={(event) => changeOpen(Number(event.target.value))} />
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 8 9l5 3-4 4 3 6" /></svg>
+          <input type="range" aria-label={t("Fenda", "Rift")} min={0} max={100} value={open} disabled={state !== "ready"} onChange={(event) => changeOpen(Number(event.target.value))} />
         </label>
-        <button type="button" className="toggle" onClick={() => poke("risco")}>{t("Cutucar o Risco", "Poke Risco")}</button>
-        <button type="button" className="toggle" onClick={() => poke("zefim")}>{t("Chamar o Zefim", "Call Zefim")}</button>
+        <button type="button" className="toggle" aria-label="Risco" onClick={() => poke("risco")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8c5 5 15 5 20 0-1 7-5 11-10 11S3 15 2 8Zm4 2.6 1.6 4L10 11.7l2 4 2-4 2.4 2.9 1.6-4" /></svg>
+        </button>
+        <button type="button" className="toggle" aria-label="Zefim" onClick={() => poke("zefim")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 21 9l-9 6-5-8ZM14 2l-2 13M7 7l14 2M12 15c-1 4-4 1-5 4s-3 2-4 2" /></svg>
+        </button>
       </div>
     </div>
   );
