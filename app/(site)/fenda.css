@@ -355,3 +355,4 @@ html[data-intro="play"] #intro { display: block; position: fixed; inset: 0; z-in
 
 .site main > .section:last-child { padding-bottom: clamp(40px, 6vw, 72px); }
 .risco-dim::before { content: "12 m"; }
+.world-media { grid-template-columns: minmax(0, 1fr); }
