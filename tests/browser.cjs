@@ -20,6 +20,9 @@ const arrange=({hour,still})=>{
 const turnTo=(p,h)=>p.evaluate(h=>{window.setHour(h);document.dispatchEvent(new Event('visibilitychange'))},h);
 // Guarda os contextos de áudio e o primeiro ganho (o volume geral) de cada um.
 const spyAudio=()=>{window.audio=[];const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.audio.push(this)}createGain(){const g=super.createGain();this.master??=g;return g}}};
+// Comando escondido: ocupa 1px até receber o foco, e aí fica à vista e clicável.
+const tucked=l=>l.evaluate(e=>{const r=(e.closest('.focus-only')||e).getBoundingClientRect();return r.width<=1&&r.height<=1});
+const onScreen=l=>l.evaluate(e=>{const r=e.getBoundingClientRect();return r.width>20&&r.height>10&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))});
 async function ready(url){for(let i=0;i<80;i++){try{await fetch(url);return}catch{await new Promise(r=>setTimeout(r,250))}}}
 const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>server.kill());
 (async()=>{
@@ -79,15 +82,21 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   assert.equal(await page.getByText(/^(Céu|Vazio|Planta)$/).count(),0);assert.equal(await reality(),'ceu');}
  await page.goto(base);await hydrated(page);await island(page);
  assert.equal(await page.locator('.island-stage canvas').evaluate(e=>getComputedStyle(e).touchAction),'pan-y');
- await page.evaluate(()=>{window.log=[];for(const n of ['risco','tinido','reality'])addEventListener('fenda:'+n,()=>window.log.push(n))});
- const poke=page.getByRole('button',{name:'Cutucar o Risco'});
- await poke.click();await page.waitForFunction(()=>window.log.includes('tinido'),null,{timeout:6000});await poke.press('Enter');await poke.click();
+ await page.evaluate(()=>{window.log=[];for(const n of ['risco','zefim','tinido','reality'])addEventListener('fenda:'+n,()=>window.log.push(n))});
+ // sem linha de controles à vista; teclado e leitor de tela têm os mesmos comandos, que aparecem com o foco
+ const poke=page.getByRole('button',{name:'Cutucar o Risco'}),call=page.getByRole('button',{name:'Chamar o Zefim'}),slider=page.getByLabel('Abrir a fenda');
+ for(const control of [slider,poke,call]){assert.ok(await tucked(control),'controle da ilha à vista');await control.focus();assert.ok(await onScreen(control),'controle com foco fora da vista');await control.blur();assert.ok(await tucked(control),'sem foco e à vista');}
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+ await poke.press('Enter');await page.waitForFunction(()=>window.log.includes('tinido'),null,{timeout:6000});await poke.press('Enter');await poke.press('Space');
  assert.equal(await page.evaluate(()=>window.log.filter(n=>n==='risco').length),3);
+ await poke.blur();await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
  // o toque direto nele, dentro da ilha
  {const laughs=()=>page.evaluate(()=>window.log.filter(n=>n==='risco').length),b=await page.locator('.island-stage canvas').boundingBox(),before=await laughs();let hit=false;
   for(let y=.55;y<.95&&!hit;y+=.08)for(let x=.15;x<.6&&!hit;x+=.08){const at=[b.x+b.width*x,b.y+b.height*y];if(!await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('.island-stage canvas'),at))continue;await page.mouse.click(...at);hit=await laughs()>before;}
   assert.ok(hit,'tocar o Risco na ilha não faz nada');}
- await page.getByRole('button',{name:'Chamar o Zefim'}).click();
+ {const calls=()=>page.evaluate(()=>window.log.filter(n=>n==='zefim').length),b=await page.locator('.island-stage canvas').boundingBox();let hit=false;
+  for(let y=.1;y<.8&&!hit;y+=.06)for(let x=.2;x<.9&&!hit;x+=.06){const at=[b.x+b.width*x,b.y+b.height*y];if(!await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('.island-stage canvas'),at))continue;await page.mouse.click(...at);hit=await calls()>0;}
+  assert.ok(hit,'tocar o Zefim na ilha não faz nada');const before=await calls();await call.press('Enter');assert.equal(await calls(),before+1,'o comando escondido não chama o Zefim');await call.blur();}
  for(const v of ['100','0','90']){await page.getByLabel('Abrir a fenda').fill(v);assert.equal(await page.getByLabel('Abrir a fenda').inputValue(),v);}
  {await page.getByLabel('Abrir a fenda').fill('0');await page.locator('.island-stage').scrollIntoViewIfNeeded();const b=await page.locator('.island-stage canvas').boundingBox();await page.mouse.move(b.x+20,b.y+b.height-20);await page.mouse.down();await page.mouse.move(b.x+b.width-20,b.y+b.height-20,{steps:8});await page.mouse.up();
  assert.ok(Number(await page.getByLabel('Abrir a fenda').inputValue())>60,'arrastar não abre a fenda');}
@@ -135,25 +144,35 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  console.log('PASS gallery, extra media, games hidden, database failure');
 
  // tela de carregamento
- const open=async(url=base,opts={})=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(spyAudio);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
+ const open=async(url=base,opts={})=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(spyAudio);await c.addInitScript(()=>{window.laughs=0;addEventListener('fenda:risco',()=>window.laughs++)});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(url);return p;};
  const audio=p=>p.evaluate(()=>window.audio.map(a=>a.state)),volume=p=>p.evaluate(()=>window.audio[0].master.gain.value);
- let p=await open();await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Entrar']);await p.locator('#intro button').click();await p.locator('#intro').waitFor({state:'hidden',timeout:1200});
- assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');assert.deepEqual(await audio(p),['running']);
- await p.reload();assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
- p=await open();await p.locator('#intro[data-ready]').waitFor();await p.keyboard.press('Escape');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});assert.deepEqual(await audio(p),[]);await p.context().close();
- p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
- p=await open(base,{locale:'en-US'});await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Enter']);await p.context().close();
+ const laughed=p=>p.evaluate(()=>window.laughs),shut=p=>p.locator('#intro').waitFor({state:'hidden',timeout:1200});
+ // abertura: só o nome e a porcentagem; clique, toque ou tecla fecham, ligam o som e o Risco cumprimenta uma vez
+ let p;
+ for(const [name,gesture,opts] of [['clique',p=>p.mouse.click(40,40)],['toque',p=>p.touchscreen.tap(40,40),{viewport:{width:390,height:844},hasTouch:true,isMobile:true}],['letra',p=>p.keyboard.press('a')],['espaço',p=>p.keyboard.press('Space')],['enter',p=>p.keyboard.press('Enter')]]){
+  p=await open(base,opts);await p.locator('#intro[data-ready]').waitFor();
+  assert.ok(await tucked(p.locator('#intro button')),'botão à vista na abertura');assert.ok(!/brasas/.test(await p.locator('#intro').innerText()),'frase das brasas');
+  assert.ok(await p.locator('.intro-name').isVisible());assert.match(await p.locator('.intro-count').innerText(),/^\d+%$/);
+  await gesture(p);await shut(p);assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo',name);assert.deepEqual(await audio(p),['running'],name);assert.equal(await laughed(p),1,name+': risada');
+  assert.equal(await p.evaluate(()=>scrollY),0,name+': a página rolou');await p.keyboard.press('b');await p.mouse.click(5,400);assert.equal(await laughed(p),1,name+': a abertura fechada ainda escuta');
+  await p.reload();assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();}
+ p=await open();await p.locator('#intro[data-ready]').waitFor();await p.keyboard.press('Escape');await shut(p);assert.deepEqual(await audio(p),[]);assert.equal(await laughed(p),0);await p.context().close();
+ p=await open();await p.locator('#intro').waitFor();await p.locator('#intro').waitFor({state:'hidden',timeout:4500});assert.deepEqual(await audio(p),[]);assert.equal(await laughed(p),0);await p.context().close();
+ p=await open(base,{locale:'en-US'});await p.locator('#intro[data-ready]').waitFor();assert.deepEqual(await p.locator('#intro button').allInnerTexts(),['Enter']);assert.ok(!/embers/.test(await p.locator('#intro').innerText()));await p.context().close();
  p=await open(base+'/#contato');assert.equal(await p.locator('#intro').isVisible(),false);await p.context().close();
  // com a abertura à vista o resto fica fora do alcance: o primeiro Tab já é o botão, e fechar devolve tudo
  p=await open();await p.locator('#intro[data-ready]').waitFor();
  const loose=()=>p.evaluate(()=>[...document.getElementById('intro').parentElement.children].filter(e=>e.id!=='intro'&&!e.inert).map(e=>e.className||e.tagName));
  assert.deepEqual(await loose(),[],'dá para navegar atrás da abertura');await p.keyboard.press('Tab');assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Entrar');
- await p.keyboard.press('Enter');await p.locator('#intro').waitFor({state:'hidden',timeout:1200});assert.equal(await p.locator('[inert]').count(),0,'a página ficou travada');assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');await p.context().close();
+ assert.ok(await onScreen(p.locator('#intro button')),'botão com foco fora da vista');
+ // Tab, modificadores e atalhos não fecham
+ await p.keyboard.press('Shift');await p.keyboard.press('Control+a');assert.equal(await p.locator('#intro.leaving').count(),0,'atalho fechou a abertura');
+ await p.keyboard.press('Enter');await shut(p);assert.equal(await laughed(p),1,'risada dobrada no botão');assert.equal(await p.locator('[inert]').count(),0,'a página ficou travada');assert.equal(await p.evaluate(()=>document.activeElement.id),'titulo');await p.context().close();
  // quem pede menos movimento no aparelho recebe a mesma abertura, sem botão de movimento
  p=await open(base,{reducedMotion:'reduce'});await p.locator('#intro[data-ready]').waitFor();assert.equal(await p.locator('html').getAttribute('data-intro'),'play');
  assert.equal(await p.locator('.intro-flyer').evaluate(e=>getComputedStyle(e).animationName),'intro-hover');assert.equal(await p.getByRole('button',{name:/movimento/i}).count(),0);
  await p.locator('#intro').waitFor({state:'hidden',timeout:4500});await p.context().close();
- console.log('PASS loading screen: one button, esc, auto, same for reduced motion, not on hash');
+ console.log('PASS loading screen: no visible button, click, tap or key closes with sound, esc, auto, reduced motion, not on hash');
 
  // som: liga sozinho no primeiro gesto, em qualquer lugar e em qualquer página; a escolha antiga não conta
  for(const [path,gesture,opts] of [['/#titulo',p=>p.mouse.click(5,400)],['/#titulo',p=>p.keyboard.press('a')],['/servicos',p=>p.mouse.click(5,400)],['/servicos',p=>p.touchscreen.tap(5,400),{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]]){
@@ -194,6 +213,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.match(await p.locator('.builder-total').innerText(),/a partir de R\$ 330$/);
  await p.reload();await hydrated(p);await p.locator('.builder-total strong').waitFor();assert.equal(await p.locator('.price.chosen').count(),2);
  await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
+ assert.equal(await p.getByText(/Arraste para girar|Drag to turn/).count(),0,'dica de arrastar');for(const name of ['Girar para a esquerda','Girar para a direita'])assert.ok(await p.getByRole('button',{name}).isVisible());
  await c.grantPermissions(['clipboard-read','clipboard-write']);await p.getByRole('button',{name:'Copiar pedido'}).click();await p.getByText('Pedido copiado.').waitFor();
  assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/Mapas pequenos.*Estimativa/);
  // pacote sem estilo de mapa não tem maquete, e marcá-lo não troca a que está à vista
@@ -457,8 +477,9 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
 
  // abertura com o celular deitado: tudo cabe sem rolar
  for(const [width,height] of [[568,320],[667,375],[844,390],[932,430]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();
-  const boxes=await p.locator('.intro-name, .intro-flyer, .intro-actions button').evaluateAll(l=>l.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}));
-  assert.equal(boxes.length,3);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
+  await p.keyboard.press('Tab');
+  const boxes=await p.locator('.intro-name, .intro-flyer, .intro-count, #intro button').evaluateAll(l=>l.map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.top),Math.round(r.bottom)]}));
+  assert.equal(boxes.length,4);assert.ok(boxes.every(([t,b])=>t>=0&&b<=height),`abertura cortada em ${width}x${height}: ${JSON.stringify(boxes)}`);await c.close();}
  console.log('PASS loading screen fits a phone on its side');}
 
 

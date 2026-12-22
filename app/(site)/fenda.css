@@ -39,6 +39,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .site :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .site button, .site input, .site textarea, .site select { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }
+/* Comandos para teclado e leitor de tela: fora da vista até receberem o foco. */
+.focus-only:not(:focus-within) { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }
 .site h1, .site h2, .site h3 { font-family: var(--font-display), system-ui, sans-serif; text-wrap: balance; }
 
 /* ---------- Topo ---------- */
@@ -217,8 +219,6 @@ html[data-intro] #intro[data-ready] { animation: none; }
 .intro-embers i { width: 16px; height: 16px; rotate: 45deg; background: var(--line); }
 .intro-embers i.lit { background: #ff8c2a; box-shadow: 0 0 22px 7px #ff8c2a80; scale: 1.2; }
 .intro-count { margin: 0; font-family: var(--font-display), system-ui, sans-serif; font-size: clamp(2.6rem, 8vw, 4.5rem); line-height: 1; font-weight: 780; font-variant-numeric: tabular-nums; }
-.intro-info { margin: 0; color: var(--muted); font-weight: 700; }
-.intro-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 10px; }
 /* Celular deitado: tudo cabe sem rolar, com o botão à vista. */
 @media (max-height: 480px) {
   .intro-stage { gap: 4px; padding: 8px 16px; }
@@ -227,8 +227,6 @@ html[data-intro] #intro[data-ready] { animation: none; }
   .intro-embers { padding: 2px 0; }
   .intro-embers i { width: 11px; height: 11px; }
   .intro-count { font-size: 1.7rem; }
-  .intro-info { font-size: 0.85rem; }
-  .intro-actions { margin-top: 4px; }
 }
 html[data-intro="play"] .intro-flyer { animation: intro-hover 1.4s ease-in-out infinite alternate; }
 html[data-intro="play"] .intro-crack { transition: clip-path 0.5s ease-out; }
@@ -342,7 +340,9 @@ html[data-intro="play"] .intro-embers i { transition: background-color 0.3s, box
 .island-art { position: absolute; inset: 0; }
 .island3d[data-state="ready"] .island-art { visibility: hidden; }
 .island3d[data-state="fallback"] canvas { display: none; }
-.island-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; margin-top: 6px; }
+/* Com o foco, a linha flutua logo abaixo da ilha: não empurra a página nem cobre o desenho. */
+.island3d { position: relative; }
+.island-controls { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 16px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
 .island-open { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 0.95rem; }
 .island-open input { width: clamp(120px, 18vw, 220px); accent-color: var(--accent); }
 .island-stage canvas { transition: opacity 0.4s; }

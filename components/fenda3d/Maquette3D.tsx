@@ -142,7 +142,6 @@ export default function Maquette3D({ language, kind, size, seed, style, next, la
       <p className="maquette-wait" role="status">{busy && t("Carregando…", "Loading…")}</p>
       <p className="maquette-turn">
         <button type="button" className="toggle" onClick={() => control.current?.turn(-Math.PI / 6)} aria-label={t("Girar para a esquerda", "Turn left")}>‹</button>
-        <span>{t("Arraste para girar", "Drag to turn")}</span>
         <button type="button" className="toggle" onClick={() => control.current?.turn(Math.PI / 6)} aria-label={t("Girar para a direita", "Turn right")}>›</button>
       </p>
       {caption && <p className="builder-caption">{caption}</p>}

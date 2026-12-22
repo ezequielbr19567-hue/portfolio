@@ -46,6 +46,13 @@ export default function Intro({ language, children }: { language: Language; chil
     window.setTimeout(finish, 450);
   }
 
+  /** Clique, toque ou tecla: o gesto já ligou o som, e o Risco recebe a pessoa com uma risada. */
+  function enter() {
+    if (closing.current || !document.documentElement.dataset.intro) return;
+    window.dispatchEvent(new CustomEvent("fenda:risco"));
+    close();
+  }
+
   /** Fecha sozinha, menos enquanto o foco do teclado está no botão. */
   function auto() {
     const focused = document.activeElement;
@@ -85,7 +92,15 @@ export default function Intro({ language, children }: { language: Language; chil
 
     const skip = () => close();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      // Esc fecha em silêncio: o navegador não libera áudio com ela.
+      if (event.key === "Escape") return close();
+      // Tab leva ao botão escondido; atalhos do navegador e do leitor de tela não são um pedido de entrar.
+      if (event.ctrlKey || event.metaKey || event.altKey || ["Tab", "Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"].includes(event.key)) return;
+      // No botão, Enter e espaço já viram clique.
+      if (event.target instanceof HTMLButtonElement && (event.key === "Enter" || event.key === " ")) return;
+      // Espaço e setas fecham sem rolar a página.
+      if (/^( |Arrow|Page|Home|End)/.test(event.key)) event.preventDefault();
+      enter();
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("wheel", skip, { passive: true });
@@ -104,7 +119,7 @@ export default function Intro({ language, children }: { language: Language; chil
   }, []);
 
   return (
-    <div id="intro" ref={root} data-reality="vazio" role="region" aria-label={t("Abertura", "Opening")} onClick={() => close()}>
+    <div id="intro" ref={root} data-reality="vazio" role="region" aria-label={t("Abertura", "Opening")} onClick={enter}>
       <div className="intro-half intro-top" />
       <div className="intro-half intro-bottom" />
       <svg className="intro-crack" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}>
@@ -118,21 +133,8 @@ export default function Intro({ language, children }: { language: Language; chil
           {STAGES.map((stage, index) => <i key={stage} className={index < lit.length ? "lit" : ""} />)}
         </div>
         <p className="intro-count" aria-hidden="true">{percent}%</p>
-        <p className="intro-info">{t("Zefim está acendendo as brasas…", "Zefim is lighting the embers…")}</p>
-        <div className="intro-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={(event) => {
-              event.stopPropagation();
-              // O clique já ligou o som: o Risco recebe a pessoa com uma risada.
-              window.dispatchEvent(new CustomEvent("fenda:risco"));
-              close();
-            }}
-          >
-            {t("Entrar", "Enter")}
-          </button>
-        </div>
+        {/* Só aparece com o foco; o clique dele sobe até a abertura, como qualquer outro. */}
+        <button type="button" className="btn btn-primary focus-only">{t("Entrar", "Enter")}</button>
       </div>
     </div>
   );

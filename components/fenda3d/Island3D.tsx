@@ -95,7 +95,8 @@ export default function Island3D({ language, art, children }: Props) {
         />
         {children}
       </div>
-      <div className="island-controls">
+      {/* Sem linha à vista: no ponteiro é tocar e arrastar; no teclado, a linha aparece com o foco. */}
+      <div className="island-controls focus-only">
         <label className="island-open">
           <span>{t("Abrir a fenda", "Open the rift")}</span>
           <input type="range" min={0} max={100} value={open} disabled={state !== "ready"} onChange={(event) => changeOpen(Number(event.target.value))} />
