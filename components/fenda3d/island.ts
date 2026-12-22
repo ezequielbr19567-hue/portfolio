@@ -93,11 +93,14 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     const yaw = 0.5 + (still ? 0 : look.x * 0.22);
     camera.position.set(center.x + Math.sin(yaw) * distance, center.y + distance * (0.34 + (still ? 0 : look.y * 0.06)), center.z + Math.cos(yaw) * distance);
     camera.lookAt(center.x, center.y + size.y * 0.04, center.z);
+    // A cena vai um pouco para a direita: sobra lugar para o Zefim voar sem tapar os atalhos.
+    const { clientWidth: wide, clientHeight: tall } = canvas;
+    if (wide && tall) camera.setViewOffset(wide, tall, -wide * 0.06, 0, wide, tall);
     camera.updateMatrixWorld();
 
     // Zefim dá voltas lentas; parado, fica pairando à esquerda.
     const angle = still ? -0.9 : -0.9 + Math.sin(time * 0.35) * 0.7;
-    dragon.position.set(center.x + Math.sin(angle) * span * 0.48, box.max.y + span * (0.035 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
+    dragon.position.set(center.x + Math.sin(angle) * span * 0.58, box.max.y + span * (0.035 + (still ? 0 : Math.sin(time * 1.3) * 0.025)), center.z + Math.cos(angle) * span * 0.4);
     dragon.rotation.y = angle * -0.35 + 0.35;
     // Risco espia por baixo, do lado em que a rocha se abre.
     villain.position.set(center.x - span * 0.27, center.y - size.y * 0.24, center.z + span * 0.46);

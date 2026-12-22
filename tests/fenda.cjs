@@ -134,5 +134,11 @@ function load(file,mocks={}){
  assert.equal(parsePrice('2,500 Robux').robux,2500);assert.equal(parsePrice('R$ 1.500,00').brl,1500);assert.equal(parsePrice('R$ 80,00').brl,80);
  assert.deepEqual(parsePrice('a partir de R$ 100'),{brl:100,robux:null,from:true});assert.deepEqual(parsePrice('R$ 80 a 150'),{brl:80,robux:null,from:true});
  assert.equal(parsePrice('R$ 80 ou 2500 Robux.').from,false);}
+ // mistura sem moeda em comum não cobra duas vezes; faixa conta o menor valor nas duas moedas
+ {const {parsePrice,sumPrices,totalText}=load('lib/estimate.ts');
+ assert.equal(totalText('pt',sumPrices(['R$ 80','R$ 250+ ou 10000+ Robux.','500 Robux'])),'a partir de R$ 330 + 500 Robux');
+ assert.deepEqual(parsePrice('1000 a 2000 Robux'),{brl:null,robux:1000,from:true});
+ assert.deepEqual(parsePrice('R$ 80 a 150 ou 3000 a 6000 Robux'),{brl:80,robux:3000,from:true});
+ assert.deepEqual(parsePrice('R$ 80 - 2500 Robux'),{brl:80,robux:2500,from:false});}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

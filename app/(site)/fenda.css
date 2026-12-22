@@ -364,6 +364,8 @@ html[data-motion="off"] { scroll-behavior: auto; }
   .builder-view { order: -1; scroll-margin-top: 12px; }
   .builder-summary { order: 1; position: sticky; bottom: 8px; z-index: 5; }
   .builder-summary .builder-total { margin: 0 0 8px; }
+  /* O resumo preso embaixo não pode esconder o que recebe o foco pelo teclado. */
+  .builder > .prices input, .builder > .prices .btn { scroll-margin-bottom: 220px; }
 }
 
 /* ---------- Ilha 3D ---------- */

@@ -226,6 +226,12 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  await lose('restoreContext');await p.locator('.island3d[data-state="ready"]').waitFor({timeout:5000}).catch(()=>fails.push('o WebGL volta e a ilha não'));await p.context().close();
  assert.deepEqual(fails,[]);console.log('PASS review 3D: intro focus and repaint, rift slider, mobile builder, context loss');}
 
+ // no celular, o resumo preso embaixo não esconde o que recebe o foco pelo teclado
+ {for(const [width,height] of [[320,640],[390,740]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base+'/servicos');await hydrated(p);
+ const picks=p.getByLabel('Adicionar ao pedido');await picks.nth(0).check();await picks.nth(3).check();await picks.nth(0).focus();const hidden=[];
+ for(let i=0;i<10;i++){await p.keyboard.press('Tab');await p.waitForTimeout(350);const bad=await p.evaluate(()=>{const e=document.activeElement;if(!e.closest('.builder > .prices'))return null;const r=e.getBoundingClientRect(),s=document.querySelector('.builder-summary').getBoundingClientRect();return r.bottom>s.top+2&&r.top<s.bottom?e.textContent.trim()||'caixa':null});if(bad)hidden.push(bad)}
+ assert.deepEqual(hidden,[],width+'px');await c.close();}console.log('PASS mobile order summary: keyboard focus stays visible');}
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando
