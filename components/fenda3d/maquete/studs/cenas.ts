@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Kit } from './kit';
-import { barrel, bird, bush, campfire, crate, flag, folk, house, lampPost, lantern, place, shopSign, tree, wall } from './pecas';
+import { barrel, bird, bush, campfire, crate, flag, folk, house, lampPost, lantern, place, shopSign, smoke, tree, wall } from './pecas';
+import { arvore, casa, type Face } from './casas';
 
-export type Kind = 'ilha' | 'cidade' | 'arena' | 'bunker';
+export type Kind = 'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker';
 export type Ctx = { k: Kit; n: number; lvl: number };
 type Tile = { c: number; y?: number; stud?: boolean; shade?: number } | null;
 
@@ -161,166 +162,168 @@ function palm(k: Kit, x: number, z: number, y: number, lean: number): void {
 
 function ilha(c: Ctx): void {
   const { k, n, lvl } = c;
-  const R = n - 4;
+  const R = n - 5;
   const wob = k.rand() * 6;
   const dist = (x: number, z: number): number => {
     const a = Math.atan2(z + 0.5, x + 0.5);
     return Math.hypot(x + 0.5, (z + 0.5) * 1.04) / (R * (1 + 0.07 * Math.sin(a * 3 + wob) + 0.04 * Math.sin(a * 5 - wob)));
   };
-  const hx = -7, hz = -Math.round(n * 0.55), w = 12, d = 7, front = hz + d;
-  const sx = -Math.round(n * 0.6), sz = front + 3;
-  const dockX = 3, dockZ0 = Math.round(R * 0.5);
-  const rects = [[hx, hz, hx + w, front], [sx - 4, sz, sx + 4, sz + 1]];
-  ground(c, 6, (x, z) => {
+  // uma casa só, um píer, um barco: um lugar pequeno
+  const hx = -5, hz = -6, w = 8, d = 5, front = hz + d;
+  const door = hx + Math.floor(w / 2) - 1;
+  const dockX = door, dockZ0 = R - 2;
+  const rects = [[hx, hz, hx + w, front]];
+  k.onFloor = true;
+  ground(c, 5, (x, z) => {
     const r = dist(x, z);
     if (r > 1) {
       // mar: pecinhas soltas que sobem e descem
-      const foam = dist(x - Math.sign(x + 0.5) * 1.6, z - Math.sign(z + 0.5) * 1.6) <= 1;
-      const deep = r > 1.18;
-      const hex = foam ? 0xeafaff : deep ? ((x * 3 + z) % 5 === 0 ? 0x1f8fd8 : 0x1c82cc) : 0x35bde6;
+      const foam = dist(x - Math.sign(x + 0.5) * 1.3, z - Math.sign(z + 0.5) * 1.3) <= 1;
+      const hex = foam ? 0xeafaff : r > 1.22 ? ((x * 3 + z) % 5 === 0 ? 0x1f8fd8 : 0x1c82cc) : 0x35bde6;
       const base = foam ? -0.75 : -1.1;
       k.mover(hex, (t, m) => { m.makeScale(1, 1, 1).setPosition(x + 0.5, base - 0.5 + Math.sin(t * 2 + x * 0.55 + z * 0.4) * 0.22, z + 0.5); });
       return { c: 0x17649c, y: -2, stud: false };
     }
     const shade = shadows(x, z, rects);
-    if (r > 0.74) return { c: k.pick([0xf2d58e, 0xeccb80, 0xf7dd9c]), shade };
-    if (x >= hx + 3 && x < hx + 8 && z >= front) return { c: k.pick(PATH), stud: (x + z) % 2 === 0, shade };
+    if (r > 0.73) return { c: k.pick([0xf2d58e, 0xeccb80, 0xf7dd9c]), shade };
+    if (x >= door && x < door + 2 && z >= front) return { c: k.pick(PATH), stud: (x + z) % 2 === 0, shade };
     return { c: k.pick(GRASS), shade };
   }, undefined, [0x2a86c4, 0x1f6aa6, 0x4d5570]);
-  house(k, { x: hx, z: hz, w, d, h: 7, walls: [0x8b5e3a, 0x7b5031, 0x9a6a42], roof: [0x2f7f8c, 0x286e7b, 0xc99a55], awning: [0xe8412c, 0xfdf3e0] });
-  shopSign(k, sx, sz, 6, 0.34);
-  // píer
-  for (let z = dockZ0; z < n - 1; z++) k.brick(dockX, 0, z, 4, 0.5, 1, z % 2 ? 0xa8743f : 0x97683a);
-  for (let z = dockZ0 + 2; z < n; z += 3) for (const x of [dockX - 0.4, dockX + 3.6]) k.brick(x, -2.5, z, 0.8, 3.8, 0.8, 0x5a3b2c);
-  lampPost(k, dockX + 0.2, n - 2, 5);
-  crate(k, dockX + 2, 0.5, n - 6, 2);
-  // morro com bandeira
-  const mx = Math.round(R * 0.74), mz = -Math.round(R * 0.34);
-  [[6, 6], [4, 4], [2, 2]].forEach(([a, b], i) => k.brick(mx - a! / 2, i * 2, mz - Math.floor(b! / 2), a!, 2, b!, [0x8d929e, 0x7c818f, 0x5fb53c][i]!));
-  flag(k, mx, 6, mz, 0xe8412c);
-  palm(k, -R * 0.8, -R * 0.28, 0, -1);
-  palm(k, R * 0.66, R * 0.22, 0, 1);
-  if (lvl > 0) palm(k, -R * 0.1, -R * 0.76, 0, 0.6);
-  if (lvl > 1) { palm(k, -R * 0.42, -R * 0.82, 0, -0.7); tree(k, 1, -n + 5, false); }
-  campfire(k, Math.round(R * 0.35), Math.round(R * 0.2));
-  barrel(k, hx + w + 1.2, front - 1.5);
-  flowers(c, 4 + lvl * 3, (x, z) => dist(x, z) < 0.68 && z > front && x > hx + 9);
-  // barco
-  const bm = new THREE.Matrix4(), tilt = new THREE.Matrix4();
-  const bx = -Math.round(n * 0.35), bz = n - 2.5;
-  k.rig((t) => bm.makeTranslation(bx, -0.4 + Math.sin(t * 1.7) * 0.25, bz).multiply(tilt.makeRotationZ(Math.sin(t * 1.3) * 0.05)), [
-    { o: [0, 0, 0], s: [6, 1.4, 3], c: 0x8a3f2c },
-    { o: [3.6, 0.2, 0], s: [1.4, 1.2, 1.8], c: 0x8a3f2c },
-    { o: [-3.4, 0.5, 0], s: [1.2, 1.8, 2.6], c: 0x74301f },
-    { o: [0, 0.85, 0], s: [6.2, 0.35, 3.2], c: 0xd9a35c },
-    { o: [0, 3.6, 0], s: [0.4, 5.4, 0.4], c: 0x5a3b2c },
-    { o: [1.7, 4.1, 0], s: [3, 3.2, 0.25], c: 0xfdf6e6 },
-    { o: [1.7, 4.1, 0], s: [3.05, 1, 0.3], c: 0xe8412c },
-    { o: [0.7, 6.1, 0], s: [1.2, 0.7, 0.15], c: 0xffc21f },
+  k.onFloor = false;
+  casa(k, { x: hx, z: hz, w, d, face: 's', h: 5, wall: 0xf0d9a8, roof: 0xd9482f, door: 0x2d6c8f, chimney: true });
+  smoke(k, hx + w - 1.5, 10, hz + 1.5);
+  lantern(k, door + 3.3, 2, front + 0.6);
+  // píer de tábuas sobre estacas, da praia até o mar
+  for (let z = dockZ0; z < n - 1; z++) k.brick(dockX, 0, z, 2, 0.5, 1, z % 2 ? 0xa8743f : 0x97683a);
+  for (let z = dockZ0 + 2; z < n; z += 3) for (const x of [dockX - 0.35, dockX + 1.75]) k.brick(x, -2.5, z - 0.6, 0.6, 3.6, 0.6, 0x5a3b2c);
+  lampPost(k, dockX + 0.3, n - 1.6, 4);
+  palm(k, -R * 0.74, -R * 0.12, 0, -0.9);
+  palm(k, R * 0.66, -R * 0.3, 0, 0.9);
+  palm(k, R * 0.5, -R * 0.66, 0, 0.3);
+  if (lvl > 0) palm(k, -R * 0.1, -R * 0.86, 0, 0.6);
+  if (lvl > 1) { palm(k, -R * 0.55, R * 0.4, 0, -0.7); palm(k, R * 0.7, R * 0.3, 0, 0.7); }
+  bush(k, -8, 1); bush(k, 4, -3);
+  campfire(k, 4.5, 2.5);
+  crate(k, hx - 2.3, 0, front - 2);
+  flowers(c, 6 + lvl * 3, (x, z) => dist(x, z) < 0.68 && z > front - 1 && x < door - 2);
+  // barquinho amarrado ao lado do píer, na água
+  const bm = new THREE.Matrix4(), tilt = new THREE.Matrix4(), turn = new THREE.Matrix4();
+  const bx = dockX - 3.8, bz = n - 3.6;
+  k.rig((t) => bm.makeTranslation(bx, -0.35 + Math.sin(t * 1.7) * 0.2, bz).multiply(turn.makeRotationY(-Math.PI / 2 + 0.65)).multiply(tilt.makeRotationX(Math.sin(t * 1.3) * 0.05)), [
+    { o: [0, 0, 0], s: [4.4, 1.3, 2.4], c: 0xd9482f },
+    { o: [2.6, 0.15, 0], s: [1, 1.1, 1.4], c: 0xd9482f },
+    { o: [0, 0.75, 0], s: [4.6, 0.3, 2.6], c: 0xfdf6e6 },
+    { o: [0, 0.95, 0], s: [3.6, 0.15, 1.7], c: 0x97683a },
+    { o: [0.2, 3, 0], s: [0.3, 4.2, 0.3], c: 0x5a3b2c },
+    { o: [0.45, 3.5, 0], s: [0.22, 2.6, 2.3], c: 0xfdf6e6 },
+    { o: [0.45, 3.5, 0], s: [0.26, 0.7, 2.34], c: 0xffc21f },
   ]);
-  const m = new THREE.Matrix4();
+  // duas pessoas: uma na porta, outra no píer
+  folk(k, ((m) => () => m)(place(door - 1.6, 0, front + 1.8, 0.4, 0.9)), 0x35a7e0, [], 0, 1.3);
+  const m = new THREE.Matrix4(), sm = new THREE.Vector3(0.9, 0.9, 0.9);
   folk(k, (t) => {
     const f = (t * 0.14) % 2, go = f < 1, u = go ? f : 2 - f;
-    return m.makeRotationY(go ? 0 : Math.PI).setPosition(dockX + 2, 0.5 + Math.abs(Math.sin(t * 6)) * 0.15, dockZ0 + u * (n - dockZ0 - 8));
+    return m.makeRotationY(go ? 0 : Math.PI).scale(sm).setPosition(dockX + 1, 0.5 + Math.abs(Math.sin(t * 6)) * 0.15, dockZ0 + u * (n - dockZ0 - 5));
   }, 0xffa21f, [], 1);
   bird(k, n * 0.55, n * 0.92);
 }
 
-/** Prédio de blocos com grade de janelas. */
-function tower(k: Kit, x: number, z: number, w: number, d: number, floors: number, colors: readonly number[], trim: number): void {
-  for (let f = 0; f < floors; f++) {
-    const y = f * 4;
-    wall(k, 'x', z + d - 1, x, x + w, y, 3, colors);
-    wall(k, 'x', z, x, x + w, y, 3, colors);
-    wall(k, 'z', x, z + 1, z + d - 1, y, 3, colors);
-    wall(k, 'z', x + w - 1, z + 1, z + d - 1, y, 3, colors);
-    k.brick(x, y + 3, z, w, 1, d, trim);
-    const win = (px: number, pz: number, ww: number, dd: number, ox: number, oz: number): void => {
-      const lit = k.rand() < 0.68;
-      k.brick(px, y + 0.7, pz, ww, 2, dd, 0x1f1b26);
-      k.brick(px + ox + (ww > dd ? 0.2 : 0), y + 0.9, pz + oz + (dd > ww ? 0.2 : 0), ww > dd ? ww - 0.4 : ww, 1.6, dd > ww ? dd - 0.4 : dd, lit ? 0xffd36a : 0x6fb6e8, { glow: 'win' });
-    };
-    for (let i = x + 1; i + 2 <= x + w - 1; i += 3) {
-      if (!(f === 0 && i === x + 1)) win(i, z + d, 2, 0.15, 0, 0.05);
-      win(i, z - 0.15, 2, 0.15, 0, -0.05);
-    }
-    for (let i = z + 1; i + 2 <= z + d - 1; i += 3) { win(x - 0.15, i, 0.15, 2, -0.05, 0); win(x + w, i, 0.15, 2, 0.05, 0); }
-  }
-  k.brick(x + 1.5, 0, z + d, 1.8, 2.8, 0.25, 0x3d2c27);
-  lantern(k, x + 4, 1.6, z + d + 0.6);
-  const top = floors * 4;
-  wall(k, 'x', z, x, x + w, top, 1, [trim]); wall(k, 'x', z + d - 1, x, x + w, top, 1, [trim]);
-  wall(k, 'z', x, z + 1, z + d - 1, top, 1, [trim]); wall(k, 'z', x + w - 1, z + 1, z + d - 1, top, 1, [trim]);
-  k.brick(x + 2, top, z + 2, 3, 2, 3, 0x9aa0ab);
-  k.brick(x + w - 2.5, top, z + 2, 0.3, 2.4, 0.3, 0x2a282e);
-  k.brick(x + w - 2.75, top + 2.4, z + 1.75, 0.8, 0.8, 0.8, 0xff4a3a, { glow: 'lamp' });
-}
-
+/** Vila: praça no meio, rua em volta e catorze construções viradas para ela. */
 function cidade(c: Ctx): void {
-  const { k, n, lvl } = c;
-  const road = 3, hx = -n + 3, w = 12, hz = -8, d = 7;
-  const front = hz + d;
-  const rects = [[hx, hz, hx + w, front], [road + 6, -n + 3, road + 6 + 9, -n + 11]];
+  const { k, n } = c;
+  const px0 = -8, px1 = 8, pz0 = -6, pz1 = 8;
+  const inRect = (x: number, z: number, g: number): boolean => x >= px0 - g && x < px1 + g && z >= pz0 - g && z < pz1 + g;
+  // casas: x, z, largura, fundo, frente, altura, parede, telhado
+  const lots: [number, number, number, number, Face, number, number, number][] = [
+    [-19, -19, 7, 5, 's', 5, 0xf0d9a8, 0xd9482f], [-11, -20, 6, 5, 's', 8, 0x7fa9d9, 0x3f4a66],
+    [6, -20, 6, 5, 's', 8, 0xe58f6a, 0x7a3b32], [13, -19, 7, 5, 's', 5, 0xf4f0e6, 0x2f7f8c],
+    [-22, -11, 6, 6, 'e', 8, 0xc4533f, 0x4a3d44], [-22, -1, 6, 6, 'e', 5, 0x9fd08a, 0x8a5a3c], [-22, 9, 6, 6, 'e', 5, 0xf3c65a, 0x3f6fb0],
+    [16, -11, 6, 6, 'w', 5, 0xd7c4f0, 0x6b4ca0], [16, -1, 6, 6, 'w', 8, 0xf0d9a8, 0x2f8a5a], [16, 9, 6, 6, 'w', 5, 0x8fd0d8, 0xd9482f],
+    [-15, 16, 7, 5, 'n', 4, 0xf4f0e6, 0xe0782f], [-4, 16, 6, 5, 'n', 4, 0xe9a0a8, 0x3f4a66], [8, 16, 7, 5, 'n', 4, 0xc99a55, 0x8f3d5a],
+  ];
+  const rects = [...lots.map((l) => [l[0], l[1], l[0] + l[2], l[1] + l[3]]), [-4, -21, 4, -15]];
+  k.onFloor = true;
   ground(c, 4, (x, z) => {
-    const inV = x >= road - 2 && x < road + 4, inH = z >= road && z < road + 6;
-    if (inV || inH) {
-      const dash = (inV && !inH && x === road + 1 && (((z % 4) + 4) % 4) < 2) || (inH && !inV && z === road + 3 && (((x % 4) + 4) % 4) < 2);
-      const zebra = inV && (z === road - 2 || z === road - 1) && x % 2 === 0;
-      return { c: dash ? 0xffc928 : zebra ? 0xf2f2f2 : 0x4a4d58, stud: dash || zebra || (x + z) % 2 === 0 };
+    if (inRect(x, z, 0)) return { c: (Math.floor(x / 2) + Math.floor(z / 2)) & 1 ? 0xe6d3b0 : 0xd8c098, stud: (x + z) % 2 === 0 };
+    if (inRect(x, z, 4)) {
+      const dash = inRect(x, z, 2) && !inRect(x, z, 1) && ((x + z) & 3) < 2;
+      return { c: dash ? 0xffc928 : 0x4a4d58, stud: dash };
     }
-    const walkV = x >= road - 4 && x < road + 6, walkH = z >= road - 2 && z < road + 8;
-    const shade = shadows(x, z, rects);
-    if (walkV || walkH) return { c: (x + z) % 2 ? 0xc9cbd4 : 0xbabdc8, shade };
-    if (x > hx && x < hx + w - 1 && z > hz && z < front - 1) return { c: 0x7a5434, stud: false };
-    return { c: k.pick(GRASS), shade };
-  }, undefined, [0x8a8590, 0x6f6b78, 0x55525e]);
-  house(k, { x: hx, z: hz, w, d, h: 7, walls: [0x6b4637, 0x5a3a2f, 0x7a5140], roof: [0x3f6fb0, 0x35609a, 0xdcb070], chimney: true, awning: [0xe8412c, 0xfdf3e0] });
-  shopSign(k, n - 7, n - 5, 5, 0.34);
-  tower(k, road + 6, -n + 3, 9, 8, lvl > 1 ? 4 : 3, [0xc4533f, 0xb04736, 0xd05f48], 0xeadfc8);
-  tower(k, -n + 7, -n + 1, 8, 6, 2 + (lvl > 1 ? 1 : 0), [0x5e7fae, 0x52709c, 0x6b8dbc], 0x2e3448);
-  if (lvl > 0) {
-    tower(k, road + 7, -3, 7, 5, 1, [0xe0a53a, 0xcd9230, 0xeab34a], 0x5a3b2c);
+    if (inRect(x, z, 5)) return { c: (x + z) % 2 ? 0xc9cbd4 : 0xbabdc8, stud: (x + z) % 2 === 0 };
+    return { c: k.pick(GRASS), shade: shadows(x, z, rects), stud: (x + z) % 2 === 0 };
+  }, undefined, [0x9a633a, 0x7c4d2e, 0x6a6470]);
+  k.onFloor = false;
+  for (const [x, z, w, d, face, h, wallHex, roof] of lots) casa(k, { x, z, w, d, face, h, wall: wallHex, roof, chimney: h === 5, awning: x === -4 ? 0x35a7e0 : x === 8 ? 0xe8412c : undefined });
+  // prefeitura com torre do relógio, fechando a praça ao fundo
+  casa(k, { x: -4, z: -21, w: 8, d: 6, face: 's', h: 7, wall: 0xe9e2d2, roof: 0x35609a, door: 0x5a3b2c });
+  k.brick(-2, 7, -19, 4, 9, 4, 0xe9e2d2, { studs: false });
+  k.brick(-1.3, 12.2, -15, 2.6, 2.6, 0.2, 0x2e2320, { studs: false });
+  k.brick(-1.05, 12.45, -14.9, 2.1, 2.1, 0.2, 0xfff1c4, { glow: 'lamp' });
+  k.brick(-0.12, 13.3, -14.65, 0.24, 1, 0.1, 0x2e2320, { studs: false });
+  k.brick(-0.12, 13.3, -14.65, 0.8, 0.24, 0.1, 0x2e2320, { studs: false });
+  k.brick(-3, 16, -20, 6, 1, 6, 0x35609a); k.brick(-2, 17, -19, 4, 1, 4, 0x2d5284); k.brick(-1, 18, -18, 2, 1, 2, 0x35609a);
+  flag(k, 0, 19, -17, 0xe8412c, 3);
+  // chafariz
+  const cz = 1;
+  k.brick(-3, 0, cz - 3, 6, 0.9, 1, 0x9aa0ab); k.brick(-3, 0, cz + 2, 6, 0.9, 1, 0x9aa0ab);
+  k.brick(-3, 0, cz - 2, 1, 0.9, 4, 0x9aa0ab); k.brick(2, 0, cz - 2, 1, 0.9, 4, 0x9aa0ab);
+  k.brick(-2, 0, cz - 2, 4, 0.55, 4, 0x35bde6);
+  k.brick(-0.5, 0.5, cz - 0.5, 1, 2.6, 1, 0xc9cbd4, { studs: false });
+  k.brick(-1.2, 3, cz - 1.2, 2.4, 0.5, 2.4, 0xc9cbd4, { studs: false });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    k.mover(i % 2 ? 0xbfeaff : 0x6fd0f5, (t, m) => {
+      const f = (t * 0.7 + i * 0.29) % 1;
+      m.makeScale(0.4, 0.4, 0.4).setPosition(Math.cos(a) * f * 1.9, 3.6 + Math.sin(f * Math.PI) * 1.1 - f * 2.6, cz + Math.sin(a) * f * 1.9);
+    });
   }
-  tree(k, -3, -n + 4, false);
-  tree(k, -n + 2, -n + 10, false);
-  if (lvl > 0) tree(k, -5, n - 3, false);
-  bush(k, road + 7, road + 9); bush(k, -n + 6, n - 5);
-  k.brick(-n + 9, 0.8, n - 6, 4, 0.4, 1.4, 0xa8743f); k.brick(-n + 9, 1.2, n - 6, 4, 1.2, 0.4, 0xa8743f);
-  k.brick(-n + 9.2, 0, n - 5.9, 0.4, 0.8, 1.1, 0x26242a); k.brick(-n + 12.4, 0, n - 5.9, 0.4, 0.8, 1.1, 0x26242a);
-  lampPost(k, road - 3, road - 1.5); lampPost(k, road - 3, road + 7); lampPost(k, road + 5, road - 1.5);
-  if (lvl > 0) { lampPost(k, road - 3, n - 2.5); lampPost(k, n - 2, road - 1.5); }
-  barrel(k, hx + w + 1, front - 2); crate(k, road + 7, 0, n - 4);
-  flowers(c, 3 + lvl * 3, (x, z) => z > road + 8 && x < road - 5);
-  const car = (color: number, axis: 'x' | 'z', lane: number, phase: number, dir: number): void => {
-    const m = new THREE.Matrix4();
-    const span = 2 * n - 9;
-    const wheel: [number, number, number][] = [[-1.4, 0.55, 1.15], [1.4, 0.55, 1.15], [-1.4, 0.55, -1.15], [1.4, 0.55, -1.15]];
+  // praça: árvores, bancos, postes e barracas
+  for (const [x, z] of [[-6, -4], [6, -4], [-6, 6], [6, 6]] as const) arvore(k, x, z);
+  for (const x of [-6.5, 4.5]) { k.brick(x, 0.7, 0.4, 2, 0.35, 1.2, 0xa8743f); k.brick(x, 1, 0.4, 2, 1, 0.3, 0xa8743f); k.brick(x + 0.1, 0, 0.6, 0.3, 0.7, 0.8, 0x26242a); k.brick(x + 1.6, 0, 0.6, 0.3, 0.7, 0.8, 0x26242a); }
+  for (const x of [-3.5, 1.5]) {
+    k.brick(x, 0, -5, 2, 1.3, 1, 0x8b5e3a);
+    for (const u of [x, x + 1.7]) k.brick(u, 1.3, -4.9, 0.3, 2.2, 0.3, 0x5a3b2c);
+    for (let i = 0; i < 4; i++) k.brick(x - 0.2 + i * 0.6, 3.5, -5.2, 0.6, 0.45, 1.6, i % 2 ? 0xfdf3e0 : x < 0 ? 0xe8412c : 0x2fb45a);
+    for (let i = 0; i < 3; i++) k.brick(x + 0.15 + i * 0.6, 1.3, -4.7, 0.45, 0.5, 0.45, [0xffc21f, 0xe8412c, 0x6fd34a][i]!);
+  }
+  for (const [x, z] of [[-9, -7], [9, -7], [-9, 9], [9, 9]] as const) lampPost(k, x, z, 5);
+  // fundos e cantos verdes
+  for (const [x, z] of [[-14, -12], [12, -12], [-14, 12], [13, 12], [-22, -16], [22, -16], [-22, 18], [22, 18], [-6, 23], [6, 23], [-23, 6], [23, 6]] as const) arvore(k, x, z, (x + z) & 1 ? 0x2f8a34 : 0x247029);
+  bush(k, -8, 19); bush(k, 4, 20); bush(k, 9, -24); bush(k, -11, -24);
+  // carros dando a volta na praça
+  const car = (color: number, phase: number): void => {
+    const m = new THREE.Matrix4(), small = new THREE.Vector3(0.75, 0.75, 0.75);
+    const x0 = px0 - 2, x1 = px1 + 2, z0 = pz0 - 2, z1 = pz1 + 2, a = x1 - x0, b = z1 - z0, len = 2 * (a + b);
     k.rig((t) => {
-      const u = (((t * 0.11 + phase) % 1) + 1) % 1;
-      const p = (u - 0.5) * span * dir;
-      // some e reaparece nas pontas
-      const s = Math.min(1, Math.min(u, 1 - u) * 14);
-      return m.makeRotationY(axis === 'x' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? -Math.PI / 2 : Math.PI / 2)).scale(new THREE.Vector3(s, s, s)).setPosition(axis === 'x' ? p : lane, 0.1, axis === 'x' ? lane : p);
+      let s = (((t * 0.05 + phase) % 1) + 1) % 1 * len;
+      let x = x0, z = z1, ry = 0;
+      if (s < a) { x = x0 + s; }
+      else if ((s -= a) < b) { x = x1; z = z1 - s; ry = Math.PI / 2; }
+      else if ((s -= b) < a) { x = x1 - s; z = z0; ry = Math.PI; }
+      else { z = z0 + (s - a); ry = -Math.PI / 2; }
+      return m.makeRotationY(ry).scale(small).setPosition(x, 0.05, z);
     }, [
-      { o: [0, 1.15, 0], s: [4.4, 1.1, 2.3], c: color },
-      { o: [-0.4, 2.2, 0], s: [2.3, 1.1, 2.1], c: color },
-      { o: [-0.4, 2.2, 0], s: [1.9, 0.8, 2.18], c: 0xbfe6ff },
-      { o: [0.8, 2.2, 0], s: [0.15, 0.8, 1.8], c: 0xbfe6ff },
-      { o: [2.22, 1.25, 0.7], s: [0.15, 0.4, 0.5], c: 0xfff3a0, glow: true },
-      { o: [2.22, 1.25, -0.7], s: [0.15, 0.4, 0.5], c: 0xfff3a0, glow: true },
-      { o: [-2.22, 1.25, 0], s: [0.15, 0.35, 1.8], c: 0xff3b30, glow: true },
-      ...wheel.map((o) => ({ o, s: [1.1, 1.1, 0.45] as [number, number, number], c: 0x1d1b22 })),
+      { o: [0, 1.15, 0], s: [4, 1.1, 2.2], c: color },
+      { o: [-0.4, 2.2, 0], s: [2.2, 1.1, 2], c: color },
+      { o: [-0.4, 2.2, 0], s: [1.8, 0.8, 2.08], c: 0xbfe6ff },
+      { o: [2.02, 1.25, 0.65], s: [0.15, 0.4, 0.5], c: 0xfff3a0, glow: true },
+      { o: [2.02, 1.25, -0.65], s: [0.15, 0.4, 0.5], c: 0xfff3a0, glow: true },
+      ...[[-1.3, 1.1], [1.3, 1.1], [-1.3, -1.1], [1.3, -1.1]].map(([x, z]) => ({ o: [x!, 0.55, z!] as [number, number, number], s: [1.1, 1.1, 0.45] as [number, number, number], c: 0x1d1b22 })),
     ]);
   };
-  car(0xffc21f, 'x', road + 1.6, 0.62, 1);
-  car(0x2fb45a, 'z', road - 0.4, 0.3, 1);
-  if (lvl > 0) car(0xe8412c, 'x', road + 4.4, 0.15, -1);
-  const m = new THREE.Matrix4();
-  folk(k, (t) => {
-    const f = (t * 0.1) % 2, go = f < 1, u = go ? f : 2 - f;
-    return m.makeRotationY(go ? Math.PI / 2 : -Math.PI / 2).setPosition(-n + 6 + u * (n - 8), Math.abs(Math.sin(t * 6)) * 0.15, road - 1);
-  }, 0x9b5de5, [], 1);
-  bird(k, n * 0.5, n * 0.92, -2.9);
+  car(0xffc21f, 0.05); car(0xe8412c, 0.55);
+  const walker = (shirt: number, x0: number, x1: number, z: number, speed: number, phase: number): void => {
+    const m = new THREE.Matrix4(), small = new THREE.Vector3(0.78, 0.78, 0.78);
+    folk(k, (t) => {
+      const f = (((t * speed + phase) % 2) + 2) % 2, go = f < 1, u = go ? f : 2 - f;
+      return m.makeRotationY(go ? Math.PI / 2 : -Math.PI / 2).scale(small).setPosition(x0 + u * (x1 - x0), Math.abs(Math.sin(t * 6 + phase)) * 0.12, z);
+    }, shirt, [], 1, phase);
+  };
+  walker(0x9b5de5, -6, 6, 5, 0.1, 0); walker(0xe8412c, -5, 5, -2.5, 0.08, 0.8);
+  for (const [x, z, ry, shirt] of [[-4.5, 2.5, 1.6, 0x35a7e0], [2.5, -3.4, 3.1, 0x2fb45a], [-12.5, 5, 1.6, 0xffa21f], [4.5, 4.5, -2, 0xf06aa0]] as const) {
+    folk(k, ((m) => () => m)(place(x, 0, z, ry, 0.78)), shirt, [], 0, x);
+  }
+  bird(k, n * 0.5, 22, -2.9);
 }
 
 function arena(c: Ctx): void {
@@ -413,4 +416,4 @@ function arena(c: Ctx): void {
   bird(k, n * 0.55, n * 0.92);
 }
 
-export const SCENES: Record<Kind, (c: Ctx) => void> = { bunker, ilha, cidade, arena };
+export const SCENES: Record<Exclude<Kind, 'mundo'>, (c: Ctx) => void> = { bunker, ilha, cidade, arena };

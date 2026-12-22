@@ -103,7 +103,17 @@ function load(file,mocks={}){
  assert.equal(still({}),false);assert.equal(still({still:'1'}),true);assert.equal(still({still:'0'}),false);assert.equal(still({motion:'off'}),false);
  const {styleFor,planFor}=load('components/fenda3d/maquetteData.ts');
  assert.deepEqual(['Stud-Style','Semi-Realism','Semi-Realismo','Low Poly','Realism','Lógica de gameplay'].map(styleFor),['studs','semi','semi','lowpoly','realista',null]);
- assert.deepEqual([0,1,2,3,4].map(i=>planFor(i).kind),['ilha','cidade','arena','bunker','ilha']);}
+ assert.deepEqual([0,1,2,3,4].map(i=>planFor(i).kind),['ilha','cidade','mundo','bunker','ilha']);assert.equal(planFor(2).size,'g');}
+ // maquetes: cada estilo tem o seu construtor (Realismo não é o Semi-Realismo repintado), sem sorteio nem arquivo sobrando
+ {const calls=[];const fake=name=>({build:o=>{calls.push([name,o.kind,o.size,o.seed]);return {name}}});
+ const {buildMaquette}=load('components/fenda3d/maquete/index.ts',Object.fromEntries(['studs','semi','lowpoly','realista'].map(n=>['./'+n,fake(n)])));
+ for(const style of ['studs','semi','lowpoly','realista'])assert.equal(buildMaquette('mundo',25,'g',style).name,style,style);
+ assert.deepEqual(calls[3],['realista','mundo','g',25]);
+ const dir=path.join(root,'components/fenda3d/maquete'),used=new Set();
+ const follow=file=>{if(used.has(file))return;used.add(file);const source=fs.readFileSync(file,'utf8');assert.ok(!/Math\.random/.test(source),file);
+  for(const [,from] of source.matchAll(/(?:from\s+|import\()['"](\.[^'"]+)['"]/g))follow(path.resolve(path.dirname(file),from+'.ts'))};
+ follow(path.join(dir,'index.ts'));
+ assert.deepEqual(walk('components/fenda3d/maquete').map(f=>path.resolve(root,f)).filter(f=>!used.has(f)),[],'arquivo de maquete sem uso');}
  // estimativa de preço dos pacotes
  {const {parsePrice,sumPrices,orderText}=load('lib/estimate.ts');
  assert.deepEqual(parsePrice(' R$ 80 ou 2500 Robux.'),{brl:80,robux:2500,from:false});
@@ -147,10 +157,10 @@ function load(file,mocks={}){
  assert.equal(paint(at(22,20),null).reality,'vazio');
  const old=paint(at(22,20),'reality=planta; reality-pick=ceu.99999999999999; motion=off; sound=off');assert.equal(old.reality,'vazio','escolha antiga ainda vale');
  for(const name of ['reality','reality-pick','motion','sound'])assert.ok(old.written.some(v=>v.startsWith(name+'=;')&&/max-age=0/.test(v)),name+' não foi apagado');}
- // sem seletor de realidade, sem botão de som e sem a terceira realidade; as maquetes ficam de fora desta conta
+ // sem seletor de realidade, sem botão de som e sem a terceira realidade
  for(const gone of ['components/fenda/RealityPicker.tsx','components/fenda/SoundToggle.tsx','components/fenda/Controls.tsx','lib/realityNames.ts','public/art/ilha-planta.webp'])assert.ok(!fs.existsSync(path.join(root,gone)),gone+' ainda existe');
- for(const f of ['app','components','lib','config'].flatMap(walk).filter(f=>/\.(tsx?|css)$/.test(f)&&!f.startsWith('components/fenda3d/maquete/')))
-  assert.ok(!/planta|blueprint|cianotipia|data-sound-toggle/i.test(fs.readFileSync(path.join(root,f),'utf8')),f);
+ for(const f of ['app','components','lib','config'].flatMap(walk).filter(f=>/\.(tsx?|css)$/.test(f)))
+  assert.ok(!/planta(?!\p{L})|blueprint|cianotipia|data-sound-toggle/iu.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  // descanso: avisa uma vez ao parar e uma vez ao voltar
  {const {mock}=require('node:test');mock.timers.enable({apis:['setTimeout']});
  globalThis.window=new EventTarget();const {watchIdle}=load('lib/idle.ts');const log=[];

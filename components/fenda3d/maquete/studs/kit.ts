@@ -27,6 +27,9 @@ export class Kit {
   private solid = buf();
   private lamp = buf();
   private win = buf();
+  private floor = buf();
+  /** Enquanto verdadeiro, blocos e células são chão: recebem sombra, mas não projetam. */
+  onFloor = false;
   private occ = new Set<string>();
   private tops: { x: number; z: number; y: number; c: THREE.Color }[] = [];
   private movers: Mover[] = [];
@@ -35,6 +38,11 @@ export class Kit {
   constructor(readonly rand: () => number) {}
 
   pick<T>(a: readonly T[]): T { return a[Math.floor(this.rand() * a.length)] as T; }
+
+  /** Quadrado avulso (terreno feito à mão). */
+  face(v: number[][], n: number[], uv: number[][], cols: THREE.Color[]): void {
+    this.quad(this.onFloor ? this.floor : this.solid, v, n, uv, cols);
+  }
 
   private quad(b: Buf, v: number[][], n: number[], uv: number[][], cols: THREE.Color[]): void {
     for (const i of [0, 1, 2, 0, 2, 3]) {
@@ -45,7 +53,7 @@ export class Kit {
 
   /** Bloco com canto mínimo (x,y,z) e medidas (w,h,d). Sem face de baixo. */
   brick(x: number, y: number, z: number, w: number, h: number, d: number, hex: number, o: BrickOpts = {}): void {
-    const b = o.glow === 'lamp' ? this.lamp : o.glow === 'win' ? this.win : this.solid;
+    const b = o.glow === 'lamp' ? this.lamp : o.glow === 'win' ? this.win : this.onFloor ? this.floor : this.solid;
     const top = new THREE.Color(hex).multiplyScalar(o.shade ?? 1);
     const low = top.clone().multiplyScalar(o.glow ? 0.9 : 0.55);
     const x1 = x + w, y1 = y + h, z1 = z + d;
@@ -69,7 +77,7 @@ export class Kit {
 
   /** Célula de chão: um quadrado no topo, com pino opcional. */
   cell(x: number, z: number, y: number, c: THREE.Color, stud: boolean): void {
-    this.quad(this.solid, [[x, y, z + 1], [x + 1, y, z + 1], [x + 1, y, z], [x, y, z]], [0, 1, 0], [[x, -z - 1], [x + 1, -z - 1], [x + 1, -z], [x, -z]], [c, c, c, c]);
+    this.quad(this.onFloor ? this.floor : this.solid, [[x, y, z + 1], [x + 1, y, z + 1], [x + 1, y, z], [x, y, z]], [0, 1, 0], [[x, -z - 1], [x + 1, -z - 1], [x + 1, -z], [x, -z]], [c, c, c, c]);
     if (stud) this.tops.push({ x: x + 0.5, z: z + 0.5, y, c });
   }
 
@@ -97,7 +105,7 @@ export class Kit {
     }
   }
 
-  finish(content: THREE.Group): { update(t: number): void; night(on: boolean): void; dispose(): void } {
+  finish(content: THREE.Group, fx: { shadows?: boolean; cap?: number; halo?: number } = {}): { update(t: number): void; night(on: boolean): void; dispose(): void } {
     const trash: { dispose(): void }[] = [];
     const keep = <T extends { dispose(): void }>(v: T): T => { trash.push(v); return v; };
     const studMap = keep(studTexture());
@@ -115,16 +123,19 @@ export class Kit {
     const winMat = keep(new THREE.MeshBasicMaterial({ map: studMap, vertexColors: true }));
     const flameMat = keep(new THREE.MeshBasicMaterial());
 
-    const mesh = (b: Buf, mat: THREE.Material): void => {
+    const shadows = fx.shadows === true, cap = fx.cap ?? 39000, halo = fx.halo ?? 1;
+    const mesh = (b: Buf, mat: THREE.Material, cast = false, receive = false): void => {
       if (!b.p.length) return;
       const g = keep(new THREE.BufferGeometry());
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
       g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
-      content.add(new THREE.Mesh(g, mat));
+      const out = new THREE.Mesh(g, mat);
+      out.castShadow = shadows && cast; out.receiveShadow = shadows && receive;
+      content.add(out);
     };
-    mesh(this.solid, solidMat); mesh(this.lamp, lampMat); mesh(this.win, winMat);
+    mesh(this.floor, solidMat, false, true); mesh(this.solid, solidMat, true, true); mesh(this.lamp, lampMat); mesh(this.win, winMat);
 
     // pinos de verdade só onde nada cobre o topo
     const seen = new Set<string>();
@@ -133,9 +144,10 @@ export class Kit {
       if (this.occ.has(k) || seen.has(k)) return false;
       seen.add(k); return true;
     });
-    const used = (this.solid.p.length + this.lamp.p.length + this.win.p.length) / 9 + this.movers.length * 12 + this.pools.length * 2 + 4;
-    const seg = [8, 6, 5, 4].find((n) => used + studs.length * (3 * n - 2) < 39000) ?? 4;
-    const count = Math.min(studs.length, Math.floor((39000 - used) / (3 * seg - 2)));
+    // o passe de sombra conta de novo quem projeta
+    const used = (this.floor.p.length + this.solid.p.length * (shadows ? 2 : 1) + this.lamp.p.length + this.win.p.length) / 9 + this.movers.length * 12 + this.pools.length * 2 + 4;
+    const seg = [8, 6, 5, 4].find((n) => used + studs.length * (3 * n - 2) < cap) ?? 4;
+    const count = Math.max(0, Math.min(studs.length, Math.floor((cap - used) / (3 * seg - 2))));
     const sg = keep(studGeometry(seg));
     const studMat = keep(new THREE.MeshLambertMaterial());
     const sm = keep(new THREE.InstancedMesh(sg, studMat, count));
@@ -145,6 +157,7 @@ export class Kit {
       sm.setMatrixAt(i, m.makeTranslation(s.x, s.y, s.z));
       sm.setColorAt(i, col.copy(s.c).multiplyScalar(1.12));
     }
+    sm.receiveShadow = shadows;
     content.add(sm);
 
     const box = keep(new THREE.BoxGeometry(1, 1, 1));
@@ -154,6 +167,7 @@ export class Kit {
       const im = keep(new THREE.InstancedMesh(box, glow ? flameMat : moverMat, list.length));
       list.forEach((v, i) => im.setColorAt(i, col.set(v.c)));
       im.frustumCulled = false;
+      im.receiveShadow = shadows && !glow;
       content.add(im);
       return { im, list };
     });
@@ -186,7 +200,7 @@ export class Kit {
         for (const mat of [solidMat, studMat, moverMat]) mat.color.setRGB(on ? 0.5 : 1, on ? 0.54 : 1, on ? 0.78 : 1);
         haloMat.userData['base'] = on ? 0.7 : 0;
         haloMat.opacity = haloMat.userData['base'] as number;
-        haloMat.size = on ? 4.6 : 2.6;
+        haloMat.size = (on ? 4.6 : 2.6) * halo;
         winMat.color.setScalar(on ? 1.25 : 0.62);
         lampMat.color.setScalar(on ? 1.2 : 1);
         if (pools) pools.visible = on;

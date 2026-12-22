@@ -24,7 +24,7 @@ export function folk(rnd: Rnd, shirt: number, hat: number, extra: 'none' | 'spea
   return m;
 }
 
-export function walker(m: Mesher, a: V, b: V, speed: number, phase: number): Actor {
+export function walker(m: Mesher, a: V, b: V, speed: number, phase: number, size = 1.1): Actor {
   return {
     m,
     pose(o, t) {
@@ -33,19 +33,19 @@ export function walker(m: Mesher, a: V, b: V, speed: number, phase: number): Act
       const fwd = Math.sin(u) >= 0 ? 1 : -1;
       o.position.set(a[0] + (b[0] - a[0]) * k, a[1] + Math.abs(Math.sin(u * 9)) * 0.025, a[2] + (b[2] - a[2]) * k);
       o.rotation.set(0, Math.atan2((b[0] - a[0]) * fwd, (b[2] - a[2]) * fwd), Math.sin(u * 9) * 0.06);
-      o.scale.setScalar(1.1);
+      o.scale.setScalar(size);
     },
   };
 }
 
-export function duelist(m: Mesher, at: V, ry: number, phase: number): Actor {
+export function duelist(m: Mesher, at: V, ry: number, phase: number, size = 1.45): Actor {
   return {
     m,
     pose(o, t) {
-      const lunge = Math.max(0, Math.sin(t * 2.4 + phase)) ** 3 * 0.17;
+      const lunge = size < 1 ? Math.max(0, Math.sin(t * 1.3 + phase)) * 0.02 : Math.max(0, Math.sin(t * 2.4 + phase)) ** 3 * 0.17;
       o.position.set(at[0] + Math.sin(ry) * lunge, at[1] + Math.abs(Math.sin(t * 4.8 + phase)) * 0.025, at[2] + Math.cos(ry) * lunge);
       o.rotation.set(lunge * 0.9, ry, 0, 'YXZ');
-      o.scale.setScalar(1.45);
+      o.scale.setScalar(size);
     },
   };
 }

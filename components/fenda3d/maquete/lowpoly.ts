@@ -5,9 +5,9 @@ import { WINDOW } from './lowpoly/props';
 import { THEMES, WATER } from './lowpoly/themes';
 import type { World } from './lowpoly/themes';
 
-type Kind = 'ilha' | 'cidade' | 'arena' | 'bunker';
+type Kind = 'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker';
 type Size = 'p' | 'm' | 'g';
-type Reality = 'ceu' | 'vazio' | 'planta';
+type Reality = 'ceu' | 'vazio';
 
 const SIZES: Record<Size, { Rw: number; q: number }> = { p: { Rw: 2.95, q: 0.7 }, m: { Rw: 3.4, q: 1 }, g: { Rw: 4.0, q: 1.4 } };
 const TAU = Math.PI * 2;
@@ -78,10 +78,10 @@ function makeSea(rnd: () => number, Rw: number, slab: Mesher) {
   return { geo, move };
 }
 
-function makePools(pools: V[]): THREE.BufferGeometry {
+function makePools(pools: V[], r: number): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [];
   for (const [x, y, z] of pools) {
-    const o = ring(x, y, z, 0.4, 0.4, 12);
+    const o = ring(x, y, z, r, r, 12);
     for (let i = 0; i < 12; i++) {
       const a = o[i], b = o[(i + 1) % 12];
       pos.push(x, y + 0.012, z, ...a, ...b);
@@ -114,18 +114,22 @@ function twoTone(geo: THREE.BufferGeometry): (night: boolean) => void {
 export function build(opts: { kind: Kind; size: Size; seed: number }): {
   group: THREE.Group; radius: number; update(t: number, still: boolean): void; setReality(r: Reality): void; dispose(): void;
 } {
-  const { Rw, q } = SIZES[opts.size];
+  const { q } = SIZES[opts.size];
+  // o mundo e a ilhota têm base própria; os demais seguem o tamanho do pacote
+  const Rw = opts.kind === 'mundo' ? 4.2 : opts.kind === 'ilha' ? 2.45 : SIZES[opts.size].Rw;
+  const shadows = opts.kind === 'ilha' || opts.kind === 'cidade' || opts.kind === 'mundo';
   const rnd = mulberry(opts.seed * 7 + opts.kind.length * 131 + opts.kind.charCodeAt(0));
   const w: World = {
     rnd, Rw, q,
     m: new Mesher(rnd, 0.085), glow: new Mesher(rnd, 0), foam: new Mesher(rnd, 0.035),
-    pools: [], flames: [], smoke: [], flags: [], actors: [],
+    pools: [], flames: [], smoke: [], flags: [], actors: [], inst: [], poolR: 0.4, smokeS: 1,
   };
   THEMES[opts.kind](w);
   const sea = makeSea(rnd, Rw, w.m);
 
   const group = new THREE.Group();
   const scene = new THREE.Group();
+  if (opts.kind === 'mundo') scene.position.y = 0.42; // centra serra e mar no quadro
   scene.rotation.y = -0.7; // no primeiro quadro (grupo em 0.7) a praia fica de frente
   group.add(scene);
 
@@ -137,15 +141,37 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
   const glass = own(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   const surf = own(solid.clone());
   const switches: ((night: boolean) => void)[] = [];
-  const meshes: { mesh: THREE.Mesh; base: THREE.Material }[] = [];
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D = scene): THREE.Mesh => {
     const mesh = new THREE.Mesh(own(geo), mat);
+    if (shadows && mat !== glass) { mesh.castShadow = mat === solid; mesh.receiveShadow = true; }
     parent.add(mesh);
-    meshes.push({ mesh, base: mat });
     return mesh;
   };
 
   add(w.m.geometry(), solid);
+
+  // árvores e gente do mundo: uma malha instanciada por forma
+  const moving: ((t: number) => void)[] = [];
+  const obj = new THREE.Object3D(), tint = new THREE.Color();
+  for (const it of w.inst) {
+    const mesh = new THREE.InstancedMesh(own(it.m.geometry()), solid, it.n);
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    mesh.frustumCulled = false;
+    owned.push(mesh);
+    const place = (t: number) => {
+      for (let i = 0; i < it.n; i++) {
+        it.pose(i, obj, t);
+        obj.updateMatrix();
+        mesh.setMatrixAt(i, obj.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    place(0);
+    if (it.color) for (let i = 0; i < it.n; i++) mesh.setColorAt(i, tint.set(it.color(i)));
+    if (it.moves) moving.push(place);
+    scene.add(mesh);
+  }
   add(sea.geo, water);
   const foam = add(w.foam.geometry(), surf);
   switches.push(twoTone(add(w.glow.geometry(), glass).geometry));
@@ -217,7 +243,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
   const PUFFS = 5;
   if (w.smoke.length) {
     const mat = own(new THREE.MeshLambertMaterial({ color: 0xdfe3ee, flatShading: true }));
-    smoke = new THREE.InstancedMesh(own(new THREE.IcosahedronGeometry(0.09, 0)), mat, w.smoke.length * PUFFS);
+    smoke = new THREE.InstancedMesh(own(new THREE.IcosahedronGeometry(0.09 * w.smokeS, 0)), mat, w.smoke.length * PUFFS);
     smoke.frustumCulled = false;
     owned.push(smoke);
     scene.add(smoke);
@@ -238,7 +264,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
       w.smoke.forEach((p, i) => {
         for (let n = 0; n < PUFFS; n++) {
           const u = (t * 0.16 + n / PUFFS) % 1;
-          dummy.position.set(p[0] + u * 0.3, p[1] + u * 0.7, p[2] - u * 0.12);
+          dummy.position.set(p[0] + u * 0.3 * w.smokeS, p[1] + u * 0.7 * w.smokeS, p[2] - u * 0.12 * w.smokeS);
           dummy.rotation.set(u * 2, n, u);
           dummy.scale.setScalar(Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.85 + 0.12);
           dummy.updateMatrix();
@@ -251,7 +277,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
 
   // luzes da noite
   const poolMat = own(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  const pools = new THREE.Mesh(own(makePools(w.pools)), poolMat);
+  const pools = new THREE.Mesh(own(makePools(w.pools, w.poolR)), poolMat);
   pools.visible = false;
   scene.add(pools);
   let beam: THREE.Mesh | null = null;
@@ -270,8 +296,6 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
     scene.add(beam);
   }
 
-  let blue: THREE.MeshBasicMaterial | null = null;
-  let lines: THREE.LineSegments[] | null = null;
   let night = false;
 
   const update = (t: number, still: boolean) => {
@@ -282,6 +306,7 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
     for (const { holder, a } of actors) a.pose(holder, s);
     if (flagGeo) wave(s);
     burn(s);
+    for (const f of moving) f(s);
     if (beam) beam.rotation.y = s * 0.9 + 0.9;
     if (night) glass.color.setScalar(1.15 + Math.sin(s * 7) * 0.04);
   };
@@ -289,30 +314,18 @@ export function build(opts: { kind: Kind; size: Size; seed: number }): {
 
   return {
     group,
-    radius: Rw * (opts.size === 'p' ? 1.05 : 1.02),
+    radius: opts.kind === 'mundo' ? Rw / 1.19 : opts.kind === 'ilha' ? Rw * 1.05 : Rw * 1.02,
     update,
     setReality(r) {
       night = r === 'vazio';
       for (const flip of switches) flip(night);
       glass.color.setScalar(night ? 1.15 : 1);
       water.color.set(night ? 0x9a98cc : 0xffffff);
+      // à noite o cenário escurece e só janelas e lâmpadas ficam acesas
+      solid.color.set(night ? 0xa09ccc : 0xffffff);
       surf.color.set(night ? 0xc4c4e4 : 0xffffff);
       pools.visible = night;
       if (beam) beam.visible = night;
-      const plan = r === 'planta';
-      if (plan && !blue) {
-        blue = own(new THREE.MeshBasicMaterial({ color: 0x1b4f8c, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
-        const ink = own(new THREE.LineBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.75 }));
-        lines = meshes.filter((x) => x.base !== water && x.mesh.geometry !== flagGeo).map((x) => {
-          const l = new THREE.LineSegments(own(new THREE.EdgesGeometry(x.mesh.geometry, 25)), ink);
-          x.mesh.add(l);
-          return l;
-        });
-      }
-      for (const x of meshes) x.mesh.material = plan ? blue! : x.base;
-      for (const l of lines ?? []) l.visible = plan;
-      if (flames) flames.visible = !plan;
-      if (smoke) smoke.visible = !plan;
     },
     dispose() {
       for (const x of owned) x.dispose();

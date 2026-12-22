@@ -1,9 +1,11 @@
+import type * as THREE from 'three';
 import { Mesher, ground, ring } from './kit';
 import type { Rnd, V } from './kit';
-import { barrel, bush, crag, crate, cubeTree, house, lampPost, lantern, palm, pier, pine, signBoard, stall } from './props';
+import { WINDOW, barrel, bush, crag, crate, cubeTree, house, lampPost, lantern, palm, pier, pine, signBoard, stall } from './props';
 import type { Sink } from './props';
 import { duelist, floating, folk, gull, ship, walker } from './actors';
 import type { Actor } from './actors';
+import { mundo } from './world';
 
 export interface World extends Sink {
   rnd: Rnd;
@@ -14,14 +16,24 @@ export interface World extends Sink {
   smoke: V[];
   flags: { p: V; w: number; h: number; col: number; ry: number }[];
   actors: Actor[];
+  inst: Inst[];
+  poolR: number;
+  smokeS: number;
   beacon?: V;
+}
+
+export interface Inst {
+  m: Mesher;
+  n: number;
+  moves?: boolean;
+  color?(i: number): number;
+  pose(i: number, o: THREE.Object3D, t: number): void;
 }
 
 export const WATER = -1;
 const SAND = -0.8;
 const GRASS = -0.63;
 const TAU = Math.PI * 2;
-const TOPO = 0.06;
 const SANDS = [0xdcc7a5, 0xd3bd9c, 0xe3d0ae];
 const GREENS = [0x63a44f, 0x589748, 0x70b157];
 
@@ -143,133 +155,75 @@ function stacks(w: World): void {
   }
 }
 
-/** Cachoeira em degraus: desce do alto do morro até o mar. */
-function falls(w: World, path: V[], width: number): void {
-  const d = [path[path.length - 1][0] - path[0][0], path[path.length - 1][2] - path[0][2]];
-  const l = Math.hypot(d[0], d[1]) || 1, nx = -d[1] / l, nz = d[0] / l;
-  const side = (p: V, s: number, k: number): V => [p[0] + nx * s * width * k, p[1], p[2] + nz * s * width * k];
-  for (let i = 0; i < path.length - 1; i++) {
-    const a = path[i], b = path[i + 1], ka = 0.8 + i * 0.12, kb = 0.8 + (i + 1) * 0.12;
-    const drop = Math.abs(a[1] - b[1]) > 0.1;
-    [0xa9dcf8, 0xf4fbff, 0x86c9f3, 0xdcf1ff, 0x97d2f5].forEach((c, j) => {
-      const u = -1 + j * 0.4, v = u + 0.4;
-      w.foam.quad(side(a, u, ka), side(a, v, ka), side(b, v, kb), side(b, u, kb), drop ? c : 0x6fb6ee);
-    });
-  }
-  const end = path[path.length - 1];
-  for (let i = 0; i < 6; i++) w.foam.box(end[0] + nx * (i - 2.5) * 0.11, -1.02, end[2] + nz * (i - 2.5) * 0.11 + Math.sin(i * 2.3) * 0.05, 0.13, 0.1 + (i % 3) * 0.035, 0.13, 0xcfe8fc, 0xffffff);
-}
-
 function gulls(w: World, n: number): void {
   for (let i = 0; i < n; i++) w.actors.push(gull(w.rnd, w.Rw * (0.6 + i * 0.08), 1.02 + i * 0.12, 0.34 - i * 0.03, [3.45, 5.75, 4.35][i]));
 }
 
+/** Casa em escala: o mesmo modelo, ampliado ou reduzido junto com janelas e porta. */
+function cottage(w: World, x: number, y: number, z: number, ry: number, k: number, wall: number, roof: number, wide = 0.66, tall = 0.44): void {
+  w.m.at(x, y, z, ry, k, () => w.glow.at(x, y, z, ry, k, () => house(w, 0, 0, 0, 0, wide, tall, 0.52, wall, roof)));
+}
+
+/** Ilhota: uma casa, um píer com bote, poucas árvores e dois moradores. */
 function ilha(w: World): void {
-  const { m, rnd, Rw, q } = w;
-  const R = Rw * 0.67, cz = -Rw * 0.09;
-  const at = (x: number, z: number): XZ => [x * R, cz + z * R];
-  const poly = coast(w, 0, cz, R * 1.13, R, 26);
+  const { m, rnd, Rw } = w;
+  const R = Rw * 0.66, cz = -Rw * 0.1;
+  const poly = coast(w, 0, cz, R * 1.1, R * 0.96, 18, 0.07);
   island(w, poly, 0, cz, SAND, SANDS);
 
-  const grass: V[] = poly.map((p) => {
-    const x = p[0] * 0.87;
-    let z = cz + (p[2] - cz) * 0.87;
-    const limit = cz + R * (0.14 + Math.abs(x / R) * 0.12 + rnd() * 0.1);
-    if (z > limit) z = limit;
-    return [x, 0, z];
-  });
+  const grass: V[] = poly.map((p) => [p[0] * 0.84, 0, Math.min(cz + (p[2] - cz) * 0.84, cz + R * (0.12 + Math.abs(p[0] / R) * 0.2 + rnd() * 0.08))]);
   terrace(w, grass, SAND - 0.02, GRASS, GREENS, 0x3b663a, 0x5c9a48);
 
-  // morro de lajes
-  const [hx, hz] = at(-0.08, -0.37);
-  const summit = ring(hx, 0, hz, R * 0.5, R * 0.37, 12, 0, rnd, 0.1);
-  terrace(w, summit, GRASS, TOPO, [0x559247, 0x4c8741, 0x609c4c]);
-  for (let i = 0; i < 17; i++) {
-    const a = (i / 17) * TAU;
-    const front = Math.sin(a) > 0.2;
-    crag(m, hx + Math.cos(a) * R * 0.5, GRASS - 0.05, hz + Math.sin(a) * R * 0.37, R * inRange(rnd, 0.1, 0.17), i === 13 || i === 14 ? 0.5 : front ? inRange(rnd, 0.5, 0.78) : inRange(rnd, 0.7, 1.08));
+  // a casa, com degraus, caminho e lenha
+  const hx = -R * 0.12, hz = cz - R * 0.3;
+  cottage(w, hx, GRASS, hz, 0.12, 1.55, 0xf0d9a8, 0xc4483c, 0.72, 0.46);
+  w.smoke.push([hx + 0.45, GRASS + 1.32, hz - 0.3]);
+  // janela dos fundos, para a casa ter cara de casa em qualquer ângulo
+  w.m.at(hx, GRASS, hz, 0.12, 1.55, () => w.m.box(0, 0.14, -0.264, 0.22, 0.2, 0.01, 0xf1e6cf));
+  w.glow.at(hx, GRASS, hz, 0.12, 1.55, () => w.glow.box(0, 0.165, -0.272, 0.17, 0.15, 0.01, WINDOW));
+  // águas-furtadas nas duas abas do telhado: de lado ele não vira um retângulo liso
+  for (const sx of [-1, 1]) {
+    w.m.at(hx, GRASS, hz, 0.12, 1.55, () => {
+      w.m.box(sx * 0.25, 0.53, 0.02, 0.15, 0.17, 0.18, 0xf0d9a8);
+      w.m.box(sx * 0.245, 0.7, 0.02, 0.19, 0.035, 0.22, 0x4a3330);
+      w.m.box(sx * 0.329, 0.575, 0.02, 0.01, 0.11, 0.12, 0xf1e6cf);
+    });
+    w.glow.at(hx, GRASS, hz, 0.12, 1.55, () => w.glow.box(sx * 0.336, 0.59, 0.02, 0.01, 0.08, 0.09, WINDOW));
   }
-  const [ux, uz] = at(-0.43, -0.5);
-  for (let i = 0; i < 6; i++) crag(m, ux + Math.cos(i * 1.05) * R * 0.19, GRASS, uz + Math.sin(i * 1.05) * R * 0.15, R * 0.14, inRange(rnd, 0.9, 1.18));
-  crag(m, ux, GRASS, uz, R * 0.27, 1.14, 8);
-  const hut = GRASS + 1.16;
-  house(w, ux, hut, uz, 0.35, 0.66, 0.34, 0.48, 0x8a5f47, 0x4a3a4c);
-  for (let i = 0; i < 5; i++) m.box(ux - 0.3 + i * 0.15, hut, uz + 0.31, 0.025, 0.13, 0.025, 0x5d3a2a);
-  m.box(ux, hut + 0.11, uz + 0.31, 0.64, 0.022, 0.022, 0x7a4f36);
-  steps(w, [hx + R * 0.34, GRASS, hz + R * 0.6], [hx + R * 0.26, TOPO, hz + R * 0.28], R * 0.17, 7);
-  const blocos: [number, number, number, number][] = [[-0.7, -0.3, 0.27, 0.78], [-0.86, -0.12, 0.18, 0.5], [0.42, -0.05, 0.19, 0.62], [0.56, -0.62, 0.26, 0.82], [0.25, 0.08, 0.14, 0.36]];
-  for (const [x, z, r, h] of blocos) { const [a, b] = at(x, z); crag(m, a, GRASS - 0.06, b, R * r, h, 6); }
+  steps(w, [hx - 0.2, SAND, cz + R * 0.36], [hx - 0.2, GRASS + 0.01, cz + R * 0.16], 0.34, 3, 0xc9a878);
+  for (let i = 0; i < 4; i++) m.box(hx - 0.2 + (i % 2) * 0.05, GRASS + 0.012, cz + R * 0.1 - i * 0.14, 0.26, 0.025, 0.11, 0xc9a878, 0xd8ba8c);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3 - i; j++) m.beam([hx + 0.72, GRASS + 0.05 + i * 0.075, hz + 0.02 + j * 0.085 + i * 0.042], [hx + 0.98, GRASS + 0.05 + i * 0.075, hz + 0.02 + j * 0.085 + i * 0.042], 0.052, 0.052, 0x8a5a38, 5);
 
-  // praia
-  const [s1x, s1z] = at(-0.34, 0.43), [s2x, s2z] = at(0.36, 0.5);
-  stall(w, s1x, SAND + 0.02, s1z, 0.25, 0x2f9e62, 0xf6f2e6, 1.12);
-  stall(w, s2x, SAND + 0.02, s2z, -0.35, 0x2f6fd6, 0xf6f2e6, 1.12);
-  for (let i = 0; i < 3; i++) {
-    const [x, z] = at(-0.08 + i * 0.13, i === 1 ? 0.39 : 0.45);
-    signBoard(m, x, SAND + 0.015, z, (1 - i) * 0.4, 0.92, i);
-  }
-  const [fx, fz] = at(0.71, 0.36);
+  // árvores: dois coqueiros, três pinheiros
+  palm(m, R * 0.7, GRASS - 0.02, cz - R * 0.04, 1.45, 0.3);
+  palm(m, -R * 0.82, SAND, cz + R * 0.22, 1.25, 2.9);
+  pineAt(w, -R * 0.68, GRASS, cz - R * 0.34, 1.35);
+  pineAt(w, -R * 0.42, GRASS, cz - R * 0.68, 1.05);
+  pineAt(w, R * 0.46, GRASS, cz - R * 0.62, 1.5);
+  for (const [x, z, r] of [[-0.55, -0.02, 0.15], [0.45, -0.3, 0.13], [0.62, 0.14, 0.11], [-0.2, -0.76, 0.14], [0.14, -0.72, 0.11], [-0.78, -0.1, 0.12], [0.24, 0.1, 0.09]] as const) bush(m, x * R, GRASS, cz + z * R, r);
+  crag(m, R * 0.8, -1.04, cz - R * 0.5, 0.3, 0.52, 7);
+  crag(m, R * 0.98, -1.04, cz - R * 0.3, 0.18, 0.3, 6);
+  crag(m, -R * 0.94, -1.04, cz - R * 0.36, 0.24, 0.36, 6);
+  crag(m, R * 0.62, SAND - 0.02, cz + R * 0.6, 0.12, 0.13, 5);
+  for (let i = 0; i < 16; i++) crag(m, inRange(rnd, -0.8, 0.8) * R, SAND - 0.01, cz + inRange(rnd, 0.4, 0.82) * R, inRange(rnd, 0.015, 0.035), 0.03, 5);
+
+  // fogueira na areia e o morador ao lado
+  const fx = R * 0.38, fz = cz + R * 0.5;
   campfire(w, fx, SAND + 0.02, fz);
-  const [bx, bz] = at(-0.68, 0.4);
-  barrel(m, bx, SAND, bz, 1.1); barrel(m, bx + 0.17, SAND, bz + 0.07); crate(m, bx + 0.05, SAND, bz + 0.22, 0.17);
-  for (let i = 0; i < 26 * q; i++) {
-    const [x, z] = at(inRange(rnd, -0.8, 0.8), inRange(rnd, 0.3, 0.85));
-    if (inside(poly, x, z, 0.93)) crag(m, x, SAND - 0.01, z, inRange(rnd, 0.015, 0.04), 0.035, 5);
-  }
+  w.actors.push(duelist(folk(rnd, 0xe05a3c, 0xe8c766), [fx + 0.4, SAND + 0.01, fz - 0.08], -1.35, 0, 0.82));
+  barrel(m, -R * 0.62, SAND, cz + R * 0.5, 1.25); crate(m, -R * 0.48, SAND, cz + R * 0.56, 0.17);
 
-  // vegetação
-  const spots = new Spots(rnd);
-  spots.take(ux, uz, R * 0.33);
-  for (let i = 0; i < 6; i++) spots.take(R * 0.04, hz - R * 0.16 - i * R * 0.16, 0.14);
-  spots.take(hx + R * 0.3, hz + R * 0.44, R * 0.13);
-  for (const [x, z, r] of blocos) { const [a, b] = at(x, z); spots.take(a, b, R * r * 0.7); }
-  const ct: [number, number, number, number][] = [[0.62, -0.28, GRASS, 0.62], [0.14, -0.46, TOPO, 0.58], [0.76, 0.02, GRASS, 0.4], [-0.73, -0.06, GRASS, 0.44]];
-  for (const [x, z, y, s] of ct) {
-    const [px, pz] = at(x, z);
-    spots.take(px, pz, s * 0.58);
-    shade(w, px + 0.1, y, pz, s * 0.55, y === GRASS ? 0x437f3c : 0x3d7238);
-    cubeTree(m, px, y, pz, s);
-  }
-  const palms: XZ[] = [[-0.9, 0.2], [-0.62, 0.17], [0.9, 0.18], [0.57, 0.2], [0.72, -0.62], [-0.42, -0.7]];
-  palms.forEach(([x, z], i) => {
-    const [px, pz] = at(x, z);
-    spots.take(px, pz, 0.16);
-    palm(m, px, inside(grass, px, pz) ? GRASS : SAND, pz, inRange(rnd, 1.0, 1.32) * (i === 5 ? 1.15 : 1), Math.atan2(pz - cz, px) + (rnd() - 0.5) * 0.7);
-  });
-  const box: [number, number, number, number] = [-R, R, cz - R, cz + R * 0.3];
-  for (const [x, z, h] of [[-0.55, 0.04, 1.05], [-0.8, -0.3, 1.2], [0.4, 0.14, 0.82], [-0.66, -0.62, 1.3], [0.36, -0.78, 1.25], [-0.26, -0.8, 1.1]] as const) {
-    const [px, pz] = at(x, z);
-    spots.take(px, pz, 0.14);
-    pineAt(w, px, GRASS, pz, h);
-  }
-  spots.scatter(Math.round(8 * q), 0.19, box, (x, z) => inside(summit, x, z, 0.86), (x, z) => pineAt(w, x, TOPO, z, inRange(rnd, 0.85, 1.38)));
-  spots.scatter(Math.round(17 * q), 0.19, box, (x, z) => inside(grass, x, z, 0.92) && !inside(summit, x, z, 1.28), (x, z) => pineAt(w, x, GRASS, z, inRange(rnd, 0.68, 1.2)));
-  for (let i = 0; i < grass.length; i++) {
-    const a = grass[i], b = grass[(i + 1) % grass.length];
-    const n = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.2);
-    for (let j = 0; j < n; j++) {
-      const x = a[0] + ((b[0] - a[0]) * j) / n, z = a[2] + ((b[2] - a[2]) * j) / n;
-      if (z > cz && rnd() < 0.75) bush(m, x, SAND, z, inRange(rnd, 0.09, 0.15));
-    }
-  }
-  spots.scatter(Math.round(22 * q), 0.08, box, (x, z) => inside(grass, x, z, 0.96) && !inside(summit, x, z, 1.15), (x, z) => bush(m, x, GRASS, z, inRange(rnd, 0.06, 0.12)));
-  shore(w, poly, (x, z) => (z > cz + R * 0.45 && Math.abs(x) < R * 0.82) || (z < cz - R * 0.6 && Math.abs(x - R * 0.04) < 0.34), 0.82, (z) => (z < cz ? 0.36 : 0.02));
-
-  // cachoeira nos fundos
-  const fx0 = hx + R * 0.12;
-  falls(w, [[fx0, TOPO + 0.04, hz - R * 0.16], [fx0, TOPO + 0.02, hz - R * 0.53], [fx0, -0.56, hz - R * 0.6], [fx0, -0.57, cz - R * 1.04], [fx0, -0.99, cz - R * 1.13]], 0.21);
-  stacks(w);
-
-  // píer, navio e gente
-  const deckY = SAND + 0.02;
-  const zEdge = cz + R * 0.99;
-  pier(w, [[-R * 0.66, zEdge], [R * 0.14, zEdge + 0.02]], 0.36, deckY, WATER, w.foam, 3);
-  pier(w, [[-R * 0.34, zEdge + 0.18], [-R * 0.46, Rw * 0.91]], 0.3, deckY, WATER, w.foam, 2);
-  for (const [x, z] of [[-R * 0.55, zEdge], [R * 0.05, zEdge + 0.02]] as XZ[]) barrel(m, x, deckY, z, 0.8);
-  w.actors.push(floating(ship(rnd, 0xf1e6cc, 0xd8503f, true), Rw * 0.36, Rw * 0.7, 0.3, 1.02, 0));
-  w.actors.push(walker(folk(rnd, 0x2f74c8, 0xf3f0e6), [-R * 0.56, deckY, zEdge], [R * 0.02, deckY, zEdge], 0.45, 0.8));
-  w.actors.push(walker(folk(rnd, 0xe05a3c, 0xe8c766, 'pack'), [R * 0.02, SAND + 0.02, cz + R * 0.66], [R * 0.6, SAND + 0.02, cz + R * 0.56], 0.33, 2.2));
-  gulls(w, 3);
+  // píer com pescador e bote amarrado
+  const deckY = SAND + 0.04;
+  const zE = cz + R * 0.82, zEnd = Rw * 0.86;
+  pier(w, [[-R * 0.18, zE], [-R * 0.18, zEnd]], 0.46, deckY, WATER, w.foam, 1);
+  const fisher = folk(rnd, 0x2f74c8, 0xf3f0e6);
+  fisher.beam([0.09, 0.17, 0.02], [0.14, 0.5, 0.5], 0.01, 0.007, 0x6b432c);
+  fisher.beam([0.14, 0.5, 0.5], [0.15, -0.14, 0.62], 0.003, 0.003, 0xe8edf5);
+  w.actors.push(duelist(fisher, [-R * 0.18, deckY, zEnd - 0.18], 0.1, 0, 0.82));
+  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, false), 0.55, zE + 0.66, 0.08, 0.76, 2));
+  m.beam([-0.08, deckY, zE + 0.62], [0.09, -0.85, zE + 0.66], 0.008, 0.008, 0xd9c794);
+  w.actors.push(gull(rnd, Rw * 0.62, 1.0, 0.34, 3.6), gull(rnd, Rw * 0.74, 0.75, 0.28, 5.6));
 }
 
 function lighthouse(w: World, x: number, y: number, z: number): void {
@@ -298,78 +252,106 @@ function fountain(w: World, x: number, y: number, z: number): void {
   w.foam.cyl(x, y + 0.4, z, 0.045, 0, 0.15, 6, 0xe6f6ff);
 }
 
+/** Capela com torre e relógio: o ponto de chegada da rua principal. */
+function chapel(w: World, x: number, y: number, z: number): void {
+  const m = w.m;
+  cottage(w, x + 0.12, y, z - 0.1, 0, 0.9, 0xf4ede0, 0x4b66ad, 0.62, 0.46);
+  m.box(x - 0.3, y, z + 0.06, 0.34, 0.92, 0.34, 0xe9e0d0, 0xe9e0d0, 0xc9bfae);
+  m.box(x - 0.3, y + 0.92, z + 0.06, 0.4, 0.05, 0.4, 0x8a93a8);
+  m.cyl(x - 0.3, y + 0.97, z + 0.06, 0.27, 0, 0.45, 4, 0x4b66ad);
+  m.box(x - 0.3, y + 1.4, z + 0.06, 0.025, 0.16, 0.025, 0xf2bd32);
+  m.box(x - 0.3, y + 1.49, z + 0.06, 0.1, 0.025, 0.025, 0xf2bd32);
+  m.box(x - 0.3, y, z + 0.235, 0.14, 0.23, 0.015, 0x5a3626);
+  w.glow.box(x - 0.3, y + 0.62, z + 0.238, 0.13, 0.13, 0.012, 0xffe9a8);
+  m.box(x - 0.3, y + 0.665, z + 0.246, 0.014, 0.055, 0.008, 0x2c2f3b);
+}
+
+/** Vila costeira: ruas em cruz, praça com fonte, casas, capela, mercado, porto e farol na ponta. */
 function cidade(w: World): void {
-  const { m, rnd, Rw, q } = w;
-  const R = Rw * 0.69, cz = -Rw * 0.07;
+  const { m, rnd, Rw } = w;
+  const R = Rw * 0.72, cz = -Rw * 0.05;
   const at = (x: number, z: number): XZ => [x * R, cz + z * R];
-  const poly = coast(w, 0, cz, R * 1.12, R, 22, 0.06);
-  island(w, poly, 0, cz, SAND, [0xc7b7a4, 0xbcad9d, 0xd2c2ac]);
-  const PAVE = SAND + 0.02;
-  const [px, pz] = at(0, 0.22);
-  ground(m, ring(px, 0, pz, R * 0.46, R * 0.36, 12), PAVE, [0xa9a3a8, 0xbab3b4, 0x9d98a2, 0xc7bfbc], 0.012, 4);
+  const poly = coast(w, 0, cz, R * 1.12, R, 24, 0.05);
+  island(w, poly, 0, cz, SAND, [0x8fae5c, 0x86a555, 0x99b866]);
 
-  const back: V[] = poly.map((p) => {
-    const x = p[0] * 0.9;
-    let z = cz + (p[2] - cz) * 0.9;
-    if (z > cz - R * 0.2) z = cz - R * (0.2 - rnd() * 0.07);
-    return [x, 0, z];
-  });
-  terrace(w, back, SAND - 0.02, -0.3, GREENS);
-  for (const p of back) if (p[2] < cz - R * 0.3) crag(m, p[0], -0.9, p[2], inRange(rnd, 0.16, 0.27), inRange(rnd, 0.55, 0.9));
-  steps(w, [0, SAND, cz + R * 0.1], [0, -0.3, cz - R * 0.19], R * 0.24, 7);
-  for (const x of [-0.62, -0.43, -0.25, 0.25, 0.43, 0.62]) { const [a, b] = at(x, -0.19); crag(m, a, SAND, b, 0.15, inRange(rnd, 0.4, 0.56)); }
+  const PAVE = SAND + 0.035, UPPER = -0.46;
+  const paving = [0xc9bfae, 0xbfb5a6, 0xd4cab8];
+  const street = (x: number, y: number, z: number, wx: number, wz: number) => {
+    m.box(x, y - 0.04, z, wx, 0.04, wz, 0xa79e93, 0xcdc3b2);
+    const long = wx > wz, n = Math.floor((long ? wx : wz) / 0.17);
+    for (let i = 0; i < n; i++) {
+      const u = -((long ? wx : wz) / 2) + (i + 0.5) * ((long ? wx : wz) / n);
+      for (const s of [-0.24, 0.24]) m.box(x + (long ? u : s * wx), y + 0.001, z + (long ? s * wz : u), long ? 0.13 : wx * 0.36, 0.003, long ? wz * 0.36 : 0.13, paving[Math.floor(rnd() * 3)]);
+    }
+  };
+  const [, sz] = at(0, 0.2);
+  // praça, rua principal (cais → praça → escada → capela) e rua transversal
+  ground(m, ring(0, 0, sz, R * 0.34, R * 0.28, 14), PAVE + 0.004, [0xb9b0b0, 0xc7bfbc, 0xaaa3a8], 0.006, 4);
+  street(0, PAVE, (sz + cz + R * 0.99) / 2, 0.34, cz + R * 0.99 - sz);
+  street(0, PAVE, (sz + cz - R * 0.14) / 2, 0.34, sz - (cz - R * 0.14));
+  street(0, PAVE + 0.002, sz, R * 1.84, 0.3);
 
-  const up: [number, number, number, number, number, number][] = [[-0.34, -0.45, 0.25, 0xf0d9a8, 0xd0603c, 1.05], [0.17, -0.55, -0.05, 0xf4ede0, 0x2f8f8c, 1.15], [0.58, -0.37, -0.35, 0xe8a98a, 0x4b66ad, 0.95]];
-  for (const [x, z, ry, wall, roof, k] of up) { const [a, b] = at(x, z); house(w, a, -0.3, b, ry, 0.66 * k, 0.46 * k, 0.52 * k, wall, roof); }
-  const low: [number, number, number, number, number, number][] = [[-0.7, 0.1, 0.62, 0xbfd8cf, 0xd99a35, 1], [0.71, 0.12, -0.7, 0xf1c9a0, 0xc4483c, 1], [-0.6, 0.52, 0.35, 0xf4ede0, 0x4b66ad, 0.85]];
-  for (const [x, z, ry, wall, roof, k] of low) { const [a, b] = at(x, z); house(w, a, SAND, b, ry, 0.62 * k, 0.42 * k, 0.48 * k, wall, roof); }
+  // platô de cima com a capela
+  const back: V[] = poly.map((p) => [p[0] * 0.9, 0, Math.min(cz + (p[2] - cz) * 0.9, cz - R * (0.34 - rnd() * 0.04))]);
+  terrace(w, back, SAND - 0.02, UPPER, GREENS);
+  steps(w, [0, PAVE - 0.01, cz - R * 0.12], [0, UPPER, cz - R * 0.36], 0.36, 6);
+  street(0, UPPER + 0.02, cz - R * 0.45, 0.34, R * 0.18);
+  street(0, UPPER + 0.022, cz - R * 0.5, R * 1.3, 0.22);
+  for (const x of [-0.66, -0.48, -0.31, 0.31, 0.48, 0.66]) { const [a, b] = at(x, -0.34); crag(m, a, SAND, b, 0.13, inRange(rnd, 0.3, 0.42)); }
+  chapel(w, 0.06, UPPER, cz - R * 0.66);
 
-  const [lx, lz] = at(-0.68, -0.4);
-  crag(m, lx, -0.6, lz, 0.4, 0.66, 9);
-  lighthouse(w, lx, 0.06, lz);
+  type H = [number, number, number, number, number, number];
+  const K = 0.78;
+  const up: H[] = [[-0.58, -0.62, 0.05, 0xf0d9a8, 0xd0603c, K], [-0.33, -0.66, 0, 0xe8a98a, 0x6d5a8c, K * 0.95], [0.38, -0.66, 0, 0xbfd8cf, 0x2f8f8c, K], [0.63, -0.58, -0.15, 0xf4ede0, 0xc4483c, K]];
+  for (const [x, z, ry, wall, roof, k] of up) { const [a, b] = at(x, z); cottage(w, a, UPPER, b, ry, k, wall, roof); }
+  // casas de frente para a rua transversal (lado de trás) e para a praça (lados)
+  const low: H[] = [
+    [-0.73, 0.01, 0, 0xbfd8cf, 0xd99a35, K], [-0.45, -0.04, 0, 0xf4ede0, 0x4b66ad, K * 1.05], [0.45, -0.04, 0, 0xf1c9a0, 0xc4483c, K * 1.05], [0.73, 0.01, 0, 0xe8a98a, 0x2f8f8c, K],
+    [-0.74, 0.43, Math.PI, 0xf1c9a0, 0x4b66ad, K * 0.9], [-0.47, 0.52, Math.PI / 2, 0xf4ede0, 0xd0603c, K], [0.47, 0.52, -Math.PI / 2, 0xf0d9a8, 0x6d5a8c, K], [0.74, 0.41, Math.PI, 0xbfd8cf, 0xd99a35, K * 0.9],
+  ];
+  for (const [x, z, ry, wall, roof, k] of low) { const [a, b] = at(x, z); cottage(w, a, SAND, b, ry, k, wall, roof); }
 
-  fountain(w, px, PAVE, pz - 0.02);
-  stall(w, ...xyz(at(0.42, 0.45), PAVE), -0.55, 0xd8503f);
-  stall(w, ...xyz(at(-0.24, 0.57), PAVE), 0.3, 0x2f6fd6);
-  stall(w, ...xyz(at(0.45, 0.04), PAVE), -0.9, 0x2f9e62, 0xf6f2e6, 0.9);
-  signBoard(m, ...xyz(at(0.16, 0.62), PAVE), -0.2, 0.9, 1);
-  for (const [x, z, d] of [[-0.42, 0.17, 0], [0.24, 0.0, 3.1], [-0.3, -0.02, 0.2], [0.68, 0.42, 2.6]] as const) {
-    const [a, b] = at(x, z);
-    lampPost(w, a, PAVE, b, d);
-  }
-  barrel(m, ...xyz(at(0.66, 0.3), PAVE), 1); barrel(m, ...xyz(at(0.6, 0.34), PAVE), 0.85); crate(m, ...xyz(at(-0.42, 0.66), PAVE), 0.17);
+  fountain(w, 0, PAVE, sz);
+  stall(w, ...xyz(at(-0.2, 0.43), PAVE), 0.5, 0x2f6fd6, 0xf6f2e6, 0.72);
+  stall(w, ...xyz(at(0.2, 0.43), PAVE), -0.5, 0xd8503f, 0xf6f2e6, 0.72);
+  stall(w, ...xyz(at(-0.28, 0.08), PAVE), 0.55, 0x2f9e62, 0xf6f2e6, 0.72);
+  stall(w, ...xyz(at(0.28, 0.08), PAVE), -0.55, 0xe8a23a, 0xf6f2e6, 0.72);
+  signBoard(m, ...xyz(at(0.13, 0.66), PAVE), -0.2, 0.62, 1);
+  for (const [x, z, d] of [[-0.13, 0.64, 0], [0.13, -0.1, 3.14], [-0.6, 0.27, 0], [0.6, 0.27, 3.14]] as const) { const [a, b] = at(x, z); lampPost(w, a, PAVE, b, d); }
+  barrel(m, ...xyz(at(0.33, 0.66), SAND), 0.8); barrel(m, ...xyz(at(0.28, 0.7), SAND), 0.7); crate(m, ...xyz(at(-0.3, 0.7), SAND), 0.12);
 
-  for (const [x, z] of [[-0.12, 0.3], [0.2, 0.4], [-0.45, 0.34], [0.54, 0.26]] as XZ[]) {
-    const [a, b] = at(x, z);
-    m.box(a, PAVE, b, 0.22, 0.045, 0.07, 0x8a5a38, 0xc08a5c);
-    crate(m, a + 0.18, PAVE, b + 0.05, 0.08, 0xc99a5e);
-    bush(m, a - 0.19, PAVE, b, 0.07);
-  }
-  w.actors.push(walker(folk(rnd, 0x3f9e6a, 0xe8c766), [px - R * 0.3, PAVE, pz - 0.3], [px - R * 0.1, PAVE, pz + 0.12], 0.5, 1.4));
+  // farol numa ponta de pedra, à beira-mar
+  const [lx, lz] = [-Rw * 0.74, cz - Rw * 0.36];
+  for (const [dx, dz, r, h] of [[0, 0, 0.42, 0.62], [0.34, 0.1, 0.27, 0.4], [-0.2, -0.24, 0.2, 0.34], [0.1, 0.36, 0.18, 0.28]] as const) crag(m, lx + dx, -1.08, lz + dz, r, h, 8);
+  lighthouse(w, lx, -0.46, lz);
+  w.foam.fan(ring(lx, -0.965, lz, 0.6, 0.6, 12, 0, rnd, 0.15), [lx, -0.955, lz], 0xbfe0fb, 0xf6fbff);
 
   const spots = new Spots(rnd);
-  for (const [x, z] of [...up, ...low]) { const [a, b] = at(x, z); spots.take(a, b, 0.4); }
-  spots.take(lx, lz, 0.4);
-  spots.take(0, cz - R * 0.25, 0.3);
-  const [c1x, c1z] = at(0.86, -0.12), [c2x, c2z] = at(-0.11, -0.8);
-  cubeTree(m, c1x, SAND, c1z, 0.45); cubeTree(m, c2x, -0.3, c2z, 0.55);
-  spots.take(c1x, c1z, 0.3); spots.take(c2x, c2z, 0.3);
-  spots.scatter(Math.round(18 * q), 0.16, [-R, R, cz - R, cz - R * 0.25], (x, z) => inside(back, x, z, 0.93), (x, z) => pineAt(w, x, -0.31, z, inRange(rnd, 0.6, 1.05)));
-  for (const [x, z] of [[-0.87, 0.34], [0.88, 0.36], [0.69, 0.57]] as XZ[]) { const [a, b] = at(x, z); palm(m, a, SAND, b, inRange(rnd, 0.95, 1.2), Math.atan2(b - cz, a)); }
-  for (let i = 0; i < 20 * q; i++) {
-    const [x, z] = at(inRange(rnd, -0.9, 0.9), inRange(rnd, -0.15, 0.3));
-    if (Math.abs(x) > R * 0.5 && inside(poly, x, z, 0.93)) bush(m, x, SAND, z, inRange(rnd, 0.07, 0.13));
-  }
-  shore(w, poly, (_x, z) => z > cz + R * 0.55, 0.7, (z) => (z < cz ? 0.35 : 0));
-  stacks(w);
+  for (const [x, z] of [...up, ...low]) { const [a, b] = at(x, z); spots.take(a, b, 0.33); }
+  spots.take(0.06, cz - R * 0.66, 0.52);
+  spots.take(lx, lz, 0.6);
+  for (let i = 0; i < 9; i++) spots.take(-R * 0.66 + i * R * 0.165, cz - R * 0.5, 0.12);
+  spots.scatter(22, 0.12, [-R, R, cz - R, cz - R * 0.42], (x, z) => inside(back, x, z, 0.93), (x, z) => pineAt(w, x, UPPER - 0.01, z, inRange(rnd, 0.5, 0.85)));
+  for (const [x, z, s] of [[-0.9, 0.16, 0.34], [0.93, 0.15, 0.38]] as const) { const [a, b] = at(x, z); cubeTree(m, a, SAND, b, s); }
+  for (const [x, z] of [[-0.93, 0.38], [0.9, 0.4], [0.62, 0.68], [-0.62, 0.68]] as XZ[]) { const [a, b] = at(x, z); palm(m, a, SAND, b, inRange(rnd, 0.8, 1.0), Math.atan2(b - cz, a)); }
+  for (const [x, z] of [[-0.6, 0.02], [0.6, 0.02], [-0.3, -0.2], [0.3, -0.2], [-0.6, 0.45], [0.6, 0.45], [-0.3, 0.64], [0.44, 0.72], [-0.87, -0.14], [0.87, -0.14], [0.66, -0.22], [-0.66, -0.22]] as XZ[]) { const [a, b] = at(x, z); bush(m, a, SAND, b, inRange(rnd, 0.06, 0.1)); }
+  shore(w, poly, (x, z) => z > cz + R * 0.6 || (x < -R * 0.6 && z < cz - R * 0.3), 0.6, (z) => (z < cz ? 0.2 : 0));
 
-  const deckY = SAND + 0.02, zE = cz + R * 0.96;
-  pier(w, [[R * 0.04, zE - 0.06], [R * 0.04, Rw * 0.91]], 0.4, deckY, WATER, w.foam, 1);
-  pier(w, [[-R * 0.68, cz + R * 0.73], [-R * 0.86, cz + R * 1.1]], 0.28, deckY, WATER, w.foam, 1);
-  w.actors.push(floating(ship(rnd, 0xf4ede0, 0x2f8f8c, true), Rw * 0.43, Rw * 0.65, 0.55, 0.9, 1));
-  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, false), -Rw * 0.33, Rw * 0.71, 2.5, 0.85, 3));
-  w.actors.push(walker(folk(rnd, 0x7a4fc0, 0x3a3f52), [-R * 0.32, PAVE, pz + 0.35], [R * 0.24, PAVE, pz + 0.42], 0.4, 0.7));
-  w.actors.push(walker(folk(rnd, 0xe8a23a, 0x8a4a35, 'pack'), [R * 0.04, deckY, zE + 0.1], [R * 0.04, deckY, Rw * 0.84], 0.36, 0.7));
+  // porto: cais da rua principal e um píer lateral
+  const deckY = PAVE, zE = cz + R * 0.96;
+  pier(w, [[0, zE], [0, Rw * 0.91]], 0.36, deckY, WATER, w.foam, 1);
+  pier(w, [[-R * 0.62, cz + R * 0.76], [-R * 0.76, Rw * 0.82]], 0.26, deckY, WATER, w.foam, 1);
+  w.actors.push(floating(ship(rnd, 0xf4ede0, 0x2f8f8c, true), Rw * 0.4, Rw * 0.74, 0.35, 0.8, 1));
+  w.actors.push(floating(ship(rnd, 0xf4ede0, 0xd8503f, false), -Rw * 0.3, Rw * 0.82, 0.2, 0.7, 3));
+
+  // moradores: a porta tem uns 0,21 de altura
+  const P = 0.45;
+  w.actors.push(walker(folk(rnd, 0x7a4fc0, 0x3a3f52), [-R * 0.7, PAVE, sz + 0.05], [-R * 0.18, PAVE, sz + 0.05], 0.4, 0.7, P));
+  w.actors.push(walker(folk(rnd, 0x3f9e6a, 0xe8c766), [R * 0.72, PAVE, sz - 0.05], [R * 0.2, PAVE, sz - 0.05], 0.36, 2.1, P));
+  w.actors.push(walker(folk(rnd, 0xe8a23a, 0x8a4a35, 'pack'), [0.04, deckY, zE + 0.3], [0.04, deckY, sz + 0.45], 0.3, 0.9, P));
+  w.actors.push(walker(folk(rnd, 0x2f74c8, 0xf3f0e6), [-0.05, PAVE, sz - 0.35], [-0.05, PAVE, cz - R * 0.1], 0.5, 1.4, P));
+  w.actors.push(walker(folk(rnd, 0xd8503f, 0x6a432f), [-R * 0.45, UPPER + 0.02, cz - R * 0.49], [R * 0.45, UPPER + 0.02, cz - R * 0.49], 0.25, 0, P));
+  w.actors.push(walker(folk(rnd, 0xf0c03a, 0x4a4f62), [-R * 0.22, PAVE, sz + 0.34], [R * 0.2, PAVE, sz + 0.3], 0.45, 3.2, P));
   gulls(w, 3);
 }
 
@@ -622,4 +604,4 @@ function bunker(w: World): void {
   gulls(w, 3);
 }
 
-export const THEMES: Record<'ilha' | 'cidade' | 'arena' | 'bunker', (w: World) => void> = { ilha, cidade, arena, bunker };
+export const THEMES: Record<'ilha' | 'cidade' | 'mundo' | 'arena' | 'bunker', (w: World) => void> = { ilha, cidade, mundo, arena, bunker };

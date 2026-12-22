@@ -25,7 +25,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
     const start = async () => {
       const [{ createViewer, restWhenIdle }, { buildMaquette }] = await Promise.all([import("./engine"), import("./maquete")]);
       if (gone) return;
-      const viewer = createViewer(element, 26);
+      const viewer = createViewer(element, 26, { shadows: true });
       if (!viewer) {
         setState("fallback");
         onFallback?.();
@@ -47,6 +47,7 @@ export default function Maquette3D({ language, kind, size, seed, style, label, c
         model = buildMaquette(k, n, s, st);
         model.setReality?.(reality);
         viewer.scene.add(model.group);
+        viewer.shade(model.radius);
         viewer.invalidate();
       };
       viewer.onFrame((time, still) => {

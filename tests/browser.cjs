@@ -180,10 +180,14 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  {const systems=p.locator('.price',{has:p.getByRole('heading',{name:'Sistemas',exact:true})});assert.equal(await p.locator('.price').count(),4);assert.equal(await p.getByRole('button',{name:'Ver maquete'}).count(),3);assert.equal(await systems.getByRole('button',{name:'Ver maquete'}).count(),0,'Sistemas tem maquete');
  await p.getByRole('button',{name:'Ver maquete'}).nth(1).click();const label=await p.locator('.maquette canvas').getAttribute('aria-label');await systems.getByLabel('Adicionar ao pedido').check();
  assert.match(label,/Mapas médios/);assert.equal(await p.locator('.maquette canvas').getAttribute('aria-label'),label);assert.equal(await p.locator('.price.chosen').count(),3);}
+ // sombras reais só na maquete, com a câmera de sombra acompanhando o raio de cada cena
+ {const extent=async i=>{await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();await p.waitForTimeout(700);return Number(await p.locator('.maquette canvas').evaluate(e=>e.dataset.shadows||0))};
+ const small=await extent(0),big=await extent(2);assert.ok(small>0&&big>0,'maquete sem sombras');assert.ok(big>small,`câmera de sombra não acompanha o raio (${small} e ${big})`);
+ assert.equal(await p.locator('.character3d canvas').evaluate(e=>e.dataset.shadows||''),'');}
  await c.close();console.log('PASS services page: separate, no personal data, package builder, discord, review form');}
 
  // maquetes: cada pacote e cada estilo monta, de dia e de noite, sem erro
- for(const hour of [12,22]){const c=await browser.newContext({locale:'pt-BR',hour,still:true});const p=await c.newPage();const bad=[];p.on('pageerror',e=>bad.push(e.message));p.on('console',m=>{if(m.type()==='error')bad.push(m.text())});
+ for(const hour of [12,22]){const c=await browser.newContext({locale:'pt-BR',hour,still:true});const p=await c.newPage();const bad=[];p.on('pageerror',e=>bad.push(e.message));p.on('console',m=>{if(m.type()==='error'||/THREE\./.test(m.text()))bad.push(m.text())});
  await p.goto(base+'/servicos');await hydrated(p);await p.locator('.maquette').scrollIntoViewIfNeeded();await p.locator('.maquette[data-state="ready"]').waitFor({timeout:20000});
  const seen=new Set();let total=0;for(let i=0;i<await p.getByRole('button',{name:'Ver maquete'}).count();i++){await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();
   const styles=p.locator('.builder-styles button');for(let j=0;j<Math.max(1,await styles.count());j++){if(await styles.count())await styles.nth(j).click();await p.waitForTimeout(500);

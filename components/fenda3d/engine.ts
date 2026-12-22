@@ -15,6 +15,8 @@ export type Viewer = {
   flush(): void;
   /** Tamanho em px e nitidez, para quem abriu com `sized`. Limpa o canvas: chame de dentro do quadro. */
   resize(size: number, density: number): void;
+  /** Põe o sol e a câmera de sombra no tamanho da cena, para quem abriu com `shadows`. */
+  shade(radius: number): void;
   onFrame(run: (t: number, still: boolean) => void): void;
   onReality(run: (reality: Reality) => void): void;
   /** Avisa quando o aparelho tira o WebGL da página (true) e quando devolve (false). */
@@ -27,6 +29,8 @@ export type ViewerOptions = {
   fps?: number;
   /** O tamanho vem de `resize`, e não da página. */
   sized?: boolean;
+  /** Sombras reais: só quem tem cena para recebê-las paga por elas. */
+  shadows?: boolean;
   /** A cada 60 quadros da tela, o intervalo médio entre eles em ms. */
   onPace?(average: number): void;
 };
@@ -42,7 +46,7 @@ export function restWhenIdle(viewer: Viewer) {
 }
 
 /** Um canvas transparente com luzes por realidade, que só trabalha enquanto está à vista. */
-export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized = false, onPace }: ViewerOptions = {}): Viewer | null {
+export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized = false, shadows = false, onPace }: ViewerOptions = {}): Viewer | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -57,6 +61,14 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
   const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
   sun.position.set(4, 7, 5);
   scene.add(sky, sun);
+  if (shadows) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.025;
+  }
 
   const frames: ((t: number, still: boolean) => void)[] = [];
   const realities: ((reality: Reality) => void)[] = [];
@@ -168,6 +180,18 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
       renderer.setSize(size, size, false);
       drawn = false;
     },
+    shade(radius) {
+      if (!shadows) return;
+      sun.position.set(4, 7, 5).normalize().multiplyScalar(radius * 3);
+      const view = sun.shadow.camera, edge = radius * 1.15;
+      view.left = view.bottom = -edge;
+      view.right = view.top = edge;
+      view.near = 0.1;
+      view.far = radius * 7;
+      view.updateProjectionMatrix();
+      canvas.dataset.shadows = edge.toFixed(2);
+      schedule();
+    },
     onFrame(run) {
       frames.push(run);
       schedule();
@@ -190,6 +214,7 @@ export function createViewer(canvas: HTMLCanvasElement, fov = 30, { fps, sized =
       marks.disconnect();
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("fenda:reality", relight);
+      sun.shadow.dispose();
       renderer.dispose();
     },
   };
