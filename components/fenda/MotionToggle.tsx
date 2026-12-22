@@ -10,7 +10,10 @@ export default function MotionToggle({ language, saved }: { language: Language; 
 
   useEffect(() => {
     const current = initialMotion(saved, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    document.documentElement.dataset.motion = current;
+    const html = document.documentElement;
+    // "on" só quando a pessoa escolheu: sem isso, o ajuste do sistema continua valendo com a página aberta.
+    if (saved === "on" || current === "off") html.dataset.motion = current;
+    else delete html.dataset.motion;
     setMotion(current);
   }, [saved]);
 

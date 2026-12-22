@@ -187,7 +187,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .imageDialog img { display: block; max-width: 100%; max-height: 72vh; margin: 10px auto; }
 .dialogClose { min-height: 36px; padding: 0 16px; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; }
 .mediaEmpty { display: grid; place-items: center; aspect-ratio: 16 / 10; color: var(--muted); }
-.videoPlayer { display: grid; gap: 6px; }
+.videoPlayer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .videoPlayer iframe, .videoPlayer video { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 4px 18px; background: #000; }
 .videoFacade { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; aspect-ratio: 16 / 9; padding: 16px; border: 1.5px solid var(--line); border-radius: 4px 18px; background: var(--bg); cursor: pointer; text-align: center; }
 .videoFacade > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
@@ -359,7 +359,16 @@ html[data-intro="play"] #intro { display: block; position: fixed; inset: 0; z-in
 
 /* Sem mouse não há "passar por cima": os atalhos mostram o nome. */
 @media (hover: none) {
+  .pin { z-index: 4; }
   .pin-label { opacity: 1; pointer-events: auto; padding: 3px 8px; font-size: 0.7rem; }
   .pin-extra { display: none; }
   .pin-below .pin-label { bottom: auto; top: calc(100% + 2px); }
+}
+
+/* "Movimento" desligado também para a rolagem suave e os efeitos de apontar. */
+html[data-motion="off"] { scroll-behavior: auto; }
+[data-motion="off"] .btn:hover { transform: none; }
+[data-motion="off"] .pin-mark { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="on"]) .pin-mark { transition: none; }
 }

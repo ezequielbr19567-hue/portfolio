@@ -1,6 +1,6 @@
 import type { Language, PriceItem } from "@/config/portfolio";
 import { text } from "@/lib/i18n";
-import { cleanDescription } from "@/lib/pageContent";
+import { cleanDescription, featureLabel } from "@/lib/pageContent";
 
 export default function Prices({ language, prices }: { language: Language; prices: PriceItem[] }) {
   if (!prices.length) return null;
@@ -17,7 +17,7 @@ export default function Prices({ language, prices }: { language: Language; price
               <p className="price-value">{text(item.price, language)}</p>
               {cleanDescription(item.description, language) && <p>{cleanDescription(item.description, language)}</p>}
               <ul>
-                {item.features.map((feature) => cleanDescription(feature, language)).filter(Boolean).map((feature, i) => (
+                {item.features.map((feature) => featureLabel(feature, language)).filter(Boolean).map((feature, i) => (
                   <li key={`${feature}-${i}`}>{feature}</li>
                 ))}
               </ul>

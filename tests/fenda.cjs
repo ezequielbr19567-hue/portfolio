@@ -94,5 +94,13 @@ function load(file,mocks={}){
  assert.equal(body.source,'saved');assert.ok(load('lib/contentValidation.ts').isPortfolioContent(body.content));assert.equal(stored.owner.displayName,'Dono de Teste');
  const {cleanDescription}=load('lib/pageContent.ts');
  for(const filler of ['Descreva este pacote.','Describe this package.','Descrição','Description'])assert.equal(cleanDescription(filler,'pt'),'',filler);}
+ // verificação: idioma com texto de preenchimento usa o outro; marcador digitado não duplica
+ {const {cleanDescription,featureLabel}=load('lib/pageContent.ts');
+ assert.equal(cleanDescription({en:'Included item',pt:'Stud-Style'},'en'),'Stud-Style');
+ assert.equal(cleanDescription({en:'Stud Style',pt:'Descreva este projeto.'},'pt'),'Stud Style');
+ assert.equal(cleanDescription({en:'Description',pt:'Descrição'},'pt'),'');
+ assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
+ assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
+ assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
  console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

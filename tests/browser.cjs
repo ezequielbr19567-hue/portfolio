@@ -174,6 +174,23 @@ const server=serve(3000,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Ver projetos','intro terminada ainda rouba o foco');await c.close();}
  console.log('PASS review fixes: blank titles, services card, touch pins, motion override, late intro');
 
+ // verificação: vídeo dentro do cartão, atalho acima do puxador, movimento desligado de verdade
+ {const fails=[];
+ const fresh=async(opts,cookie)=>{const c=await browser.newContext({locale:'pt-BR',...opts});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});
+ if(cookie)await c.addCookies([{...cookie,url:base}]);const p=await c.newPage();await p.goto(base);await hydrated(p);return p;};
+ for(const width of [320,1040]){const p=await fresh({viewport:{width,height:844}});
+ const spill=await p.locator('.videoFacade').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().right>e.closest('.videoPlayer').getBoundingClientRect().right+0.5).length);
+ if(spill)fails.push(`vídeo sai do cartão em ${width}px`);await p.context().close();}
+ {const p=await fresh({viewport:{width:320,height:700},hasTouch:true,isMobile:true});await p.locator('.scene-stage').scrollIntoViewIfNeeded();
+ const covered=await p.locator('.pin-label').evaluateAll(list=>list.filter(e=>{const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.right-8,r.top+3);return !hit||!hit.closest('.pin')}).length);
+ if(covered)fails.push('puxador cobre o nome de um atalho');await p.context().close();}
+ {const p=await fresh({});await p.waitForTimeout(200);await p.emulateMedia({reducedMotion:'reduce'});
+ if(await p.locator('.anim').first().evaluate(e=>getComputedStyle(e).animationName)!=='none')fails.push('ligar redução de movimento com a página aberta não para nada');await p.context().close();}
+ {const p=await fresh({},{name:'motion',value:'off'});
+ const still=await p.evaluate(()=>[getComputedStyle(document.documentElement).scrollBehavior,getComputedStyle(document.querySelector('.pin-mark')).transitionDuration]);
+ if(still[0]!=='auto'||still[1]!=='0s')fails.push('movimento desligado ainda anima rolagem ou atalho');await p.context().close();}
+ assert.deepEqual(fails,[]);console.log('PASS verification fixes: video frame, touch pin over handle, motion off');}
+
  // === novas seções do site entram acima desta linha ===
 
  // painel /dev continua funcionando

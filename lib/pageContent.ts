@@ -41,9 +41,18 @@ export function galleryItems(content: PortfolioContent): PortfolioCard[] {
   return [...[...content.builderProjects].reverse(), ...systems];
 }
 
+/** Vazio ou texto de preenchimento num idioma não esconde o que está escrito no outro. */
 export function cleanDescription(value: LocalizedText, language: Language): string {
-  const result = text(value, language).trim();
-  return PLACEHOLDERS.has(result) ? "" : result;
+  const clean = (code: Language) => {
+    const result = text(value, code).trim();
+    return PLACEHOLDERS.has(result) ? "" : result;
+  };
+  return clean(language) || clean(language === "pt" ? "en" : "pt");
+}
+
+/** Item de pacote: a lista já desenha o marcador, então o digitado no painel sai. */
+export function featureLabel(value: LocalizedText, language: Language): string {
+  return cleanDescription(value, language).replace(/^[•◦▪‣·]+\s*/, "");
 }
 
 export function extraMedia(content: PortfolioContent): MediaItem[] {
