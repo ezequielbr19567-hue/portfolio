@@ -79,7 +79,7 @@ export function mountIsland(canvas: HTMLCanvasElement, stage: HTMLElement, on: L
     viewer.invalidate();
   };
   // O Zefim sai daqui quando a pessoa desce a página; enquanto isso, o suporte dele segue na órbita, vazio.
-  const home = homeFor({ zefim, holder: dragon, width: span * 0.47, viewer, frame: canvas, painted: true });
+  const home = homeFor({ zefim, holder: dragon, width: span * 0.47, viewer, frame: canvas });
   viewer.onContext((lost) => {
     setHome(lost ? null : home);
     on.context(lost);

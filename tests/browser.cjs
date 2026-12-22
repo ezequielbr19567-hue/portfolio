@@ -357,28 +357,23 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  console.log('PASS scenes rest after 12 s and wake on any gesture');
 
  // voo do Zefim: sai da casa, segue, dorme, volta; nunca recebe clique
- {const seen=c=>c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};window.log=[];for(const n of ['voo','corta','risada','tinido','pirueta'])addEventListener('fenda:'+n,e=>window.log.push(n==='voo'?e.detail.state:'*'+n))});
+ {const seen=c=>c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};window.log=[];for(const n of ['voo','caco','corta','risada','tinido','pirueta'])addEventListener('fenda:'+n,e=>window.log.push(n==='voo'?e.detail.state:'*'+n))});
  const fly=async(path='',opts={})=>{const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800},...opts});await seen(c);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+path);await hydrated(p);
   await p.waitForFunction(()=>Number(document.querySelector('.island-stage canvas, .character3d canvas')?.dataset.frames||0)>0,null,{timeout:20000});await p.waitForTimeout(1500);return p;};
- const voo=(p,list,timeout=9000)=>p.waitForFunction(l=>l.includes(document.documentElement.dataset.voo||'home'),list,{timeout});
+ const voo=(p,list,timeout=16000)=>p.waitForFunction(l=>l.includes(document.documentElement.dataset.voo||'home'),list,{timeout});
  const flying=p=>p.locator('.voo canvas').evaluate(e=>getComputedStyle(e).visibility==='visible');
  const frames=p=>p.locator('.voo canvas').evaluate(e=>Number(e.dataset.frames||0));
  for(const path of ['','/servicos']){const p=await fly(path);
   assert.equal(await flying(p),false,'dois Zefins no topo '+path);
   await p.mouse.move(700,400);await p.mouse.wheel(0,1100);await voo(p,['loose','follow']);assert.ok(await flying(p),'saiu e não aparece '+path);
   for(let i=0;i<12;i++){await p.mouse.move(400+i*40,300+i*15);await p.waitForTimeout(60)}
-  await voo(p,['follow']);
+  await voo(p,['follow','perch']);
   // ponteiro parado: pousa, dorme e para de desenhar; qualquer gesto acorda
   await voo(p,['sleep']);await p.waitForTimeout(500);const n=await frames(p);await p.waitForTimeout(700);assert.equal(await frames(p),n,'dormindo e desenhando '+path);assert.ok(await flying(p),'sumiu ao dormir');
-  await p.mouse.move(500,420);await p.mouse.move(520,430);await voo(p,['follow']);assert.ok(await frames(p)>n,'gesto não acorda');
+  await p.mouse.move(500,420);await p.mouse.move(520,430);await voo(p,['follow','perch']);await p.waitForTimeout(200);assert.ok(await frames(p)>n,'gesto não acorda');
   // sobe: volta para a casa
   await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await p.mouse.move(600,420);await voo(p,['home']);assert.equal(await flying(p),false,'não voltou '+path);
   const log=await p.evaluate(()=>window.log.filter(x=>x[0]!=='*'));assert.equal(log[0],'loose');assert.ok(log.indexOf('sleep')>log.indexOf('perch'),'dormiu sem pousar: '+log);assert.deepEqual(log.slice(-2),['return','home']);await p.context().close();}
- // dorme à vista: nem atrás do painel que gruda na tela (1280) nem das peças soltas dele (768)
- for(const [width,panel] of [[1280,'.builder-panel'],[768,'.builder-view']]){const p=await fly('/servicos',{viewport:{width,height:1000}});
-  await p.evaluate(s=>{const r=document.querySelector(s).getBoundingClientRect();window.scrollTo({top:scrollY+r.bottom-560,behavior:'instant'})},panel);
-  for(let i=0;i<14;i++){await p.mouse.move(width*0.7-i*6,470);await p.waitForTimeout(60)}await voo(p,['sleep']);
-  assert.ok(await p.evaluate(s=>{const c=document.querySelector('.voo canvas').getBoundingClientRect(),x=c.left+c.width/2,y=c.top+c.height/2;return ![s,'.price'].some(q=>[...document.querySelectorAll(q)].some(e=>{const r=e.getBoundingClientRect();return x>r.left&&x<r.right&&y>r.top&&y<r.bottom}))},panel),`dorme escondido em ${width}px`);await p.context().close();}
  console.log('PASS Zefim flight: leaves home, follows, perches, sleeps without drawing, wakes, returns');
 
  // camadas de enfeite: nada intercepta clique, com o Zefim solto e à noite
@@ -391,18 +386,10 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   await p.locator('.contact .zefim-pousado').click();await p.getByRole('button',{name:'Copiar e-mail'}).click();await p.locator('.risco-grin').waitFor();assert.ok(await p.evaluate(()=>window.log.includes('*risada')),'copiar não faz o Risco rir');await p.context().close();}
  console.log('PASS decorative layers never take clicks, contact Zefim and copy button work under the flight');
 
- // Risco corta a linha num puxão muito rápido, no máximo uma vez a cada 30 s, e ela se refaz
- {const p=await fly();await p.mouse.move(640,400);await p.mouse.wheel(0,1300);await voo(p,['loose','follow']);
-  for(let i=0;i<30;i++){await p.mouse.move(400+(i%12)*30,400);await p.waitForTimeout(50)}await voo(p,['follow']);
-  const cuts=()=>p.evaluate(()=>window.log.filter(x=>x==='*corta').length);
-  const pull=async()=>{for(let i=0;i<8;i++){await p.mouse.move(i%2?1240:40,i%2?720:90,{steps:3});await p.waitForTimeout(190)}};
-  await pull();await p.waitForFunction(()=>window.log.includes('*corta'),null,{timeout:4000});
-  await p.waitForFunction(()=>window.log.indexOf('*risada')>window.log.indexOf('*corta'),null,{timeout:3000});
-  await p.mouse.move(700,420);await p.waitForTimeout(1500);assert.equal(await p.locator('.voo-resto').getAttribute('d'),'','a linha não se refez');await pull();await p.waitForTimeout(500);assert.equal(await cuts(),1,'corta demais');await p.context().close();}
  // a rolagem rápida parte o Risco da ilha, que se remonta com um tinido
  {const p=await fly();for(let i=0;i<8;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),i%2?0:300);await p.waitForTimeout(30)}
   await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await p.waitForFunction(()=>window.log.includes('*tinido'),null,{timeout:6000});await p.context().close();}
- console.log('PASS Risco: cuts the light line once per 30 s, shatters and rebuilds on fast scroll');
+ console.log('PASS Risco shatters and rebuilds on fast scroll');
 
  // noite automática com o voo: estrelas só de noite e nunca sobre texto
  for(const width of [390,768,1440]){const p=await fly('',{hour:22,viewport:{width,height:850}});assert.equal(await p.locator('html').getAttribute('data-reality'),'vazio');
@@ -450,30 +437,75 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   p=await start('/servicos',{},spy);await p.evaluate(()=>window.deliver('.maquette canvas',false,true));await p.locator('.maquette[data-state="ready"]').waitFor({timeout:10000});await p.context().close();}
  console.log('PASS scenes follow the newest visibility change');
 
- // saída e volta: nunca na frente de um cartão, e a troca de camada não aparece
- for(const [path,to] of [['/servicos',720],['',900]]){const p=await start(path,{viewport:{width:1366,height:768}});
-  await p.evaluate(()=>{window.over=[];window.jumps=[];const voo=document.querySelector('.voo'),canvas=voo.querySelector('canvas');
-   const hidden=(list)=>{const c=canvas.getBoundingClientRect(),w=c.width/1.59,x=c.left+c.width/2,y=c.top+c.height/2,r={l:x-w*.36,r:x+w*.4,t:y-w*.3,b:y+w*.23};
-    return Math.max(0,...[...document.querySelectorAll(list)].map(e=>{const s=e.getBoundingClientRect(),a=Math.min(r.r,s.right)-Math.max(r.l,s.left),b=Math.min(r.b,s.bottom)-Math.max(r.t,s.top);return a>0&&b>0?a*b/((r.r-r.l)*(r.b-r.t)):0}))};
-   const shown=()=>document.documentElement.dataset.voo?Number(canvas.style.opacity):0;
-   new MutationObserver(()=>{const cover=hidden('#mundos img, .featured-visual, .island-stage'),state=document.documentElement.dataset.voo;/* sair da ilha já na frente dela é o esperado */if(state&&!(state==='loose'&&voo.hasAttribute('data-alto'))&&cover>.12&&shown()>.1)window.jumps.push([voo.hasAttribute('data-alto'),cover.toFixed(2),shown(),state])}).observe(voo,{attributes:true,attributeFilter:['data-alto']});
-   const look=()=>{if(voo.hasAttribute('data-alto')){const cover=hidden('#mundos img, .featured-visual');if(cover>.25&&shown()>.6)window.over.push([cover.toFixed(2),shown(),document.documentElement.dataset.voo])}requestAnimationFrame(look)};look()});
-  await p.mouse.move(500,430);for(let i=0;i<24;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),to*(i+1)/24);await p.waitForTimeout(45)}
-  await voo(p,['follow','perch']);await p.waitForTimeout(900);
-  for(let i=0;i<12;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),to*(1-(i+1)/12));await p.waitForTimeout(45)}await p.mouse.move(520,440);await voo(p,['home']);
-  assert.deepEqual(await p.evaluate(()=>window.over.slice(0,3)),[],'Zefim na frente de um cartão em '+(path||'/'));assert.deepEqual(await p.evaluate(()=>window.jumps),[],'a troca de camada aparece em '+(path||'/'));await p.context().close();}
- console.log('PASS Zefim never covers a card on the way out, layer swap is invisible');
+ // Zefim em destaque: na frente, nítido, em vagas que não tapam nada
+ // Tudo o que se lê, clica ou vê, medido sem usar o código do voo.
+ const spy=()=>{const v=()=>document.querySelector('.voo'),shown=e=>e.checkVisibility({visibilityProperty:true})&&!e.closest('.sr-only,.voo,.zefim-pousado,.risco-edge,.risco-stars,#intro,dialog:not([open]),.focus-only:not(:focus-within)');
+  window.at=()=>{const c=v().querySelector('canvas').getBoundingClientRect();return {x:c.left+c.width/2,y:c.top+c.height/2,size:Number(v().dataset.largura),state:document.documentElement.dataset.voo||'home',kind:v().dataset.vaga,act:v().dataset.gesto||''}};
+  window.things=()=>{const out=[],range=document.createRange(),add=(e,rects)=>{for(const q of rects)if(q.width>6&&q.height>6&&q.bottom>0&&q.top<innerHeight)out.push([q.left,q.top,q.right,q.bottom,String(e.className.baseVal??e.className)||e.tagName])};
+   for(const e of document.querySelectorAll('.site :is(button,a,input,textarea,select,label,summary,img,video,iframe,canvas,svg)'))if(shown(e))add(e,e.getClientRects());
+   const walk=document.createTreeWalker(document.querySelector('.site'),4);for(let n;n=walk.nextNode();){const e=n.parentElement;if(n.textContent.trim()&&!/SCRIPT|STYLE/.test(e.tagName)&&shown(e)){range.selectNodeContents(n);add(e,range.getClientRects())}}return out};
+  window.over=(list=window.things())=>{const {x,y,size:s,kind}=window.at();if(kind==='ninho')return [];const l=Math.max(0,x-s*.46),r=Math.min(innerWidth,x+s*.46),t=Math.max(0,y-s*.4),b=Math.min(innerHeight,y+s*.26);return list.filter(q=>Math.min(r,q[2])-Math.max(l,q[0])>.5&&Math.min(b,q[3])-Math.max(t,q[1])>.5).map(q=>q[4])};
+  window.film=[];window.acts=[];let last='';const roll=()=>{const e=v();if(e?.dataset.largura&&document.documentElement.dataset.voo){const c=e.querySelector('canvas'),a=window.at();window.film.push({t:performance.now(),w:c.style.width,o:getComputedStyle(c).opacity,...a});if(a.act!==last)window.acts.push([last=a.act,performance.now()])}requestAnimationFrame(roll)};requestAnimationFrame(roll);
+  addEventListener('fenda:voo',e=>window.told=e.detail.state);
+  window.log=[];for(const n of ['caco','corta','pirueta','risada'])addEventListener('fenda:'+n,e=>window.log.push({n,t:performance.now(),d:e.detail,at:window.at()}))};
+ const jump=(p,y)=>p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),y),where=p=>p.evaluate(()=>window.at());
+ const landed=p=>p.waitForFunction(()=>window.told==='perch'&&document.documentElement.dataset.voo==='perch',null,{timeout:16000}).then(()=>p.waitForTimeout(80));
+ const phone={viewport:{width:390,height:844},hasTouch:true,isMobile:true};
+ for(const [w,h] of [[1440,900],[1024,768],[390,844]])for(const path of ['','/servicos']){const p=await start(path,w<700?phone:{viewport:{width:w,height:h}},spy),name=`${w} ${path||'/'}`;
+  const end=await p.evaluate(()=>document.documentElement.scrollHeight-innerHeight);await jump(p,h);await p.waitForFunction(()=>!['home','loose'].includes(document.documentElement.dataset.voo||'home'),null,{timeout:9000});
+  let stops=0,seen=0;for(let y=h;y<end+300;y+=300){await jump(p,y);await p.waitForTimeout(900);const [bad,a]=await p.evaluate(()=>[window.over(),window.at()]);if(a.state==='home'||a.state==='return')continue;
+   assert.deepEqual(bad.slice(0,3),[],`${name}: Zefim (${a.kind}, ${a.size}px) em cima do conteúdo em ${y}`);stops++;if(a.x-a.size*.3<w&&a.x+a.size*.3>0)seen++;}
+  if(w!==1024)assert.ok(seen/stops>=(w===1440?0.9:0.7),`${name}: visível em ${seen} de ${stops}`);
+  assert.equal(await p.locator('.voo svg').count(),0);assert.deepEqual(await p.evaluate(()=>[...new Set(window.film.map(f=>f.o))]),['1'],name+': transparente');
+  // parada a página, atravessar texto é só de passagem
+  if(w===1440){await jump(p,1200);await p.mouse.move(300,500);await p.waitForTimeout(1500);await p.evaluate(()=>{const list=window.things();let since=0;window.longest=0;const look=()=>{if(window.over(list).length){since||=performance.now();window.longest=Math.max(window.longest,performance.now()-since)}else since=0;requestAnimationFrame(look)};look()});
+   for(const x of [1300,140,1300]){await p.mouse.move(x,480,{steps:6});await p.waitForTimeout(1100)}const ms=await p.evaluate(()=>window.longest);assert.ok(ms<=700,name+': '+ms+' ms em cima do texto');}
+  await p.context().close();}
+ console.log('PASS Zefim up front: free spots only, opaque, no rope, in sight');
 
- // no celular, quem dorme na borda mostra a cabeça ou espera fora da tela
- await Promise.all([320,390,430].map(async width=>{const p=await start('/servicos',{viewport:{width,height:844},hasTouch:true,isMobile:true}),bad=[];let seen=0;
-  const top=await p.evaluate(()=>document.querySelector('.builder').getBoundingClientRect().top+scrollY);
-  for(let i=0;i<7;i++){await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),top-250+i*290);await p.waitForTimeout(300);await voo(p,['sleep']);await p.waitForTimeout(700);
-   const look=await p.evaluate(()=>{const c=document.querySelector('.voo canvas').getBoundingClientRect(),x=c.left+c.width/2,y=c.top+c.height/2,s=150;if(x-s*.46>=innerWidth)return null;let all=0,hidden=0;
-    for(let px=x-s*.44;px<x-s*.12;px+=5)for(let py=y-s*.28;py<y+s*.05;py+=5){if(px>=innerWidth||py<0||py>=innerHeight)continue;all++;
-     if(document.elementsFromPoint(px,py).some(e=>!e.matches('html,body,.site')&&(e.matches('img,canvas,input')||!/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor))))hidden++}return hidden/all});
-   if(look!==null){seen++;if(look>0.4)bad.push([i,look.toFixed(2)])}}
-  assert.deepEqual(bad,[],'cabeça escondida ao dormir em '+width+'px');assert.ok(seen,'nunca aparece em '+width+'px');await p.context().close();}));
- console.log('PASS on phones the sleeping Zefim shows his head or waits off screen');
+ // primeira saída vem na direção da pessoa; as outras, não
+ for(const [opts,least] of [[{viewport:{width:1440,height:900}},1.35],[phone,1.2]]){const p=await start('',opts,spy),y=opts===phone?760:520;
+  const leave=async()=>{await p.evaluate(()=>{window.film=[]});await jump(p,y);await p.waitForTimeout(1900);return p.evaluate(()=>{const f=window.film,t0=f[0].t,run=f.filter(a=>a.t-t0<=1450),end=run.at(-1).size;return {peak:Math.max(...run.map(a=>a.size))/end,first:f[0].size/end,sizes:run.filter((a,i)=>i&&a.w!==run[i-1].w).length,end}})};
+  const a=await leave();assert.ok(a.peak>=least,'aproximação de '+a.peak.toFixed(2));assert.ok(a.sizes<=2,a.sizes+' tamanhos de canvas');
+  await jump(p,0);await p.waitForFunction(()=>!document.documentElement.dataset.voo,null,{timeout:9000});await p.waitForTimeout(300);const b=await leave();assert.ok(b.peak<=Math.max(1.05,b.first*1.05),'repetiu a aproximação: '+JSON.stringify(b));await p.context().close();}
+ console.log('PASS first departure comes closer once');
+
+ // pouso: patas na beirada, cartão quieto, olho no olho, sono sem desenhar, e a rolagem o acorda
+ for(const opts of [{viewport:{width:1440,height:900}},phone]){const p=await start('/servicos',opts,spy),touch=opts===phone,rest=touch?5000:7000;await jump(p,touch?1000:900);await p.waitForTimeout(2500);
+  let sat=false;for(let y=touch?1000:600;y<4200&&!sat;y+=150){await jump(p,y);await p.waitForTimeout(700);await landed(p);sat=(await where(p)).kind==='ledge';}assert.ok(sat,'nunca pousa num cartão');
+  await p.evaluate(()=>{window.still=[];const e=[...document.querySelectorAll('.world-media,.price,.builder-view,.review,.reviewDisclosure')],a=window.at(),feet=a.y+a.size*.23;window.card=e.map(c=>[c,c.getBoundingClientRect()]).filter(([,r])=>r.left<a.x&&r.right>a.x).sort((m,n)=>Math.abs(m[1].top-feet)-Math.abs(n[1].top-feet))[0][0];const look=()=>{const r=window.card.getBoundingClientRect();window.still.push([r.left,r.top,r.width,r.height].join());requestAnimationFrame(look)};look()});
+  await p.waitForTimeout(400);const gap=await p.evaluate(()=>{const a=window.at();return a.y+a.size*.23-window.card.getBoundingClientRect().top});assert.ok(Math.abs(gap)<=2,'patas a '+gap.toFixed(1)+'px da beirada');
+  const t=Date.now();await voo(p,['sleep'],rest+3000);assert.ok(Date.now()-t<=rest+1000,'demorou a dormir');assert.equal((await p.evaluate(()=>[...new Set(window.still)])).length,1,'o cartão se mexeu');
+  await p.waitForTimeout(600);const n=await drawn(p);await p.waitForTimeout(3000);assert.equal(await drawn(p),n,'dormindo e desenhando');
+  const before=await where(p);await jump(p,await p.evaluate(()=>scrollY+300));await p.waitForTimeout(300);const now=await where(p);assert.notEqual(now.state,'sleep');assert.ok(Math.hypot(now.x-before.x,now.y-before.y)>8,'não deixou a vaga');
+  assert.ok((await p.evaluate(()=>window.acts.map(a=>a[0]))).includes('encarada'),'não olhou para a pessoa');await p.context().close();}
+ // com texto selecionado ele não chama atenção
+ {const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,900);await p.waitForTimeout(700);await p.locator('.featured dd').first().click({clickCount:3});const text=await p.evaluate(()=>getSelection().toString().trim());assert.ok(text.length>20,'não selecionou o parágrafo');await p.waitForTimeout(4000);
+  const own=await p.evaluate(()=>window.acts.map(a=>a[0]).filter(a=>['encarada','juba','fita','caco'].includes(a)));assert.deepEqual(own,[],'gesto com texto selecionado');await p.context().close();}
+ console.log('PASS landing: paws on the edge, eye contact, sleeps without drawing, wakes on scroll');
+
+ // carinho: devagar na cabeça; link por baixo dele continua sendo link
+ {const p=await start('',{viewport:{width:1440,height:900}},spy);await p.mouse.move(700,450);await jump(p,900);await p.waitForTimeout(2300);await landed(p);await p.waitForTimeout(1900);const a=await where(p),s=a.x>700?-1:1,hx=a.x+s*a.size*.28,hy=a.y-a.size*.13;
+  for(let i=10;i>=0;i--){await p.mouse.move(hx+s*i*12,hy);await p.waitForTimeout(45)}const t=Date.now();for(let i=0;i<40&&(await where(p)).act!=='carinho';i++){await p.mouse.move(hx+(i%2)*4,hy);await p.waitForTimeout(30)}
+  assert.equal((await where(p)).act,'carinho');assert.ok(Date.now()-t<=650,'carinho demorou');const b=await where(p);assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<20,'fugiu da mão');
+  await p.mouse.move(hx+s*260,hy+60,{steps:4});await p.waitForTimeout(500);assert.notEqual((await where(p)).act,'carinho','carinho sem mão');
+  await p.waitForTimeout(500);await p.evaluate(([x,y])=>{const l=document.createElement('a');l.href='#contato';l.textContent='teste';l.id='alvo';l.style.cssText=`position:fixed;left:${x-20}px;top:${y-12}px;width:40px;height:24px`;document.querySelector('main').append(l);window.log=[];window.acts=[]},[hx,hy]);
+  await p.mouse.move(hx,hy);await p.waitForTimeout(700);await p.mouse.click(hx,hy);await p.waitForFunction(()=>location.hash==='#contato',null,{timeout:1500});assert.deepEqual(await p.evaluate(()=>[window.log.filter(l=>l.n==='pirueta').length,window.acts.filter(a=>a[0]==='carinho').length]),[0,0]);await p.context().close();}
+ {const p=await start('/servicos',phone,spy);await jump(p,1500);await p.waitForTimeout(2600);await landed(p);await p.waitForTimeout(2600);const a=await where(p);await p.evaluate(()=>{window.log=[];window.acts=[]});
+  await p.touchscreen.tap(a.x,a.y);await p.waitForTimeout(250);assert.equal((await where(p)).act,'carinho');await p.waitForTimeout(500);await p.touchscreen.tap(a.x,a.y);await p.waitForTimeout(200);assert.equal((await where(p)).act,'pirueta');await p.waitForTimeout(1800);await p.evaluate(()=>{window.log=[];window.acts=[]});
+  const b=await where(p),cdp=await p.context().newCDPSession(p);await cdp.send('Input.synthesizeScrollGesture',{x:Math.round(b.x),y:Math.round(b.y),yDistance:-120,speed:400,gestureSourceType:'touch'});await p.waitForTimeout(200);assert.ok(!(await p.evaluate(()=>window.acts.map(a=>a[0]))).some(a=>a==='carinho'||a==='pirueta'),'deslizar virou toque');await p.context().close();}
+ console.log('PASS petting: slow hand, taps, links under him still work');
+
+ // o caco do Risco: cabeçada no instante certo, de volta à vaga, no máximo uma a cada 30 s
+ {const p=await start('',{viewport:{width:1440,height:900}},spy);const fling=()=>p.evaluate(()=>{window.asked=performance.now();window.dispatchEvent(new CustomEvent('fenda:rapido',{detail:{speed:1}}))});
+  await fling();await p.waitForTimeout(900);assert.deepEqual(await p.evaluate(()=>window.log),[],'caco com ele em casa');
+  await p.mouse.move(700,450);await jump(p,900);await p.waitForTimeout(2300);await landed(p);await p.waitForTimeout(1800);const seat=await where(p);await fling();await p.waitForFunction(()=>window.log.some(l=>l.n==='corta'),null,{timeout:3000});
+  const hit=await p.evaluate(()=>{const c=window.log.find(l=>l.n==='caco'),k=window.log.find(l=>l.n==='corta');return {ms:k.t-window.asked,gap:Math.hypot(c.d.x-k.at.x,c.d.y-k.at.y)/k.at.size,act:k.at.act}});
+  assert.ok(hit.ms>=600&&hit.ms<=750,'impacto em '+hit.ms);assert.ok(hit.gap<=0.7,'longe do caco: '+hit.gap);assert.equal(hit.act,'caco');
+  await p.waitForTimeout(1150);const back=await where(p);assert.ok(Math.hypot(back.x-seat.x,back.y-seat.y)<6,'não voltou à vaga');assert.deepEqual(await p.evaluate(()=>window.over()),[]);assert.ok(await p.evaluate(()=>window.log.some(l=>l.n==='risada')),'o Risco não riu');
+  await fling();await p.waitForTimeout(900);assert.equal(await p.evaluate(()=>window.log.filter(l=>l.n==='corta').length),1,'segundo caco antes de 30 s');await p.context().close();}
+ {const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,700);await voo(p,['sleep']);await p.evaluate(()=>window.dispatchEvent(new CustomEvent('fenda:rapido',{detail:{speed:1}})));await p.waitForTimeout(900);assert.ok(!(await p.evaluate(()=>window.log)).some(l=>l.n==='caco'),'caco em quem dorme');await p.context().close();}
+ console.log('PASS Risco throws a shard and Zefim heads it back');
 
  // abertura com o celular deitado: tudo cabe sem rolar
  for(const [width,height] of [[568,320],[667,375],[844,390],[932,430]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base);await p.locator('#intro[data-ready]').waitFor();

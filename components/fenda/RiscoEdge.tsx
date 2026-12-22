@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { emit, EVENTS, listen } from "@/lib/events";
+import { emit, EVENTS, listen, zefimSpot } from "@/lib/events";
 import { isStill } from "@/lib/motion";
 import { addRead, createCutter, readingFast, restoreRead } from "./riscoLogic";
 import "./risco.css";
@@ -30,6 +30,10 @@ function crackX(y: number) {
 }
 
 const STORE = "risco-read";
+/** Do arremesso do caco até a cabeçada. */
+const THROW = 650;
+/** Um puxão no meio da rolagem ainda vale quando a página para. */
+const WISH = 4000;
 /** Parado por este tempo, ele entende que a pessoa está lendo. */
 const READ_AFTER = 900;
 type Mood = "idle" | "shrink" | "peek" | "glad" | "laugh";
@@ -54,6 +58,7 @@ export default function RiscoEdge() {
     setRead(done);
 
     let settle = 0, stop = 0, rainOff = 0, cutting = 0;
+    let flight = "home", wished = -WISH, teased = false;
     // Quem tem mais prioridade: a risada não é interrompida pela rolagem.
     let busyUntil = 0;
     const show = (next: Mood, ms: number, hold = false) => {
@@ -70,6 +75,10 @@ export default function RiscoEdge() {
     sections.forEach((section) => views.observe(section));
 
     function reading() {
+      // Uma vez por visita, passado o meio da página, ele provoca sem ninguém pedir.
+      const middle = window.scrollY + window.innerHeight / 2 > document.documentElement.scrollHeight / 2;
+      if (performance.now() - wished < WISH) wished = throwShard(1) ? -WISH : wished;
+      else if (middle && !teased && zefimSpot()?.calm) teased = throwShard(1);
       // No fim da página a última seção não chega ao meio: vale ela.
       const bottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
       const index = bottom && window.scrollY > 0 ? sections.length - 1 : sections.findIndex((section) => inView.has(section));
@@ -104,36 +113,53 @@ export default function RiscoEdge() {
     window.addEventListener("scroll", onScroll, { passive: true });
     stop = window.setTimeout(reading, READ_AFTER);
 
-    // Puxão muito forte com o Zefim solto: um caco roxo corta a linha.
+    // O Risco atira um caco no Zefim, que o devolve com uma cabeçada.
     const cut = createCutter();
-    let flight = "home";
-    let aim: { x: number; y: number } | null = null;
-    const onPointer = (event: PointerEvent) => (aim = event.pointerType === "mouse" ? { x: event.clientX, y: event.clientY } : null);
-    window.addEventListener("pointermove", onPointer, { passive: true });
-    window.addEventListener("pointerdown", onPointer, { passive: true });
+    function throwShard(speed: number) {
+      const piece = shard.current, zefim = zefimSpot();
+      if (!piece || !zefim || isStill() || document.hidden || !cut(performance.now(), speed, flight)) return false;
+      const { innerWidth: width, innerHeight: height } = window, reach = zefim.size * 0.6;
+      // Chega pelo lado do Risco; se ali não há espaço, um pouco por cima.
+      const x = Math.max(24, zefim.x - reach), y = zefim.y - Math.sqrt(Math.max(0, reach ** 2 - (zefim.x - x) ** 2)) * 0.8;
+      const home = `translate(-16px, ${Math.min(height * 0.52 + 26, height - 236)}px)`, hit = `translate(${x - 7}px, ${y - 12}px)`;
+      const up = Math.min(height * 0.52, y) - height * 0.12;
+      piece.animate(
+        [
+          { transform: `${home} rotate(0deg) scale(0.6)`, opacity: 1 },
+          { transform: `translate(${x * 0.5}px, ${up}px) rotate(300deg) scale(1.25)`, opacity: 1, offset: 0.5, easing: "ease-in" },
+          { transform: `${hit} rotate(620deg) scale(1.25)`, opacity: 1 },
+        ],
+        { duration: THROW, easing: "ease-out", fill: "forwards" },
+      );
+      emit(EVENTS.caco, { x: Math.min(x, width), y, ms: THROW });
+      cutting = window.setTimeout(() => {
+        emit(EVENTS.corta);
+        piece.getAnimations().forEach((move) => move.cancel());
+        piece.animate(
+          [
+            { transform: `${hit} rotate(620deg) scale(1.5)`, opacity: 1 },
+            { transform: `translate(${x * 0.45}px, ${up + 30}px) rotate(-300deg) scale(1.25)`, opacity: 1, offset: 0.55 },
+            { transform: `${home} rotate(-900deg) scale(0.6)`, opacity: 1 },
+          ],
+          { duration: 480, easing: "linear" },
+        );
+        // Leva a pancada, se encolhe e só depois acha graça.
+        cutting = window.setTimeout(() => {
+          show("shrink", 520, true);
+          cutting = window.setTimeout(() => {
+            show("laugh", 1800, true);
+            emit(EVENTS.risada);
+          }, 520);
+        }, 440);
+      }, THROW);
+      return true;
+    }
 
     const off = [
       listen(EVENTS.voo, ({ state }) => (flight = state)),
       listen(EVENTS.rapido, ({ speed }) => {
-        const piece = shard.current;
-        if (!piece || isStill() || document.hidden || !cut(performance.now(), speed, flight)) return;
-        // No toque o Zefim vive na borda direita: é lá que o caco vai.
-        const x = aim?.x ?? window.innerWidth - 28, y = aim?.y ?? window.innerHeight * 0.5;
-        const from = window.innerHeight * 0.6;
-        piece.animate(
-          [
-            { transform: `translate(0px, ${from}px) rotate(0deg)`, opacity: 1 },
-            { transform: `translate(${x}px, ${y}px) rotate(520deg)`, opacity: 1, offset: 0.75 },
-            { transform: `translate(${x + 40}px, ${y - 24}px) rotate(700deg)`, opacity: 0 },
-          ],
-          { duration: 420, easing: "ease-in" },
-        );
-        cutting = window.setTimeout(() => {
-          emit(EVENTS.corta);
-          show("laugh", 1800, true);
-          // A risada vem depois do estalo da linha.
-          cutting = window.setTimeout(() => emit(EVENTS.risada), 420);
-        }, 315);
+        const passing = ["loose", "follow", "perch"].includes(flight) && !zefimSpot();
+        if (speed >= 0.9 && !throwShard(speed) && passing) wished = performance.now();
       }),
       // E-mail copiado ou avaliação enviada: o sorriso acende.
       listen(EVENTS.risada, () => show("glad", 1800)),
@@ -143,8 +169,6 @@ export default function RiscoEdge() {
       [settle, stop, rainOff, cutting].forEach((timer) => window.clearTimeout(timer));
       views.disconnect();
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointermove", onPointer);
-      window.removeEventListener("pointerdown", onPointer);
       off.forEach((stopListening) => stopListening());
     };
   }, []);

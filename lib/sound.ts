@@ -76,9 +76,11 @@ const EFFECTS: Record<Exclude<Effect, "chirp">, (k: number, amount: number) => V
   ],
   // Só em voo rápido: três batidas de asa, mais fortes quanto mais depressa.
   asas: (_, amount) => [noise(0, [[0, 520 + amount * 380]], pulses([0, 1, 2].map((i) => [i * 0.075, 0.065, 0.1 + amount * 0.18])), "lowpass", 0.8)],
+  // Cabeçada no caco: a pancada surda e o vidro que soa depois.
   corta: (k) => [
-    noise(0, [[0, 3800]], pulses([[0, 0.035, 0.3], [0.06, 0.035, 0.22]]), "highpass", 0.7),
-    { wave: "triangle", at: 0.07, freq: [[0, 1900 * k], [0.3, 500 * k]], env: pluck(0.32, 0.14) },
+    { wave: "sine", at: 0, freq: [[0, 240 * k], [0.12, 90 * k]], env: pluck(0.16, 0.42, 0.003) },
+    noise(0, [[0, 1400]], pulses([[0, 0.04, 0.26]]), "bandpass", 1.1),
+    { wave: "sine", at: 0.02, freq: [[0, 2349 * k]], env: pluck(0.42, 0.12, 0.004) },
   ],
   solta: () => [noise(0, [[0, 380], [0.4, 1700]], [[0, 0], [0.18, 0.24], [0.45, 0]], "bandpass", 1.8)],
   volta: () => [noise(0, [[0, 1600], [0.55, 420]], [[0, 0], [0.22, 0.2], [0.6, 0]], "bandpass", 1.8)],

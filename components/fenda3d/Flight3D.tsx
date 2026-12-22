@@ -37,15 +37,6 @@ export default function Flight3D() {
 
   return (
     <div className="voo" ref={layer} aria-hidden="true">
-      <svg>
-        <path className="voo-halo" />
-        <path className="voo-resto" />
-        <path className="voo-linha" />
-        <g className="voo-ponta">
-          <path d="M0-6 5 0 0 6-5 0Z" />
-        </g>
-        <path className="voo-caco" d="M-16 4 2-13 18-3 3 10Z" />
-      </svg>
       <canvas />
     </div>
   );

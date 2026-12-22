@@ -21,14 +21,16 @@ export function addRead(read: Set<string>, key: string, keys: string[]) {
 export const readingFast = (pxPerSecond: number, viewport: number) => Math.abs(pxPerSecond) > viewport * 1.5;
 
 const CUT_SPEED = 0.9;
-const CUT_EVERY = 30_000;
+const CUT_EVERY = 30_000, CUTS = 3;
+const AWAKE = ["loose", "follow", "perch"];
 
-/** Diz quando o caco corta a linha do Zefim: puxão muito rápido com ele solto, no máximo 1 a cada 30 s. */
+/** Diz quando o Risco atira um caco no Zefim: puxão muito rápido com ele acordado, no máximo 1 a cada 30 s e 3 por visita. */
 export function createCutter() {
-  let last = -Infinity;
+  let last = -Infinity, thrown = 0;
   return (now: number, speed: number, state: string) => {
-    if (speed < CUT_SPEED || (state !== "follow" && state !== "loose") || now - last < CUT_EVERY) return false;
+    if (speed < CUT_SPEED || !AWAKE.includes(state) || thrown === CUTS || now - last < CUT_EVERY) return false;
     last = now;
+    thrown++;
     return true;
   };
 }

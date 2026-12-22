@@ -19,8 +19,20 @@ export type Pose = {
   nod: number;
   /** Ritmo das asas; 1 é o da ilha. */
   flap: number;
+  /** Cabeça inclinada para o ombro, de -1 a 1, como filhote curioso. */
+  tilt: number;
+  /** Juba estufada. */
+  puff: number;
+  /** Pálpebras: 1 fecha os olhos. */
+  blink: number;
+  /** Carinho: olhos fechados e cabeça empurrando a mão. */
+  bliss: number;
+  /** Abano da fita da cauda. */
+  wag: number;
+  /** Amassado do pouso: 1 abaixa 10%; negativo estica. */
+  squash: number;
 };
-const ISLAND_POSE: Pose = { side: 1, gaze: 0, rest: 0, asleep: 0, yawn: 0, nod: 0, flap: 1 };
+const ISLAND_POSE: Pose = { side: 1, gaze: 0, rest: 0, asleep: 0, yawn: 0, nod: 0, flap: 1, tilt: 0, puff: 0, blink: 0, bliss: 0, wag: 0, squash: 0 };
 
 const C = {
   orange: '#f8841d', deep: '#d8620c', light: '#ffb75a', red: '#ea4330', yellow: '#ffc62b', peach: '#ffa64d',
@@ -440,8 +452,8 @@ function streamers() {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   pos.setUsage(THREE.DynamicDrawUsage);
   const p = v3(0, 0, 0), q = v3(0, 0, 0);
-  const update = (tip: THREE.Vector3, t: number, side: number) => {
-    const ribbon = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.72, tip.y - u * 0.36 + Math.sin(u * 8.5 - t * 5) * 0.12 * u, tip.z + u * 0.12 * side + Math.cos(u * 7 - t * 4) * 0.07 * u);
+  const update = (tip: THREE.Vector3, t: number, side: number, wag: number, beat: number) => {
+    const wide = 1 + wag * 1.3, ribbon = (u: number, o: THREE.Vector3) => o.set(tip.x - u * 0.72, tip.y - u * 0.36 + Math.sin(u * 8.5 - beat * 5) * 0.12 * u * wide, tip.z + u * 0.12 * side + Math.cos(u * 7 - beat * 4) * 0.07 * u * wide);
     for (let i = 0; i <= RIB; i++) {
       const u = i / RIB, w = 0.1 - 0.02 * u;
       ribbon(u, p); ribbon(u + 0.02, q).sub(p).normalize();
@@ -536,7 +548,7 @@ export function create({ reality }: { reality: Reality }) {
   const look = { x: 0, y: 0 };
   const tip = v3(0, 0, 0), off = v3(0, 0, 0);
   // Relógio do próprio modelo: ilha e voo contam o tempo cada um do seu jeito, e ele não pode saltar na troca.
-  let now = 0, clock = 0, beat = 0, pokeAt = -100, wantPoke = false;
+  let now = 0, clock = 0, beat = 0, wagged = 0, pokeAt = -100, wantPoke = false;
 
   function wave(s: number, t: number, amp: number, o: THREE.Vector3) {
     const w = smooth(0.42, 1, s) * amp;
@@ -547,8 +559,9 @@ export function create({ reality }: { reality: Reality }) {
     const passed = clockNow - now, dt = passed < 0 || passed > 0.06 ? 0.016 : passed;
     now = clockNow;
     clock += dt;
-    const t = clock, { side, gaze, rest, asleep, yawn, nod: bow } = pose;
+    const t = clock, { side, gaze, rest, asleep, yawn, nod: bow, tilt, puff, blink: shut, bliss, wag, squash } = pose;
     if (wantPoke) { pokeAt = t; wantPoke = false; }
+    wagged += dt * wag * 1.7;
     const time = still ? 0 : t, amp = still ? 0 : 1;
     const ease = still ? 1 : 1 - Math.exp(-dt * 6);
     look.x += ((still ? 0 : THREE.MathUtils.clamp(pointer.x, -1, 1)) - look.x) * ease;
@@ -563,7 +576,8 @@ export function create({ reality }: { reality: Reality }) {
     spin.rotation.x = joy * 0.25;
     bob.position.set(PIVOT.x, PIVOT.y + Math.sin(beat - 1.3) * 0.07 * amp * (1 - rest * 0.7) + joy * 0.75, PIVOT.z);
     bob.rotation.z = Math.sin(time * 0.9) * 0.035 * amp;
-    bob.scale.y = 1 + yawn * 0.07 + Math.sin(time * 1.6) * 0.012 * rest * amp;
+    bob.scale.y = 1 + yawn * 0.07 + Math.sin(time * 1.6) * 0.012 * rest * amp - squash * 0.1;
+    bob.scale.x = bob.scale.z = 1 + squash * 0.05;
 
     const a = bodyPos.array as Float32Array;
     for (let i = 0; i < body.aS.length; i++) {
@@ -573,18 +587,19 @@ export function create({ reality }: { reality: Reality }) {
     bodyPos.needsUpdate = true;
     tip.copy(SPINE[SPINE.length - 1]).add(wave(1, time, amp, off));
     tip.z *= side;
-    tails.update(tip, still ? 0.35 : t, side);
+    tails.update(tip, still ? 0.35 : t, side, wag, still ? 0.35 : t + wagged);
 
     eyeMap.offset.set(-look.x * 0.05, -look.y * 0.04);
     const nod = Math.sin(beat - 0.5) * 0.03 * amp;
-    head.position.y = 1.2 + nod;
-    head.rotation.set(-0.05 * side, -0.82 * side + look.x * (0.42 + gaze * 0.4), 0.02 + look.y * (0.24 + gaze * 0.26) + yawn * 0.42 - bow * 0.4 - asleep * 0.26);
+    head.position.set(1.44 + bliss * 0.1, 1.2 + nod - bliss * 0.04, 0);
+    head.rotation.set(-0.05 * side + tilt * 0.42, -0.82 * side + look.x * (0.42 + gaze * 0.4), 0.02 + look.y * (0.24 + gaze * 0.26) + yawn * 0.42 - bow * 0.4 - asleep * 0.26);
     mane.position.y = MANE.y + nod * 0.6;
-    mane.rotation.set(0, look.x * 0.14, look.y * 0.08);
+    mane.rotation.set(tilt * 0.2, look.x * 0.14, look.y * 0.08);
+    mane.scale.setScalar(1 + puff * 0.16);
 
     const c = time % 3.7;
     const blink = still ? 1 : joy > 0.25 ? 0 : c > 3.5 ? Math.abs(c - 3.6) / 0.1 : 1;
-    const open = Math.min(blink, 1 - asleep, 1 - yawn * 1.3);
+    const open = Math.min(blink, 1 - asleep, 1 - yawn * 1.3, 1 - shut, 1 - bliss);
     eyes.visible = open > 0.25;
     eyes.scale.y = Math.max(0.25, open);
     lids.visible = !eyes.visible;
@@ -610,9 +625,6 @@ export function create({ reality }: { reality: Reality }) {
     group,
     update,
     setReality(r: Reality) { uMode.value = modeOf(r); },
-    /** Onde estão agora a ponta da cauda e a cabeça, no mundo da cena em que ele está. */
-    tail: (o: THREE.Vector3) => model.localToWorld(o.copy(tip)),
-    head: (o: THREE.Vector3) => head.getWorldPosition(o),
     poke() { wantPoke = true; },
     dispose() {
       geos.forEach((g) => g.dispose());

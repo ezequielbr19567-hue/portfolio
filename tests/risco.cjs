@@ -39,11 +39,11 @@ assert.equal(L.addRead(r.read,'c',keys).completed,false,'completa uma vez só');
 assert.equal(L.addRead(new Set(),'a',[]).completed,false);
 assert.equal(L.readingFast(2000,800),true);assert.equal(L.readingFast(-2000,800),true);assert.equal(L.readingFast(400,800),false);}
 
-// corte da linha: só no puxão muito rápido, com o Zefim solto, no máximo 1 a cada 30 s
+// caco: só no puxão muito rápido, com o Zefim solto, no máximo 1 a cada 30 s e 3 por visita
 {const cut=L.createCutter();
-assert.equal(cut(0,1,'home'),false);assert.equal(cut(0,1,'sleep'),false);assert.equal(cut(0,0.5,'follow'),false);
-assert.equal(cut(1000,0.95,'follow'),true);assert.equal(cut(2000,1,'follow'),false);assert.equal(cut(30999,1,'loose'),false);
-assert.equal(cut(31000,1,'loose'),true);}
+for(const state of ['home','sleep','return'])assert.equal(cut(0,1,state),false);assert.equal(cut(0,0.5,'follow'),false);
+assert.equal(cut(1000,0.95,'follow'),true);assert.equal(cut(2000,1,'follow'),false);assert.equal(cut(30999,1,'perch'),false);
+assert.equal(cut(31000,1,'perch'),true);assert.equal(cut(70000,1,'follow'),true);assert.equal(cut(200000,1,'follow'),false,'quarto caco na visita');}
 
 // estrelas: semeadas pela data, fora do texto
 {assert.equal(L.daySeed(new Date(2026,11,22,1)),L.daySeed(new Date(2026,11,22,23)));

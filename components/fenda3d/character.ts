@@ -16,7 +16,7 @@ export function mountZefim(canvas: HTMLCanvasElement, show: (visible: boolean) =
   zefim.group.position.sub(sphere.center);
   holder.add(zefim.group);
   viewer.scene.add(holder);
-  const home = homeFor({ zefim, holder, width: box.getSize(new THREE.Vector3()).x, viewer, frame: canvas, painted: false });
+  const home = homeFor({ zefim, holder, width: box.getSize(new THREE.Vector3()).x, viewer, frame: canvas });
   const pointer = new THREE.Vector2();
   let drawn = false;
 
