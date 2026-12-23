@@ -115,6 +115,8 @@ export default function RiscoEdge() {
 
     // O Risco atira um caco no Zefim, que o devolve com uma cabeçada.
     const cut = createCutter();
+    /** Leva de volta à borda o caco que está no ar. */
+    let recall: (() => void) | null = null;
     function throwShard(speed: number) {
       const piece = shard.current, zefim = zefimSpot();
       if (!piece || !zefim || isStill() || document.hidden || !cut(performance.now(), speed, flight)) return false;
@@ -132,7 +134,15 @@ export default function RiscoEdge() {
         { duration: THROW, easing: "ease-out", fill: "forwards" },
       );
       emit(EVENTS.caco, { x: Math.min(x, width), y, ms: THROW });
+      recall = () => {
+        recall = null;
+        window.clearTimeout(cutting);
+        const { transform } = getComputedStyle(piece);
+        piece.getAnimations().forEach((move) => move.cancel());
+        piece.animate([{ transform, opacity: 1 }, { transform: `${home} rotate(0deg) scale(0.6)`, opacity: 0 }], { duration: 320, easing: "ease-in" });
+      };
       cutting = window.setTimeout(() => {
+        recall = null;
         emit(EVENTS.corta);
         piece.getAnimations().forEach((move) => move.cancel());
         piece.animate(
@@ -161,6 +171,8 @@ export default function RiscoEdge() {
         const passing = ["loose", "follow", "perch"].includes(flight) && !zefimSpot();
         if (speed >= 0.9 && !throwShard(speed) && passing) wished = performance.now();
       }),
+      // O Zefim teve de sair: sem cabeçada não há batida nem risada.
+      listen(EVENTS.desiste, () => recall?.()),
       // E-mail copiado ou avaliação enviada: o sorriso acende.
       listen(EVENTS.risada, () => show("glad", 1800)),
     ];

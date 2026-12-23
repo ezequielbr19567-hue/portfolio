@@ -93,6 +93,11 @@ const view={width:1440,height:900};
  // celular: a vaga de corpo inteiro ao lado de um título curto vale mais que espiar ali pertinho
  {const boxes=[{left:16,top:0,right:340,bottom:560},{left:16,top:560,right:260,bottom:640},{left:16,top:640,right:340,bottom:844}],s=F.findSpot({from:{x:390,y:90},pointer:null,boxes,ledges:[],view:{width:390,height:844},sizes:F.SIZES.small});assert.equal(s.kind,'gap');assert.ok(clean(s,boxes));assert.ok(s.y>540&&s.y<660);
   const only=F.findSpot({from:{x:390,y:90},pointer:null,boxes:[{left:16,top:0,right:340,bottom:844}],ledges:[],view:{width:390,height:844},sizes:F.SIZES.small});assert.equal(only.kind,'edge');assert.ok(face(only,390),'rosto cortado no celular')}
+ // celular: 100 px só quando não há outra; a vaga de 140 mais longe vence a apertada ali do lado
+ {const v={width:390,height:844},go=boxes=>F.findSpot({from:{x:390,y:180},pointer:null,boxes,ledges:[],view:v,sizes:F.SIZES.small}),wall=(top,bottom)=>({left:0,top,right:390,bottom});
+  const both=[wall(0,140),wall(222,600),wall(710,844)],s=go(both);assert.equal(s.size,140,'preferiu a apertada');assert.ok(clean(s,both));assert.equal(go([wall(0,140),wall(222,844)]).size,100);
+  // folga justa de 93 px entre dois blocos, em qualquer altura: a busca não passa por cima dela
+  for(let y=200;y<212;y++)assert.equal(go([wall(0,140),wall(222,y+60),wall(y+153,844)]).size,120,'pulou a vaga justa em '+(y+60))}
  const full=[{left:0,top:0,right:1440,bottom:900}],away=at({boxes:full});assert.equal(away.kind,'away');assert.ok(F.wingBox(away,away.size).left>=1440||F.wingBox(away,away.size).right<=0);
  // o ponteiro a 420 px não o arranca dali; oscilando 200 px, a vaga é a mesma
  let spot=at({boxes:column});const first=spot;let hops=0;
@@ -122,6 +127,13 @@ const view={width:1440,height:900};
  // encolhe já; cresce só depois de 1,5 s
  assert.equal(F.nextSize(300,190,0),190);assert.equal(F.nextSize(190,300,1400),190);assert.equal(F.nextSize(190,300,1500),300);
  console.log('PASS beirada e tamanho');
+}
+
+// rolagem lenta no toque: quem lê fica com as linhas inteiras; na rápida ele aparece mais
+{
+ for(const v of[0,100,300])assert.equal(F.peekOut(v),F.peekOut(0),'lenta: '+v);assert.ok(F.peekOut(0)>=0.2&&F.peekOut(0)<=0.25,'só olhos e chifres');near(F.peekOut(900),0.08,0.001);
+ for(let v=0;v<900;v+=10)assert.ok(F.peekOut(v+10)<=F.peekOut(v)&&F.peekOut(v)-F.peekOut(v+10)<0.01,'sem degrau');
+ console.log('PASS borda na rolagem');
 }
 
 // primeira saída: cresce no meio do caminho e termina no tamanho de viagem

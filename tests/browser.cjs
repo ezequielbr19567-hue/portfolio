@@ -451,6 +451,9 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
  const jump=(p,y)=>p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),y),where=p=>p.evaluate(()=>window.at());
  const landed=p=>p.waitForFunction(()=>window.told==='perch'&&document.documentElement.dataset.voo==='perch',null,{timeout:16000}).then(()=>p.waitForTimeout(80));
  const phone={viewport:{width:390,height:844},hasTouch:true,isMobile:true};
+ // dedo de verdade: `synthesizeScrollGesture` não rola a página aqui
+ const finger=async p=>{const cdp=await p.context().newCDPSession(p),send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  return async(dist,ms,x=120,y=720)=>{const t=performance.now();await send('touchStart',x,y);for(let k=0;k<1;){k=Math.min(1,(performance.now()-t)/ms);await send('touchMove',x,y-dist*k);await p.waitForTimeout(8)}await send('touchEnd')}};
  for(const [w,h] of [[1440,900],[1024,768],[390,844]])for(const path of ['','/servicos']){const p=await start(path,w<700?phone:{viewport:{width:w,height:h}},spy),name=`${w} ${path||'/'}`;
   const end=await p.evaluate(()=>document.documentElement.scrollHeight-innerHeight);await jump(p,h);await p.waitForFunction(()=>!['home','loose'].includes(document.documentElement.dataset.voo||'home'),null,{timeout:9000});
   let stops=0,seen=0;for(let y=h;y<end+300;y+=300){await jump(p,y);await p.waitForTimeout(900);const [bad,a]=await p.evaluate(()=>[window.over(),window.at()]);if(a.state==='home'||a.state==='return')continue;
@@ -493,7 +496,7 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   await p.mouse.move(hx,hy);await p.waitForTimeout(700);await p.mouse.click(hx,hy);await p.waitForFunction(()=>location.hash==='#contato',null,{timeout:1500});assert.deepEqual(await p.evaluate(()=>[window.log.filter(l=>l.n==='pirueta').length,window.acts.filter(a=>a[0]==='carinho').length]),[0,0]);await p.context().close();}
  {const p=await start('/servicos',phone,spy);await jump(p,1500);await p.waitForTimeout(2600);await landed(p);await p.waitForTimeout(2600);const a=await where(p);await p.evaluate(()=>{window.log=[];window.acts=[]});
   await p.touchscreen.tap(a.x,a.y);await p.waitForTimeout(250);assert.equal((await where(p)).act,'carinho');await p.waitForTimeout(500);await p.touchscreen.tap(a.x,a.y);await p.waitForTimeout(200);assert.equal((await where(p)).act,'pirueta');await p.waitForTimeout(1800);await p.evaluate(()=>{window.log=[];window.acts=[]});
-  const b=await where(p),cdp=await p.context().newCDPSession(p);await cdp.send('Input.synthesizeScrollGesture',{x:Math.round(b.x),y:Math.round(b.y),yDistance:-120,speed:400,gestureSourceType:'touch'});await p.waitForTimeout(200);assert.ok(!(await p.evaluate(()=>window.acts.map(a=>a[0]))).some(a=>a==='carinho'||a==='pirueta'),'deslizar virou toque');await p.context().close();}
+  const b=await where(p),drag=await finger(p),from=await p.evaluate(()=>scrollY);await drag(120,300,Math.round(b.x),Math.round(b.y));await p.waitForTimeout(200);assert.ok(await p.evaluate(y=>scrollY>y+60,from),'o deslize não rolou');assert.ok(!(await p.evaluate(()=>window.acts.map(a=>a[0]))).some(a=>a==='carinho'||a==='pirueta'),'deslizar virou toque');await p.context().close();}
  console.log('PASS petting: slow hand, taps, links under him still work');
 
  // o caco do Risco: cabeçada no instante certo, de volta à vaga, no máximo uma a cada 30 s
@@ -538,6 +541,35 @@ const server=serve(port,{PORTFOLIO_FIXTURE_FILE:fixture});process.on('exit',()=>
   for(let y=1560;y<=2960;y+=100){await jump(p,y);await p.waitForTimeout(1100);const a=await where(p),s=a.x>195?-1:1,near=a.x+s*a.size*.1,far=a.x+s*a.size*.46;kinds.push(a.kind+a.size);if(a.kind==='away'||Math.min(near,far)<-1||Math.max(near,far)>391)cut.push([y,a.kind,Math.round(a.x),a.size].join())}
   assert.deepEqual(cut,[],'rosto cortado ou fora da tela');assert.ok(kinds.filter(k=>/^(gap|ledge)/.test(k)).length>=kinds.length*.6,'corpo inteiro em poucas paradas: '+kinds);await p.context().close();}
  console.log('PASS phone case studies: whole head in sight');
+
+ // puxão para longe com ele sentado num cartão: ele fica, rebate o caco e só depois segue o ponteiro
+ const seated=async()=>{const p=await start('',{viewport:{width:1440,height:900}},spy);await p.mouse.move(700,500);let a;
+  for(let y=500;y<3000&&a?.kind!=='ledge';y+=100){await jump(p,y);await p.mouse.move(700,480+(y/100)%2*8);await p.waitForTimeout(400);await landed(p);a=await where(p)}
+  assert.equal(a.kind,'ledge');await p.waitForTimeout(1800);for(let i=1;i<=20;i++){await p.mouse.move(700+(a.x-670)*i/20,488+(a.y-638)*i/20);await p.waitForTimeout(25)}await p.waitForTimeout(300);assert.deepEqual(await p.evaluate(()=>window.log.filter(l=>l.n==='caco').length),0);await p.evaluate(()=>{window.log=[]});return [p,a]};
+ const yank=(p,a,x,y)=>p.evaluate(([x0,y0,x1,y1])=>new Promise(done=>{let i=0;const go=()=>{const t=++i/7;window.dispatchEvent(new PointerEvent('pointermove',{clientX:x0+(x1-x0)*t,clientY:y0+(y1-y0)*t,pointerType:'mouse'}));i<7?requestAnimationFrame(go):done()};go()}),[a.x+30,a.y-150,x,y]);
+ for(const [x,y] of [[1400,120],[1380,860]]){const [p,a]=await seated();assert.ok(Math.hypot(x-a.x,y-a.y)>420);await yank(p,a,x,y);await p.waitForFunction(()=>window.log.some(l=>l.n==='corta'),null,{timeout:3000});
+  const hit=await p.evaluate(()=>{const c=window.log.find(l=>l.n==='caco'),k=window.log.find(l=>l.n==='corta');return {gap:Math.hypot(c.d.x-k.at.x,c.d.y-k.at.y)/k.at.size,act:k.at.act}});
+  assert.equal(hit.act,'caco','largou a cena');assert.ok(hit.gap<=0.7,'caco no vazio: '+hit.gap.toFixed(2));await p.waitForTimeout(2200);const b=await where(p);assert.ok(Math.hypot(b.x-a.x,b.y-a.y)>60,'não foi atrás do ponteiro depois');await p.context().close();}
+ // se a página corre no meio do arremesso, o caco volta calado: nem batida nem risada
+ {const [p,a]=await seated();await yank(p,a,1400,120);await p.waitForTimeout(150);assert.ok(await p.evaluate(()=>window.log.some(l=>l.n==='caco')));await jump(p,await p.evaluate(()=>scrollY+500));await p.waitForTimeout(120);
+  assert.notEqual((await where(p)).act,'caco');await p.waitForTimeout(2000);assert.deepEqual(await p.evaluate(()=>window.log.map(l=>l.n).filter(n=>n==='corta'||n==='risada')),[],'riu de nada');
+  assert.equal(await p.locator('.risco-cut').evaluate(e=>e.getAnimations().length),0,'caco esquecido na tela');await p.context().close();}
+ console.log('PASS a hard pull does not spoil the shard scene');
+
+ // celular: a primeira pirueta aparece inteira mesmo com a pessoa deslizando sem parar
+ for(const [gap,ms] of [[500,220],[300,50],[120,220]]){const p=await start('',phone,spy),drag=await finger(p);for(let i=0;i<5;i++){await drag(380,ms);await p.waitForTimeout(gap)}await p.waitForTimeout(900);
+  const seen=await p.evaluate(()=>window.film.filter(a=>a.act==='pirueta').map(a=>{const l=a.x-a.size*.46,r=a.x+a.size*.46,t=a.y-a.size*.4,b=a.y+a.size*.26;return (Math.min(r,innerWidth)-Math.max(l,0))*(Math.min(b,innerHeight)-Math.max(t,0))/((r-l)*(b-t))}));
+  assert.ok(seen.length>20,'sem pirueta');assert.ok(Math.min(...seen)>=0.9,`pirueta cortada com ${gap} ms entre deslizes: ${Math.min(...seen).toFixed(2)}`);await p.context().close();}
+ // o puxão forte que o solta da ilha não gasta a pirueta ainda no alto da tela
+ {const p=await start('',phone,spy);await p.evaluate(()=>new Promise(done=>{let n=0;const go=()=>{scrollBy({top:150,behavior:'instant'});++n<11?requestAnimationFrame(go):done()};go()}));await p.waitForTimeout(2600);
+  const f=await p.evaluate(()=>{const a=window.film.filter(a=>a.act==='pirueta');return a.length&&{late:a[0].t-window.film[0].t,y:a[0].y-a[0].size*.4}});assert.ok(f&&f.late>=500&&f.y>=0,'pirueta fora de hora: '+JSON.stringify(f));await p.context().close();}
+ console.log('PASS phone: first pirouette fully in sight while swiping');
+
+ // celular, leitura rolando devagar: na borda sobram olhos e chifres, sem tapar o fim das linhas
+ {const p=await start('',phone,spy),drag=await finger(p);await jump(p,1200);await p.waitForTimeout(2600);const deep=[],shows=[];let done=false;const read=drag(600,6000).then(()=>done=true);await p.waitForTimeout(1200);
+  while(!done){const [a,cover]=await p.evaluate(()=>{const a=window.at(),l=a.x-a.size*.4;return [a,Math.max(0,...window.things().filter(q=>q[1]<a.y+a.size*.26&&q[3]>a.y-a.size*.4&&q[2]<innerWidth).map(q=>q[2]-l))]});if(!done&&a.state==='loose'){deep.push(cover);shows.push(390-(a.x-a.size*.4))}await p.waitForTimeout(200)}await read;
+  assert.ok(deep.length>8,'não ficou na borda');assert.ok(Math.max(...deep)<=12,'tapa o fim das linhas: '+Math.max(...deep).toFixed(0)+'px');assert.ok(Math.min(...shows)>=16,'sumiu da borda');await p.context().close();}
+ console.log('PASS phone: slow reading keeps line ends clear');
 
  // dormindo: nenhum quadro 3D, mas ele respira; ao acordar não dá tranco
  const beds=new Set();for(const y of [830,1500,1610,2200,700]){if(beds.has('gap')&&beds.has('ledge'))break;const p=await start('',{viewport:{width:1440,height:900}},spy);await p.mouse.move(700,450);await jump(p,y);await voo(p,['sleep']);await p.waitForTimeout(900);

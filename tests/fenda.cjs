@@ -186,7 +186,7 @@ function load(file,mocks={}){
  log.length=0;stop();go('keydown');mock.timers.tick(5000);assert.deepEqual(log,[]);
  // eventos combinados entre Zefim, Risco e som
  const {EVENTS,emit,listen}=load('lib/events.ts');
- assert.deepEqual({...EVENTS},{reality:'fenda:reality',voo:'fenda:voo',pirueta:'fenda:pirueta',rapido:'fenda:rapido',caco:'fenda:caco',corta:'fenda:corta',tinido:'fenda:tinido',risada:'fenda:risada',estrela:'fenda:estrela'});
+ assert.deepEqual({...EVENTS},{reality:'fenda:reality',voo:'fenda:voo',pirueta:'fenda:pirueta',rapido:'fenda:rapido',caco:'fenda:caco',desiste:'fenda:desiste',corta:'fenda:corta',tinido:'fenda:tinido',risada:'fenda:risada',estrela:'fenda:estrela'});
  const got=[];const off=listen(EVENTS.estrela,d=>got.push(d.index));const off2=listen(EVENTS.corta,()=>got.push('corta'));
  emit(EVENTS.estrela,{index:3});emit(EVENTS.corta);off();off2();emit(EVENTS.estrela,{index:4});assert.deepEqual(got,[3,'corta']);
  mock.timers.reset();delete globalThis.window;}

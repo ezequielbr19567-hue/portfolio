@@ -9,6 +9,8 @@ export const EVENTS = {
   rapido: "fenda:rapido",
   /** O Risco atirou um caco no Zefim, que tem `ms` para se preparar. */
   caco: "fenda:caco",
+  /** O Zefim largou a cena antes de o caco chegar. */
+  desiste: "fenda:desiste",
   /** O instante da cabeçada no caco. No máximo 1 a cada 30 s. */
   corta: "fenda:corta",
   tinido: "fenda:tinido",
@@ -26,6 +28,7 @@ export type EventDetails = {
   "fenda:rapido": { speed: number };
   /** Onde e em quanto tempo o caco chega, em px da tela. */
   "fenda:caco": { x: number; y: number; ms: number };
+  "fenda:desiste": undefined;
   "fenda:corta": undefined;
   "fenda:tinido": undefined;
   "fenda:risada": undefined;

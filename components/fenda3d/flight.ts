@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { emit, EVENTS, listen, shareZefim, type FlightState } from "@/lib/events";
 import {
-  closeUp, DENSITY, DIVE, facing, FAR, FEET, findSpot, GLIDE, GROUNDED, headBox, isClear, keepsSpot, leavesHome, LIFT, nextQuality, nextSize, nextState, resized, roomiest,
+  closeUp, DENSITY, DIVE, facing, FAR, FEET, findSpot, GLIDE, GROUNDED, headBox, isClear, keepsSpot, leavesHome, LIFT, nextQuality, nextSize, nextState, peekOut, resized, roomiest,
   SIZES, SLEEP_AFTER, SLEEP_AFTER_TOUCH, spring, touches, wingBox, type Body, type HomeView, type Point, type Spot, type Spring,
 } from "@/lib/flight";
 import { createGestures, createPetting, LENGTH, tapReaction, watchCircles, type Gesture } from "@/lib/flightGestures";
@@ -23,6 +23,8 @@ const SPIN_EVERY = 4000, LOOP_EVERY = 2600;
 const PUSH = 40;
 /** Sem rolagem por este tempo, a página parou. */
 const STOPPED = 140;
+/** Intervalo entre dois deslizes de quem segue descendo a página. */
+const SWIPES = 700;
 
 const { clamp, lerp } = THREE.MathUtils;
 const soft = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
@@ -71,6 +73,8 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   let was = 0, launch = 1, back = 0, depth = 10, gone = 0;
   /** A primeira saída da visita vem na direção de quem olha. */
   let grand = false, departed = false, spun = false, leaving = false;
+  /** Da primeira saída até o fim da pirueta dela. */
+  let debut = false;
   let aside = { x: 0, y: 0 };
   let from = { unit: 1, turn: new THREE.Quaternion() };
   let exit: Body = { ...body };
@@ -87,7 +91,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   // Pessoa
   let pointer: Point | null = null, touch = coarse, busyHand = false, speed = 0, movedAt = 0;
   let gestureAt = performance.now(), link: Element | null = null, linkAt: Point | null = null, called: Point | null = null, diveUntil = 0, strokedAt = -1e5;
-  let wind = 0, lastY = window.scrollY, scrollAt = -1e5;
+  let wind = 0, lastY = window.scrollY, scrollAt = -1e5, flow = 0, flowY = lastY;
 
   // Corpo
   let look: 1 | -1 = 1, turn = 1, tilt = 0, bank = 0, asleep = 0, resting = 0, flap = 1, bliss = 0, curl = 0;
@@ -96,7 +100,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   // Gestos
   const gestures = createGestures(), pet = createPetting();
   let act: Gesture | null = null, actAt = -10, greeted = false, played = false, held: Point | null = null;
-  let shard: (Point & { ms: number }) | null = null;
+  let shard: (Point & { ms: number; at: number }) | null = null;
 
   const typing = () => !!document.activeElement?.matches(TYPING);
   const selecting = () => window.getSelection()?.type === "Range";
@@ -137,7 +141,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     unit = shot.unit;
     spot = held = shard = null;
     size = sizes()[0];
-    grand = !departed;
+    grand = debut = !departed;
     leaving = true;
     spun = false;
     enter("loose");
@@ -152,6 +156,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   function settle() {
     if (!home.away) return;
     enter("home");
+    dropShard();
     canvas.style.visibility = "hidden";
     canvas.style.opacity = "";
     note("vaga", null);
@@ -168,6 +173,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     else html.dataset.voo = next;
     if (next === "return") {
       back = 0;
+      dropShard();
       exit = { ...body };
       exitUnit = unit;
     }
@@ -235,6 +241,17 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     return true;
   }
 
+  /** O caco fica sem quem o rebata: o Risco precisa saber. */
+  function dropShard() {
+    if (act === "caco") {
+      gestures.stop("caco");
+      act = null;
+      note("gesto", null);
+    }
+    if (shard && clock - shard.at < shard.ms) emit(EVENTS.desiste);
+    shard = null;
+  }
+
   function pirouette() {
     const now = performance.now();
     if (now - spunAt < 1200 || !begin("pirueta")) return;
@@ -266,6 +283,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
       act = doing;
       note("gesto", doing);
     }
+    if (shard && act !== "caco") dropShard();
     if (act === "carinho") held ??= { x: body.x, y: body.y };
     if (state !== "perch" || !landed || spot?.kind === "away") return;
     const since = clock - landedAt;
@@ -364,7 +382,8 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
         }
       }
       if (touch && now - scrollAt > 0 && Math.abs(dy) / Math.max(8, now - scrollAt) > 6) {
-        whirl(now);
+        // Na estreia, a pirueta tem hora: o deslize que o solta não a gasta ainda no alto da tela.
+        if (!debut) whirl(now);
         // Sem ponteiro, o deslize forte é o puxão que provoca o Risco.
         if (now - rapidAt > 260) emit(EVENTS.rapido, { speed: 1 });
         rapidAt = now;
@@ -494,7 +513,10 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     if (state === "home") return;
     if (still) return settle();
     // Com uma janela aberta na frente, ele espera.
-    if (covered()) return viewer.setActive(false);
+    if (covered()) {
+      dropShard();
+      return viewer.setActive(false);
+    }
     clock += dt;
     const shot = home.shot(home.rect());
     if (level >= GROUNDED) {
@@ -514,7 +536,8 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
       nest: !!roost,
       arrived: state === "return" ? back >= 1 : state === "loose" ? launch >= 1 : landed,
       running: running(now),
-      near: touch || !pointer || Math.hypot(pointer.x - body.x, pointer.y - body.y) <= FAR,
+      // No meio da cabeçada ele não larga o cartão para seguir o ponteiro.
+      near: touch || act === "caco" || !pointer || Math.hypot(pointer.x - body.x, pointer.y - body.y) <= FAR,
       pushed: lost,
     });
     if (next === "home") return settle();
@@ -532,8 +555,12 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
     const down = state === "perch" || state === "sleep";
     if (roost && down) return [roost, GLIDE];
     if (state === "loose" && launch < 1 && grand && launch < 0.5) return [{ x: lerp(shot.x, view.width / 2, 0.4), y: view.height * 0.42 }, DRIFT];
+    // A estreia é para ser vista: enquanto a pessoa segue deslizando, a borda espera a pirueta acabar.
+    if (debut && now - scrollAt < SWIPES && (!spot || spot.kind === "edge" || spot.kind === "away")) {
+      return [{ x: view.width - Math.max(wide(), size) * 0.5, y: view.height * 0.44 }, DRIFT];
+    }
     // No toque, enquanto a página corre ele a acompanha pela borda direita.
-    if (!spot) return [{ x: view.width + size * 0.08, y: clamp(view.height * (0.44 + wind), size, view.height - size) }, GLIDE];
+    if (!spot) return [{ x: view.width + size * peekOut(flow), y: clamp(view.height * (0.44 + wind), size, view.height - size) }, GLIDE];
     if (act === "carinho" && held && pointer && !touch) {
       // Empurra a cabeça contra a mão.
       const far = Math.hypot(pointer.x - held.x, pointer.y - held.y) || 1;
@@ -563,11 +590,14 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
   function fly(dt: number, now: number, shot: HomeShot, fresh: boolean, roost: Roost) {
     wind *= Math.exp(-dt * 1.6);
     if (now - movedAt > 90) speed *= Math.exp(-dt * 14);
+    if (dt) flow = lerp(flow, Math.abs(window.scrollY - flowY) / dt, 1 - Math.exp(-dt * 6));
+    flowY = window.scrollY;
     launch = Math.min(1, launch + dt / (grand ? GRAND_LAUNCH : LAUNCH));
     if (grand && !spun && launch > 0.6) {
       spun = departed = true;
       pirouette();
     }
+    if (launch === 1 && act !== "pirueta") debut = false;
     if (state === "return") {
       back = Math.min(1, back + dt / RETURN);
       const e = soft(back), carry = back * (1 - back) * (1 - back) * RETURN, x = body.x, y = body.y;
@@ -698,7 +728,7 @@ export function mountFlight(layer: HTMLElement, home: ZefimHome) {
 
   const stops = [
     listen(EVENTS.caco, ({ x, y, ms }) => {
-      if ((state === "follow" || state === "perch") && begin("caco")) shard = { x, y, ms: ms / 1000 };
+      if ((state === "follow" || state === "perch") && begin("caco")) shard = { x, y, ms: ms / 1000, at: clock };
     }),
     shareZefim(() => {
       const now = performance.now(), doing = gestures.current(now);

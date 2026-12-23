@@ -165,6 +165,8 @@ type Search = {
 const SMALLER = 130, PERCH = 260, PEEK = 340, STAY = 160;
 /** Quanto o centro dele passa da borda da tela ao espiar. A partir de 0,1 o rosto sairia cortado (veja headBox). */
 const PEEKS = [0, 0.04, 0.08];
+/** Abaixo de 120 px ele vira enfeite: na tela pequena, só quando não há vaga maior em altura nenhuma. */
+const TINY = 120, SHRUNK = 420;
 /** Na tela pequena quase tudo é margem estreita: espiar é o último recurso, depois de qualquer vaga de corpo inteiro. */
 const LAST = 1400;
 
@@ -174,7 +176,7 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
   const costOf = ({ x, y, size, kind }: Spot, extra: number) => {
     const away = pointer ? Math.hypot(x - pointer.x, y - pointer.y) : 0, close = size * 0.5 + 40;
     const company = pointer ? Math.max(0, away - 260) + Math.max(0, close - away) * 3 : 0;
-    return company + Math.hypot(x - from.x, y - from.y) * (pointer ? 0.35 : 0.8) + sizes.filter((one) => one > size).length * SMALLER - (kind === "ledge" ? PERCH : 0) + extra;
+    return company + Math.hypot(x - from.x, y - from.y) * (pointer ? 0.35 : 0.8) + sizes.filter((one) => one > size).length * SMALLER - (kind === "ledge" ? PERCH : 0) + (narrow && size < TINY ? SHRUNK : 0) + extra;
   };
   let best: Spot | null = null, least = Infinity;
   const offer = (spot: Spot, extra = 0) => {
@@ -201,7 +203,11 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
         if (x > half && x < view.width - half && y - LIFT > top && y < bottom) offer({ x, y, size, kind: "ledge" });
       }
     }
-    for (let y = top; y <= bottom; y += step) {
+    const rows = Array.from({ length: Math.max(0, Math.floor((bottom - top) / step) + 1) }, (_, i) => top + i * step);
+    // Entre um texto e outro sobra pouca altura: na tela pequena tenta também rente por baixo de cada um, para não pular a vaga justa.
+    if (narrow) for (const box of boxes) rows.push(box.bottom + top + 0.01);
+    for (const y of rows) {
+      if (y < top || y > bottom) continue;
       for (let x = half; whole && x <= view.width - half; x += step) offer({ x, y, size, kind: "gap" });
       // A coluna da direita, rente à borda, não cai na grade.
       if (whole) offer({ x: view.width - half, y, size, kind: "gap" });
@@ -211,6 +217,14 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
   if (best) return best;
   const size = sizes[sizes.length - 1], right = from.x > view.width / 2;
   return { x: right ? view.width + size * 0.7 : -size * 0.7, y: clamp(from.y, size, view.height - size), size, kind: "away" };
+}
+
+/**
+ * No toque, com a página correndo: quanto o centro dele passa da borda, em larguras.
+ * `flow` é a velocidade da rolagem em px/s; devagar é leitura, e sobram à vista só os olhos e os chifres.
+ */
+export function peekOut(flow: number) {
+  return 0.22 - 0.14 * clamp((flow - 300) / 400, 0, 1);
 }
 
 /** O maior tamanho que cabe naquela vaga, sem sair dela. */
