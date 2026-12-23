@@ -1,15 +1,5 @@
-import { requestLanguage } from "@/lib/requestLanguage";
+import NotFoundView from "@/components/NotFoundView";
 
-export default async function NotFound() {
-  const language = await requestLanguage();
-  const t = (pt: string, en: string) => (language === "pt" ? pt : en);
-  return (
-    <main className="contentRecovery">
-      <div className="panel">
-        <h1>{t("Esta página não existe", "This page doesn't exist")}</h1>
-        <p>{t("O endereço pode ter mudado ou estar escrito errado.", "The address may have changed or been mistyped.")}</p>
-        <p><a className="btn btn-primary" href="/">{t("Ir para o início", "Go to the home page")}</a></p>
-      </div>
-    </main>
-  );
+export default function NotFound() {
+  return <NotFoundView home="/" />;
 }
