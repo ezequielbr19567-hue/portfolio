@@ -12,20 +12,20 @@ const EMPTY = { displayName: "", identityType: "roblox" as ReviewIdentityType, r
 
 const LABELS = {
   pt: {
-    heading: "Avaliações", average: "média de avaliações", count: "avaliações aprovadas", policy: "Média das avaliações publicadas após moderação. Nomes informados pelos autores, sem verificação de identidade.",
-    leave: "Deixar uma avaliação", worked: "Já trabalhamos juntos?", invite: "Conte sua experiência.", rules: "Conte o que foi entregue, como foi a comunicação e o que poderia melhorar. Nome e texto ficam públicos após moderação; não inclua dados privados.",
+    heading: "Avaliações", count: "avaliações",
+    leave: "Deixar uma avaliação", worked: "Já trabalhamos juntos?", rules: "O nome e o texto aparecem no site depois de aprovados.",
     identity: "Como seu nome deve aparecer?", roblox: "Nick do Roblox", discord: "Nick do Discord", custom: "Nome personalizado", name: "Nick / nome", stars: "Estrelas",
     title: "Título do projeto", titleHint: "Título do projeto ou comissão", description: "Descrição", descriptionHint: "Como foi sua experiência e em que eu trabalhei?",
-    image: "Imagem do projeto (opcional)", imageHint: "Escolha um arquivo JPG, PNG, WEBP ou GIF de até 3 MB.", send: "Enviar para aprovação", sending: "Enviando...",
+    image: "Imagem do projeto (opcional)", imageHint: "JPG, PNG, WEBP ou GIF, até 3 MB.", send: "Enviar para aprovação", sending: "Enviando...",
     success: "Obrigado! Sua avaliação foi enviada e está aguardando aprovação.", error: "Não foi possível enviar. Escolha uma nota e confira os campos obrigatórios e a imagem.",
     unavailable: "Avaliações indisponíveis no momento. Tente novamente mais tarde.", loading: "Carregando avaliações…",
   },
   en: {
-    heading: "Reviews", average: "average rating", count: "approved reviews", policy: "Average of reviews published after moderation. Names are provided by the authors and are not identity-verified.",
-    leave: "Leave a review", worked: "Have we worked together?", invite: "Share your experience.", rules: "Describe the delivery, communication and what could improve. Your name and text become public after moderation; do not include private details.",
+    heading: "Reviews", count: "reviews",
+    leave: "Leave a review", worked: "Have we worked together?", rules: "Your name and text appear on the site once approved.",
     identity: "How should your name appear?", roblox: "Roblox username", discord: "Discord username", custom: "Custom name", name: "Username / name", stars: "Rating",
     title: "Project title", titleHint: "Project or commission title", description: "Description", descriptionHint: "What was your experience and what did I work on?",
-    image: "Project image (optional)", imageHint: "Choose a JPG, PNG, WEBP or GIF file up to 3 MB.", send: "Send for approval", sending: "Sending...",
+    image: "Project image (optional)", imageHint: "JPG, PNG, WEBP or GIF, up to 3 MB.", send: "Send for approval", sending: "Sending...",
     success: "Thanks! Your review was sent and is waiting for approval.", error: "Could not send the review. Choose a rating and check the required fields and image file.",
     unavailable: "Reviews are currently unavailable. Please try again later.", loading: "Loading reviews…",
   },
@@ -104,14 +104,13 @@ export default function Reviews({ language }: { language: Language }) {
     <section id="avaliacoes" className="section section-wide">
       {/* Sem nenhuma publicada, a seção convida em vez de anunciar uma lista vazia. */}
       <h2>{reviews.length > 0 ? labels.heading : labels.worked}</h2>
-      {count > 0 && average !== null && (
-        <div className="reviewScore">
-          <span>{labels.average}</span>
+      {/* Média de uma ou duas avaliações não diz nada além delas mesmas. */}
+      {count > 2 && average !== null && (
+        <p className="reviewScore">
           <strong>{average.toFixed(1)}</strong>
           <Stars rating={average} />
           <span>{count} {labels.count}</span>
-          <p>{labels.policy}</p>
-        </div>
+        </p>
       )}
 
       {reviews.length > 0 && (
@@ -121,7 +120,7 @@ export default function Reviews({ language }: { language: Language }) {
               {review.image_url && <img src={safeMediaUrl(review.image_url) || undefined} alt={review.title} loading="lazy" decoding="async" />}
               <Stars rating={review.rating} />
               <h3>{review.title}</h3>
-              <p>{review.description}</p>
+              <p>{review.description.replace(/ +([,.;!?])/g, "$1")}</p>
               <p className="review-author">
                 {review.display_name} ({review.identity_type === "roblox" ? "Roblox" : review.identity_type === "discord" ? "Discord" : labels.custom}),{" "}
                 <time dateTime={review.created_at}>{new Date(review.created_at).toLocaleDateString(language === "pt" ? "pt-BR" : "en-US", { month: "short", year: "numeric" })}</time>
@@ -133,10 +132,7 @@ export default function Reviews({ language }: { language: Language }) {
 
       <details className="reviewDisclosure">
         <summary>
-          <span>
-            {labels.leave}
-            <small>{labels.invite}</small>
-          </span>
+          <span>{labels.leave}</span>
           <span aria-hidden="true">+</span>
         </summary>
         <form className="reviewForm" aria-busy={sending} onSubmit={submit}>

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/core.cjs && node tests/content-regression.cjs && node tests/media-security.cjs && node tests/security.cjs && node tests/areas.cjs && node tests/viagem.cjs && node tests/fenda.cjs && node tests/maquete.cjs && node tests/flight.cjs && node tests/risco.cjs && node tests/sound.cjs",
+    "test": "node tests/core.cjs && node tests/content-regression.cjs && node tests/media-security.cjs && node tests/security.cjs && node tests/areas.cjs && node tests/ponte.cjs && node tests/video.cjs && node tests/viagem.cjs && node tests/fenda.cjs && node tests/maquete.cjs && node tests/flight.cjs && node tests/risco.cjs && node tests/sound.cjs",
     "test:browser": "node tests/browser.cjs"
   },
   "dependencies": {

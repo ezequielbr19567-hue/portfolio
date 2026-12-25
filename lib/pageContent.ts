@@ -1,5 +1,5 @@
 import type { Language, LocalizedText, MediaItem, PortfolioCard, PortfolioContent, RobloxGame } from "@/config/portfolio";
-import { ENGLISH, LEAD_WORLD, LEVELS } from "@/config/games";
+import { ENGLISH, LEAD_WORLD, NEUTRAL, REPEATED_PHOTOS, STYLE_NAMES, STYLE_SPELLINGS } from "@/config/games";
 import { text } from "./i18n";
 
 export type PageContent = { status: "ok"; content: PortfolioContent } | { status: "unavailable" };
@@ -24,7 +24,6 @@ export async function loadPageContent(fetcher: Fetcher, timeoutMs = 2000): Promi
   }
 }
 
-/** Imagem da construção cujo título contém `match`. */
 /** Textos que o painel preenche sozinho em um item novo. */
 const PLACEHOLDERS = new Set(["Descreva este projeto.", "Describe this project.", "Descreva sua contribuição.", "Describe your contribution.", "Descreva este pacote.", "Describe this package.", "Descrição", "Description", "Item incluso", "Included item"]);
 
@@ -32,12 +31,15 @@ const PLACEHOLDERS = new Set(["Descreva este projeto.", "Describe this project."
 export const isLeadWorld = (item: Pick<PortfolioCard, "title">): boolean =>
   [text(item.title, "pt"), text(item.title, "en")].some((title) => title.includes(LEAD_WORLD));
 
-const ROLES = new Set(["builder", "programação", "programming"]);
+const ROLES = new Set(["build", "builder", "script", "programação", "programming"]);
+const LEVELS = new Set(["básico", "intermediário", "avançado"]);
+/** Marcador que o painel guarda no começo do texto. */
+const BULLET = /^[•◦▪‣·]+\s*/;
 
 /** O destaque do mapa; a função dele, igual em todos, não é destaque. */
 export function cardHighlight(value: LocalizedText | undefined, language: Language): string {
-  const label = value ? text(value, language).trim() : "";
-  return ROLES.has(label.toLowerCase()) ? "" : label;
+  if (!value || (["pt", "en"] as const).some((code) => ROLES.has(text(value, code).trim().toLowerCase()))) return "";
+  return text(value, language).trim();
 }
 
 /** O mapa com mais visitas, as outras construções da mais recente para a mais antiga e, no fim, os sistemas que têm título. */
@@ -47,35 +49,46 @@ export function galleryItems(content: PortfolioContent): PortfolioCard[] {
   return [...worlds.filter(isLeadWorld), ...worlds.filter((item) => !isLeadWorld(item)), ...systems];
 }
 
+/** "Stud Style" e "Semi-Realism" saem com o nome que a lista de preços usa. */
+function styleName(label: string, language: Language): string | undefined {
+  const style = STYLE_SPELLINGS[label.toLowerCase().replace(/[\s-]+/g, "")];
+  return style && STYLE_NAMES[style][language];
+}
+
 /** Vazio ou texto de preenchimento num idioma não esconde o que está escrito no outro. */
 export function cleanDescription(value: LocalizedText, language: Language): string {
   const clean = (code: Language) => {
     const result = text(value, code).trim();
-    return PLACEHOLDERS.has(result) ? "" : result;
+    const bare = result.replace(BULLET, "");
+    return PLACEHOLDERS.has(result) ? "" : (NEUTRAL[bare] ?? styleName(bare, language) ?? result);
   };
   if (language === "pt") return clean("pt") || clean("en");
   const pt = clean("pt");
   return clean("en") || ENGLISH[pt] || pt;
 }
 
-/** O nível do mapa, com a mesma palavra em todos os cartões. */
-export function levelLabel(value: LocalizedText, language: Language): string {
-  return (language === "en" && LEVELS[text(value, "pt").trim()]) || text(value, language);
+/** As etiquetas do cartão, menos o nível: quem procura um mapa escolhe pela foto. */
+export function cardTags(tags: LocalizedText[] | undefined, language: Language): string[] {
+  return (tags ?? [])
+    .filter((tag) => !LEVELS.has(text(tag, "pt").trim().toLowerCase()))
+    .map((tag) => text(tag, language).trim())
+    .filter(Boolean);
 }
 
 /** Título e preço sem o ponto final digitado no painel. */
 export const plainTitle = (value: string): string => value.trim().replace(/[.\s]+$/, "");
 
-/** O preço que a pessoa lê, que é também o que entra na estimativa. */
-export const priceLabel = (value: LocalizedText, language: Language): string => plainTitle(cleanDescription(value, language));
+/** O preço que a pessoa lê, que é também o que entra na estimativa: "10000 Robux" sai como "10.000 Robux". */
+export const priceLabel = (value: LocalizedText, language: Language): string =>
+  plainTitle(cleanDescription(value, language)).replace(/\d{4,}/g, (digits) => Number(digits).toLocaleString(language === "pt" ? "pt-BR" : "en-US"));
 
 /** Item de pacote: a lista já desenha o marcador, então o digitado no painel sai. */
 export function featureLabel(value: LocalizedText, language: Language): string {
-  return cleanDescription(value, language).replace(/^[•◦▪‣·]+\s*/, "");
+  return cleanDescription(value, language).replace(BULLET, "");
 }
 
 export function extraMedia(content: PortfolioContent): MediaItem[] {
-  return content.media.filter((item) => Boolean(item.url?.trim()));
+  return content.media.filter((item) => item.url?.trim() && !REPEATED_PHOTOS.some((name) => item.url.endsWith(name)));
 }
 
 export function visibleGames(content: PortfolioContent): RobloxGame[] {
@@ -98,3 +111,7 @@ export function worldName(title: string, language: Language): { name: string; da
   if (!name || date.getUTCMonth() !== Number(month) - 1) return { name: title, date: "" };
   return { name, date: new Intl.DateTimeFormat(language === "pt" ? "pt-BR" : "en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(date) };
 }
+
+/** A data costuma estar só no título em português; vale para as duas línguas. */
+export const worldDate = (title: LocalizedText, language: Language): string =>
+  worldName(text(title, language), language).date || worldName(text(title, language === "pt" ? "en" : "pt"), language).date;

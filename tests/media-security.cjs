@@ -63,7 +63,10 @@ assert.equal(videoSource('https://youtube.com/shorts/dQw4w9WgXcQ').url, 'https:/
 assert.equal(videoSource('https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ').kind, 'link');
 assert.equal(videoSource('https://vimeo.com/123456/abc123').url, 'https://player.vimeo.com/video/123456?h=abc123');
 assert.equal(videoSource('https://player.vimeo.com/video/123456?h=abc123').url, 'https://player.vimeo.com/video/123456?h=abc123');
-assert.equal(videoSource('https://drive.google.com/file/d/abc_DEF-123/view').url, 'https://drive.google.com/file/d/abc_DEF-123/preview');
+// vídeo do Drive toca pelo próprio site; o player do Google, que mostra a conta do dono, só entra se isso falhar
+for (const link of ['https://drive.google.com/file/d/abc_DEF-123/view?usp=sharing', 'https://drive.google.com/open?id=abc_DEF-123']) assert.deepEqual(videoSource(link), { kind: 'file', url: '/api/video/abc_DEF-123', backup: 'https://drive.google.com/file/d/abc_DEF-123/preview' });
+assert.equal(videoSource('https://drive.google.com/drive/folders').kind, 'link');
+assert.equal(videoSource('https://drive.google.com.evil.example/file/d/abc_DEF-123/view').kind, 'link');
 assert.equal(videoSource('https://streamable.com/e/abcd').url, 'https://streamable.com/e/abcd');
 
 assert.equal(isPortfolioContent(defaultPortfolio), true, 'defaults remain loadable');
@@ -103,7 +106,7 @@ for (const change of invalidChanges) {
 
 const { VideoPlayer, ImageViewer } = load('components/PortfolioMedia.tsx');
 const facade = renderToStaticMarkup(React.createElement(VideoPlayer, { url: 'https://youtu.be/dQw4w9WgXcQ', title: 'Demo', language: 'pt' }));
-assert.match(facade, /Carregar vídeo/);
+assert.match(facade, /aria-label="Ver o vídeo: Demo"/);
 assert.doesNotMatch(facade, /<iframe|<video/, 'third-party players wait for user interaction');
 const invalidVideo = renderToStaticMarkup(React.createElement(VideoPlayer, { url: 'javascript:alert(1)', title: 'Demo', language: 'en' }));
 assert.match(invalidVideo, /Video unavailable/);
@@ -122,6 +125,8 @@ assert.match(image, /loading="lazy"/);
  assert.equal(imageSet(mine,[384,828]),`${smallImage(mine,384)} 384w, ${smallImage(mine,828)} 828w`);
  for(const other of ['https://outro.supabase.co/storage/v1/object/public/a.png','https://abc.supabase.co/rest/v1/tabela','https://abc.supabase.co.mal.com/storage/v1/object/public/a.png','http://abc.supabase.co/storage/v1/object/public/a.png','/art/zefim.webp','lixo','']){assert.equal(smallImage(other,640),other);assert.equal(imageSet(other,[384]),undefined);}
  delete process.env.NEXT_PUBLIC_SUPABASE_URL;assert.equal(smallImage(mine,640),mine);
+ // o endereço só dos mapas não tem a variável, e as fotos do site saem menores nele também
+ const his='https://okkupbokhknfbyvpdoqy.supabase.co/storage/v1/object/public/portfolio-media/a.png';assert.equal(smallImage(his,640),'/_next/image?url='+encodeURIComponent(his)+'&w=640&q=75');assert.equal(smallImage(his.replace('/public/','/sign/'),640),his.replace('/public/','/sign/'));
  if(before!==undefined)process.env.NEXT_PUBLIC_SUPABASE_URL=before;}
 
 console.log('PASS media security: unsafe protocols, URL confusion, header injection, provider allowlist, bounded content, bilingual fallbacks and lazy embeds');

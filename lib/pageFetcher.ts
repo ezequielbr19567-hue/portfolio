@@ -2,10 +2,11 @@ import { readFile } from "node:fs/promises";
 import { getPublicPortfolioContent } from "./contentStore";
 import { isPortfolioContent } from "./contentValidation";
 import type { Fetcher } from "./pageContent";
+import { bridgedContent } from "./ponte";
 import { getAdminClient } from "./supabaseAdmin";
 
-/** Sem banco configurado, testes e prévia local podem ler o conteúdo de um arquivo. */
-export function pageFetcher(): Fetcher {
+/** Sem banco configurado, testes e prévia local podem ler o conteúdo de um arquivo, e o endereço dos mapas lê o do site principal. */
+export function pageFetcher(host: string | null = null): Fetcher {
   const fixture = process.env.PORTFOLIO_FIXTURE_FILE;
   if (fixture && !getAdminClient()) {
     return async () => {
@@ -14,5 +15,5 @@ export function pageFetcher(): Fetcher {
       return { content, source: "saved" as const };
     };
   }
-  return getPublicPortfolioContent;
+  return bridgedContent(host) ?? getPublicPortfolioContent;
 }

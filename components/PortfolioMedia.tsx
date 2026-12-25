@@ -6,7 +6,10 @@ import { safeMediaUrl, videoSource } from "@/lib/urls";
 
 export { safeMediaUrl, videoSource } from "@/lib/urls";
 
-export function VideoPlayer({url, title, language, start = false}: {url: string; title: string; language: Language; /** Já aberto, para quem acabou de pedir o vídeo. */ start?: boolean}) {
+/** O vídeo aparece por causa de um clique: começar já nele vale até onde o navegador proíbe tocar sozinho. */
+const playNow = (video: HTMLVideoElement | null) => { video?.play().catch(() => { /* fica parado, com os controles */ }); };
+
+export function VideoPlayer({url, title, language, poster, start = false}: {url: string; title: string; language: Language; /** Foto que fica na tela enquanto o vídeo carrega. */ poster?: string; /** Já aberto, para quem acabou de pedir o vídeo. */ start?: boolean}) {
   const [active, setActive] = useState(start);
   const [failed, setFailed] = useState(false);
   const source = videoSource(url);
@@ -14,12 +17,12 @@ export function VideoPlayer({url, title, language, start = false}: {url: string;
   useEffect(() => { setActive(start); setFailed(false); }, [url, start]);
   if (!source.url) return <p>{pt ? "Vídeo indisponível" : "Video unavailable"}</p>;
   if (source.kind === "link") return <a className="mediaLink" href={source.url} target="_blank" rel="noopener noreferrer">{pt ? "Abrir vídeo ↗" : "Open video ↗"}</a>;
+  const frame = source.kind === "embed" ? source.url : failed ? source.backup : undefined;
   return <div className="videoPlayer">
-    {!active ? <button type="button" className="videoFacade" onClick={() => setActive(true)}><span aria-hidden="true">▶</span><strong>{title}</strong><small>{pt ? "Carregar vídeo" : "Load video"}</small></button>
-      : failed ? <p role="status">{pt ? "Não foi possível carregar este vídeo. Abra o original abaixo." : "This video could not load. Open the original below."}</p>
-      : source.kind === "file" ? <video src={source.url} controls playsInline preload="metadata" aria-label={title} onError={() => setFailed(true)} />
-      : <iframe src={source.url} title={title} allow="fullscreen; encrypted-media; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
-    {active && <a className="videoFallback" href={safeMediaUrl(url)} target="_blank" rel="noopener noreferrer">{pt ? "Abrir original ↗" : "Open original ↗"}</a>}
+    {!active ? <button type="button" className="videoFacade" aria-label={`${pt ? "Ver o vídeo" : "Watch the video"}: ${title}`} onClick={() => setActive(true)}><span aria-hidden="true">▶</span><strong>{title}</strong></button>
+      : !frame && failed ? <p role="status">{pt ? "Não foi possível carregar este vídeo." : "This video could not load."} <a href={source.url} target="_blank" rel="noopener noreferrer">{pt ? "Abrir original ↗" : "Open original ↗"}</a></p>
+      : !frame ? <video ref={playNow} src={source.url} poster={poster ? smallImage(poster, 828) : undefined} controls playsInline aria-label={title} onError={() => setFailed(true)} />
+      : <iframe src={frame} title={title} allow="fullscreen; encrypted-media; picture-in-picture" sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
   </div>;
 }
 export function ImageViewer({src, alt, className, language, eager = false, sizes = "(max-width: 700px) 94vw, 420px"}: {src: string; alt: string; className: string; language: Language; eager?: boolean; sizes?: string}) {

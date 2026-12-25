@@ -10,7 +10,7 @@ export default function TopBar({ language }: { language: Language }) {
         <a href="/#projetos">{t("Projetos", "Projects")}</a>
         <a href="/#experiencia">{t("Experiência", "Experience")}</a>
         <a href="/#contato">{t("Contato", "Contact")}</a>
-        <a href="/servicos">{t("Jogos", "Games")}</a>
+        <a href="/servicos">{t("Mapas", "Maps")}</a>
       </nav>
       <LanguageSwitch language={language} />
     </header>

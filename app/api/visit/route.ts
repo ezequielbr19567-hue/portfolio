@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { relay } from "@/lib/ponte";
 import { getAdminClient } from "@/lib/supabaseAdmin";
 import { rejectCrossOrigin } from "@/lib/security";
 
@@ -10,7 +11,7 @@ export async function POST(request: NextRequest) {
   const supabase = getAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ visits: null, configured: false });
+    return (await relay(request, "/api/visit")) ?? NextResponse.json({ visits: null, configured: false });
   }
 
   const { data, error } = await supabase.rpc("increment_stat", {
@@ -25,11 +26,11 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ visits: Number(data), configured: true });
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = getAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ visits: null, configured: false });
+    return (await relay(request, "/api/visit")) ?? NextResponse.json({ visits: null, configured: false });
   }
 
   const { data, error } = await supabase

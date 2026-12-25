@@ -47,7 +47,17 @@ export function safeEmailHref(raw: unknown): string {
   return `mailto:${address}`;
 }
 
-export type VideoSource = { kind: "file" | "embed" | "link"; url: string };
+/** O código de um arquivo em um link do Google Drive; vazio nos outros links. */
+export function driveId(raw: unknown): string {
+  const url = safeMediaUrl(raw);
+  if (!url) return "";
+  const { hostname, pathname, searchParams } = new URL(url, LOCAL_ORIGIN);
+  if (hostname.replace(/^www\./, "") !== "drive.google.com") return "";
+  const id = /\/d\/([^/]+)/.exec(pathname)?.[1] ?? searchParams.get("id") ?? "";
+  return /^[\w-]+$/.test(id) ? id : "";
+}
+
+export type VideoSource = { kind: "file" | "embed" | "link"; url: string; /** Player de fora, para quando o arquivo não toca. */ backup?: string };
 
 export function videoSource(raw: unknown): VideoSource {
   const url = safeMediaUrl(raw);
@@ -69,10 +79,8 @@ export function videoSource(raw: unknown): VideoSource {
       return { kind: "embed", url: `https://player.vimeo.com/video/${id}${query}` };
     }
   }
-  if (host === "drive.google.com") {
-    const id = parts.includes("d") ? parts[parts.indexOf("d") + 1] : parsed.searchParams.get("id");
-    if (id && /^[\w-]+$/.test(id)) return { kind: "embed", url: `https://drive.google.com/file/d/${id}/preview` };
-  }
+  const drive = driveId(url);
+  if (drive) return { kind: "file", url: `/api/video/${drive}`, backup: `https://drive.google.com/file/d/${drive}/preview` };
   if (host === "streamable.com") {
     const id = parts[0] === "e" ? parts[1] : parts[0];
     if (id && /^[\w-]+$/.test(id)) return { kind: "embed", url: `https://streamable.com/e/${id}` };

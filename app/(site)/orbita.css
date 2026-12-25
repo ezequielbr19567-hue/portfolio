@@ -55,7 +55,6 @@
 .world-frame { position: relative; }
 .site .world-play { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 16px 6px 12px; border: 0; border-radius: 4px 14px; background: var(--accent); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
 .world-play svg { width: 16px; height: 16px; fill: currentColor; }
-.world-date { margin: 0; font-size: .95rem; color: var(--muted); }
 .world { scroll-margin-top: 16px; }
 /* O mapa que abre a galeria toma a linha inteira: a foto grande e, ao lado, a maquete que gira. */
 .worlds > .world-lead.world { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: clamp(20px, 3vw, 44px); align-items: center; }

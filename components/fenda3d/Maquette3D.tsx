@@ -7,11 +7,11 @@ import type { Maquette } from "./maquete";
 import type { Kind, Size, Style } from "./maquetteData";
 
 type Scene = { kind: Kind; size: Size; seed: number; style: Style };
-type Props = Scene & { language: Language; /** Estilo a adiantar quando a página estiver ociosa. */ next?: Style; label: string; caption?: string; onFallback?: () => void };
+type Props = Scene & { language: Language; /** Estilo a adiantar quando a página estiver ociosa. */ next?: Style; label: string; onFallback?: () => void };
 type Control = { show(scene: Scene, next?: Style): void; turn(delta: number): void; dispose(): void };
 
 /** Maquete que gira: arraste, setas do teclado ou os botões. O three.js só é baixado quando ela aparece. */
-export default function Maquette3D({ language, kind, size, seed, style, next, label, caption, onFallback }: Props) {
+export default function Maquette3D({ language, kind, size, seed, style, next, label, onFallback }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const control = useRef<Control | null>(null);
   const wanted = useRef<{ scene: Scene; next?: Style }>({ scene: { kind, size, seed, style }, next });
@@ -144,7 +144,6 @@ export default function Maquette3D({ language, kind, size, seed, style, next, la
         <button type="button" className="toggle" onClick={() => control.current?.turn(-Math.PI / 6)} aria-label={t("Girar para a esquerda", "Turn left")}>‹</button>
         <button type="button" className="toggle" onClick={() => control.current?.turn(Math.PI / 6)} aria-label={t("Girar para a direita", "Turn right")}>›</button>
       </p>
-      {caption && <p className="builder-caption">{caption}</p>}
     </div>
   );
 }

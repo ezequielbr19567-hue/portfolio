@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import GamesArea from "@/components/fenda/GamesArea";
 import Gallery from "@/components/fenda/Gallery";
 import GalleryRetry from "@/components/fenda/GalleryRetry";
@@ -35,7 +36,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Services() {
-  const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher())]);
+  const host = (await headers()).get("host");
+  // No endereço só dos mapas o conteúdo vem do site principal, que pode estar acordando: espera um pouco mais.
+  const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher(host), 4000)]);
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const content = page.status === "ok" ? page.content : null;
   const discord = safeExternalUrl(content?.links.discord);

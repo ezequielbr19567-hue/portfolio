@@ -10,7 +10,7 @@ type Props = { image?: string; video?: string; name: string; language: Language;
 export default function WorldMedia({ image, video, name, language, eager }: Props) {
   const [playing, setPlaying] = useState(false);
   if (!image) return video ? <VideoPlayer url={video} title={name} language={language} /> : null;
-  if (playing && video) return <VideoPlayer url={video} title={name} language={language} start />;
+  if (playing && video) return <VideoPlayer url={video} title={name} language={language} poster={image} start />;
   return (
     <div className="world-frame">
       <ImageViewer src={image} alt={name} className="world-image" language={language} eager={eager} />

@@ -1,7 +1,7 @@
 import type { Language, PortfolioCard } from "@/config/portfolio";
 import { text } from "@/lib/i18n";
 import { worldId } from "@/lib/orbitItems";
-import { cardHighlight, cleanDescription, isLeadWorld, levelLabel, worldName } from "@/lib/pageContent";
+import { cardHighlight, cardTags, cleanDescription, isLeadWorld, worldDate, worldName } from "@/lib/pageContent";
 import Maquette3D from "../fenda3d/Maquette3D";
 import IsletArt from "./IsletArt";
 import WorldMedia from "./WorldMedia";
@@ -15,11 +15,13 @@ export default function Gallery({ language, items }: { language: Language; items
       <ul className="worlds">
         {items.map((item, index) => {
           const title = (text(item.title, language).trim() || text(item.title, language === "pt" ? "en" : "pt")).trim();
-          const { name: known, date } = worldName(title, language);
+          const { name: known } = worldName(title, language);
+          const date = worldDate(item.title, language);
           const name = known || t(`Construção ${index + 1}`, `Build ${index + 1}`);
           const description = cleanDescription(item.description, language);
           const highlight = cardHighlight(item.highlight, language);
           const lead = isLeadWorld(item);
+          const tags = cardTags(item.tags, language);
           const details = [
             [t("Minha contribuição", "My contribution"), item.role],
             [t("Desafio e solução", "Challenge and solution"), item.challenge],
@@ -36,9 +38,8 @@ export default function Gallery({ language, items }: { language: Language; items
               </div>
               <div>
                 {title && <h3>{known}</h3>}
-                {date && <p className="world-date">{date}</p>}
                 {highlight && <p className="world-highlight">{highlight}</p>}
-                {description && <p>{description}</p>}
+                {(description || date) && <p>{date ? [description.replace(/[.\s]+$/, ""), date].filter(Boolean).join(", ") : description}</p>}
                 {details.length > 0 && (
                   <details>
                     <summary>{t("Como foi feito", "How it was made")}</summary>
@@ -52,10 +53,10 @@ export default function Gallery({ language, items }: { language: Language; items
                     </dl>
                   </details>
                 )}
-                {item.tags?.length > 0 && (
+                {tags.length > 0 && (
                   <ul className="tags">
-                    {item.tags.map((tag, i) => (
-                      <li key={`${text(tag, language)}-${i}`}>{levelLabel(tag, language)}</li>
+                    {tags.map((tag, i) => (
+                      <li key={`${tag}-${i}`}>{tag}</li>
                     ))}
                   </ul>
                 )}
@@ -67,7 +68,6 @@ export default function Gallery({ language, items }: { language: Language; items
                     seed={36}
                     style="studs"
                     label={t("Maquete em blocos inspirada no Build a Bunker", "Block model inspired by Build a Bunker")}
-                    caption={t("Maquete feita para este site. A foto é o mapa real.", "Model made for this site. The photo is the real map.")}
                   />
                 )}
               </div>

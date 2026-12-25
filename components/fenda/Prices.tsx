@@ -1,21 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { STYLE_NAMES } from "@/config/games";
 import type { Language, PriceItem } from "@/config/portfolio";
 import { orderText, sumPrices, totalText } from "@/lib/estimate";
 import { text } from "@/lib/i18n";
 import { isStill } from "@/lib/motion";
-import { cleanDescription, featureLabel, plainTitle, priceLabel } from "@/lib/pageContent";
+import { cardHighlight, cleanDescription, featureLabel, plainTitle, priceLabel } from "@/lib/pageContent";
 import Maquette3D from "../fenda3d/Maquette3D";
 import { planFor, styleFor, type Style } from "../fenda3d/maquetteData";
 
 const STORE = "pedido";
-const STYLE_NAMES: Record<Style, { pt: string; en: string }> = {
-  studs: { pt: "Stud-Style", en: "Stud-Style" },
-  semi: { pt: "Semi-Realismo", en: "Semi-Realism" },
-  lowpoly: { pt: "Low Poly", en: "Low Poly" },
-  realista: { pt: "Realismo", en: "Realism" },
-};
 
 /** Estilos de mapa do pacote; sem nenhum (ex.: "Sistemas"), ele não tem maquete. */
 function stylesOf(item: PriceItem) {
@@ -25,6 +20,7 @@ function stylesOf(item: PriceItem) {
 /** Valores que viram pedido: marque os pacotes, veja a maquete no estilo escolhido e copie a mensagem. */
 export default function Prices({ language, prices, discord }: { language: Language; prices: PriceItem[]; discord?: string }) {
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
+  const titleOf = (item: PriceItem) => plainTitle(cleanDescription(item.title, language));
   const keys = prices.map((item, index) => `${text(item.title, "pt")}-${index}`);
   const [picked, setPicked] = useState<string[]>([]);
   const [shown, setShown] = useState(() => prices.findIndex((item) => stylesOf(item).length > 0));
@@ -67,24 +63,23 @@ export default function Prices({ language, prices, discord }: { language: Langua
 
   const chosen = prices.filter((_, index) => picked.includes(keys[index]));
   const total = sumPrices(chosen.map((item) => priceLabel(item.price, language)));
-  const message = chosen.length ? orderText(language, chosen.map((item) => text(item.title, language)), total) : "";
+  const message = chosen.length ? orderText(language, chosen.map(titleOf), total) : "";
   const current = prices[shown];
   const styles = current ? stylesOf(current) : [];
   const style = styles.includes(wanted) ? wanted : styles[0];
-  const currentName = current ? plainTitle(text(current.title, language)) : "";
+  const currentName = current ? titleOf(current) : "";
 
   return (
     <section id="precos" className="section section-wide">
-      <h2>{t("Valores", "Pricing")}</h2>
-      <p className="builder-lead">{t("Marque o que você quer, veja a estimativa e copie o pedido para me mandar no Discord.", "Pick what you need, see the estimate and copy the order to send me on Discord.")}</p>
+      <h2>{t("Preços", "Pricing")}</h2>
       <div className="builder">
         <ul className="prices">
           {prices.map((item, index) => {
-            const highlight = item.highlight ? text(item.highlight, language) : "";
+            const highlight = cardHighlight(item.highlight, language);
             const chosenNow = picked.includes(keys[index]);
             return (
               <li key={keys[index]} className={["price", highlight ? "highlighted" : "", chosenNow ? "chosen" : ""].join(" ").trim()}>
-                <h3>{plainTitle(text(item.title, language))}</h3>
+                <h3>{titleOf(item)}</h3>
                 {highlight && <p className="price-tag">{highlight}</p>}
                 <p className="price-value">{priceLabel(item.price, language)}</p>
                 {cleanDescription(item.description, language) && <p>{cleanDescription(item.description, language)}</p>}
@@ -96,11 +91,11 @@ export default function Prices({ language, prices, discord }: { language: Langua
                 <div className="price-actions">
                   <label className="price-pick">
                     <input type="checkbox" checked={chosenNow} onChange={() => toggle(keys[index], index)} />
-                    {t("Adicionar ao pedido", "Add to order")}
+                    {t("Adicionar", "Add")}
                   </label>
                   {!no3d && stylesOf(item).length > 0 && (
                     <button type="button" className="btn" aria-pressed={shown === index} onClick={() => see(index)}>
-                      {t("Ver maquete", "See model")}
+                      {t("Ver exemplo 3D", "See 3D example")}
                     </button>
                   )}
                 </div>
@@ -117,7 +112,6 @@ export default function Prices({ language, prices, discord }: { language: Langua
                 style={style}
                 next={styles[(styles.indexOf(style) + 1) % styles.length]}
                 label={`${t("Maquete 3D ilustrativa", "Illustrative 3D model")}: ${currentName}, ${STYLE_NAMES[style][language]}`}
-                caption={`${currentName}. ${t("Maquete ilustrativa, não é um mapa de cliente.", "Illustrative model, not a client map.")}`}
                 onFallback={() => setNo3d(true)}
               />
               {!no3d && (
@@ -131,9 +125,9 @@ export default function Prices({ language, prices, discord }: { language: Langua
               )}
             </div>
           )}
-          <div className="builder-summary">
+          <div className="builder-summary" data-empty={chosen.length ? undefined : ""}>
             <p className="builder-total" aria-live="polite">
-              {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package selected yet.")}
+              {chosen.length > 0 && <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></>}
             </p>
             {message && (
               <>

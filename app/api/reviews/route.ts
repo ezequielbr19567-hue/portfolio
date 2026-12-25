@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { relay } from "@/lib/ponte";
 import { getAdminClient } from "@/lib/supabaseAdmin";
 import { type ReviewIdentityType } from "@/lib/reviews";
 import { deletePublicMedia, REVIEW_IMAGE_TYPES, uploadPublicMedia, validateImageFile } from "@/lib/storage";
@@ -12,10 +13,10 @@ function clean(value: unknown, max: number) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const supabase = getAdminClient();
   if (!supabase) {
-    return NextResponse.json({ reviews: [], average: null, count: 0, configured: false });
+    return (await relay(request, "/api/reviews")) ?? NextResponse.json({ reviews: [], average: null, count: 0, configured: false });
   }
 
   const [listResult, ratingResult] = await Promise.all([
@@ -50,7 +51,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const supabase = getAdminClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Reviews are not configured yet." }, { status: 500 });
+    return (await relay(request, "/api/reviews")) ?? NextResponse.json({ error: "Reviews are not configured yet." }, { status: 500 });
   }
 
   const parsed = await readFormBody(request);

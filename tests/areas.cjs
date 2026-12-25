@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const root=path.join(__dirname,'..');
 function load(file){const full=path.resolve(root,file),module={exports:{}};const js=ts.transpileModule(fs.readFileSync(full,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  new Function('require','module','exports',js)(name=>name.startsWith('.')?load(path.relative(root,path.resolve(path.dirname(full),name))+'.ts'):require(name),module,module.exports);return module.exports;}
-const {isGamesHost,routeVisit,originFor}=load('lib/areas.ts');
+const {isGamesHost,gamesHostFor,sourceOrigin,routeVisit,originFor}=load('lib/areas.ts');
 
 // endereço só dos jogos: vem de GAMES_HOST, um ou mais, sem diferenciar maiúsculas nem porta padrão
 for(const [host,value,want] of [['mapas.exemplo.app','mapas.exemplo.app',true],['MAPAS.exemplo.app','mapas.exemplo.app',true],['outro.app','mapas.exemplo.app',false],['b.app',' a.app , b.app ',true],
@@ -40,6 +40,28 @@ assert.deepEqual(visit('/servicos/opengraph-image-1ab'),next);assert.deepEqual(v
 // sem GAMES_HOST nada muda
 for(const path of ['/','/servicos','/dev'])assert.deepEqual(visit(path,{gamesHost:undefined,fetchSite:'none'}),next,path);
 assert.deepEqual(visit('/servicos',{gamesHost:HOME,fetchSite:'none'}),{type:'redirect',url:'/'},'o mesmo endereço nos dois papéis não pode girar em círculo');
+
+// os dois endereços publicados já nascem separados, sem variável: o do currículo e o só dos mapas; qualquer outro (local, prévia) continua um site só
+const MAIN='ezequielbr-portfolio.vercel.app',MAPS='port-ezequiel.vercel.app';
+for(const host of [MAIN,MAPS,'Port-Ezequiel.vercel.app',`${MAPS}.`,`${MAPS}:443`])assert.equal(gamesHostFor(host,undefined),MAPS,host);
+for(const host of ['localhost:3100','127.0.0.1:3101','port-ezequiel-git-x.vercel.app',`${MAPS}.ladrao.com`,`x${MAIN}`,'',null])assert.equal(gamesHostFor(host,''),undefined,String(host));
+for(const host of [MAIN,MAPS,'localhost:3100'])assert.equal(gamesHostFor(host,GAMES),GAMES,'a variável vale mais que os endereços de sempre');
+const live=(host,path,over={})=>visit(path,{host,gamesHost:gamesHostFor(host,undefined),fetchSite:'none',...over});
+assert.deepEqual(live(MAPS,'/'),{type:'rewrite',path:'/servicos'});for(const path of ['/dev','/curriculo','/opengraph-image-12o0cb.jpg','/api/admin/login'])assert.deepEqual(live(MAPS,path),lost,path);
+assert.deepEqual(live(MAIN,'/'),next);assert.deepEqual(live(MAIN,'/servicos'),{type:'redirect',url:`https://${MAPS}/`});assert.deepEqual(live(MAIN,'/servicos',{fetchSite:'same-origin'}),next);
+assert.deepEqual(live('localhost:3100','/servicos'),next);
+// a Vercel dá outros endereços a cada versão do projeto dos mapas: neles também só existem os mapas
+const extra='port-ezequiel-abc123-time.vercel.app';
+for(const host of [extra,MAPS])assert.deepEqual(visit('/',{host,gamesHost:gamesHostFor(host,undefined,MAPS)}),{type:'rewrite',path:'/servicos'},host);
+assert.deepEqual(visit('/dev',{host:extra,gamesHost:gamesHostFor(extra,'',MAPS)}),lost);
+for(const project of [undefined,'',MAIN])assert.equal(gamesHostFor(extra,undefined,project),undefined,String(project));assert.equal(gamesHostFor(MAIN,undefined,MAIN),MAPS);
+
+// o endereço dos mapas não tem banco: busca no do currículo, e nunca nele mesmo
+assert.equal(sourceOrigin(MAPS,undefined),`https://${MAIN}`);
+for(const host of [MAIN,'localhost:3100',`${MAPS}.ladrao.com`,'',null])assert.equal(sourceOrigin(host,undefined),null,String(host));
+assert.equal(sourceOrigin('port-ezequiel-abc123-time.vercel.app',undefined,MAPS),`https://${MAIN}`);assert.equal(sourceOrigin(MAIN,undefined,MAIN),null);
+assert.equal(sourceOrigin('jogos.localhost:3103','http://localhost:3199/x'),'http://localhost:3199');
+for(const [host,value] of [['localhost:3199','http://localhost:3199'],['site.app','https://SITE.app/'],[MAPS,`https://${MAPS}`],['jogos.app','lixo'],['jogos.app','ftp://outro.app']])assert.equal(sourceOrigin(host,value),null,value);
 
 // origem das prévias de compartilhamento: o endereço por onde a pessoa entrou, nunca um texto estranho no cabeçalho
 assert.equal(originFor(GAMES),`https://${GAMES}`);assert.equal(originFor('localhost:3100'),'http://localhost:3100');assert.equal(originFor('127.0.0.1:3101'),'http://127.0.0.1:3101');assert.equal(originFor('jogos.localhost:3101'),'http://jogos.localhost:3101');assert.equal(originFor('localhost.ladrao.com'),'https://localhost.ladrao.com');

@@ -62,7 +62,7 @@ function bodyError(message: string, status: number) {
   return { error: NextResponse.json({ error: message }, { status }) };
 }
 
-async function readBytes(request: Request, limit: number) {
+export async function readBytes(request: Request, limit: number) {
   const length = Number(request.headers.get("content-length"));
   if (Number.isFinite(length) && length > limit) return bodyError("O envio excede o tamanho permitido.", 413);
   if (!request.body) return { bytes: new Uint8Array() };

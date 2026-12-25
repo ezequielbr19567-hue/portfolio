@@ -16,11 +16,11 @@ export default function Portal({ language, page }: { language: Language; page: P
             <h2 id="mapas-titulo">{t("Também construo mundos no Roblox", "I also build worlds on Roblox")}</h2>
             <p>
               {t(
-                "Fiz o mapa do Build a Bunker para um cliente americano, e o jogo chegou depois a 3,6 milhões de visitas. Ele e os outros mapas ficam numa área só de jogos, separada do currículo.",
-                "I built the map of Build a Bunker for an American client, and the game later reached 3.6 million visits. It lives with my other maps in a games-only area, kept apart from this resume.",
+                "Fiz o mapa do Build a Bunker para um cliente americano.",
+                "I built the map of Build a Bunker for an American client.",
               )}
             </p>
-            <a className="btn btn-primary" href="/servicos">{t("Entrar na área de jogos", "Enter the games area")}</a>
+            <a className="btn btn-primary" href="/servicos">{t("Ver os mapas", "See the maps")}</a>
             {page.status !== "ok" && <GalleryRetry language={language} message={t("As fotos dos mapas não carregaram agora.", "The map photos didn't load just now.")} />}
           </div>
           <Orbit items={items} label={t("Mapas", "Maps")}>

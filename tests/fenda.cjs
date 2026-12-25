@@ -23,27 +23,28 @@ function load(file,mocks={}){
  assert.equal(text(PROFILE.visits,'pt'),'3,6 mi');
  assert.deepEqual(PROFILE.featured.map(f=>f.id),['planilha','automacao','dados']);
  assert.deepEqual(PROFILE.featured.filter(f=>f.link).map(f=>[f.id,f.link.url]),[['dados','https://github.com/ezequielbr19567-hue/roblox-luau']]);
- for(const f of PROFILE.featured)for(const lang of ['pt','en'])assert.ok([f.title,f.problem,f.action,f.result,...(f.link?[f.link.label]:[])].every(x=>text(x,lang).trim()),`${f.id} sem texto em ${lang}`);
+ for(const f of PROFILE.featured)for(const lang of ['pt','en'])assert.ok([f.title,f.about,f.result,...(f.link?[f.link.label]:[])].every(x=>text(x,lang).trim()),`${f.id} sem texto em ${lang}`);
  // do trabalho na empresa só saem os números escolhidos: quem usou a planilha e a colocação na campanha
  assert.deepEqual([...new Set(JSON.stringify([PROFILE.jobs.map(j=>j.bullets),PROFILE.featured.filter(f=>f.id!=='dados')]).match(/\d+/g))].sort(),['16','2','80']);
  // o que se conta do trabalho é só isto: frase nova sobre a empresa passa antes pela aprovação do dono
  assert.deepEqual(PROFILE.jobs.flatMap(j=>j.bullets).map(b=>text(b,'pt')),[
-  'Planilhas: criei planilhas no Excel para uso da equipe.',
-  'Automação: montei no Power Automate a automação de uma rotina ligada a planilhas do Excel.',
-  'Atendimento: atendi clientes na loja e pelo WhatsApp.',
-  'Compras: fiz a compra de insumos e conferi a quantidade recebida com o recibo.',
-  'Instalações: acompanhei pedidos de instalação.',
+  'Criei planilhas no Excel para uso da equipe.',
+  'Atendi clientes na loja e pelo WhatsApp.',
+  'Fiz a compra de insumos e conferi a quantidade recebida com o recibo.',
+  'Acompanhei pedidos de instalação.',
  ]);
- assert.deepEqual(PROFILE.featured.filter(f=>f.id!=='dados').flatMap(f=>[f.problem,f.action,f.result]).map(x=>text(x,'pt')),[
-  'A equipe de vendas precisava de uma planilha para o dia a dia','Criei a planilha no Excel','16 vendedores passaram a usá-la',
-  'Automatizar uma rotina do trabalho como aprendiz','Montei a automação no Power Automate, ligada a planilhas do Excel','Fiquei em 2º lugar entre cerca de 80 aprendizes em uma campanha interna',
+ assert.deepEqual(PROFILE.featured.filter(f=>f.id!=='dados').flatMap(f=>[f.about,f.result]).map(x=>text(x,'pt')),[
+  'Criei no Excel uma planilha para o dia a dia da equipe de vendas.','16 vendedores passaram a usá-la.',
+  'Automatizei no Power Automate uma rotina do trabalho, ligada a planilhas do Excel.','Fiquei em 2º lugar entre cerca de 80 aprendizes em uma campanha interna.',
  ]);
  assert.deepEqual(PROFILE.skills.map(s=>text(s.name,'pt')),['Excel','Power Automate','Lua (Luau)','Roblox Studio','GitHub, Vercel e Supabase','Atendimento ao cliente']);
  assert.ok(PROFILE.skills.every(s=>text(s.detail,'pt')&&text(s.detail,'en')),'competência sem dizer onde foi usada');
+ // cada trabalho é contado uma vez: a competência não repete o projeto que já está na página
+ assert.ok(PROFILE.skills.every(s=>!/Build a Bunker|dados do jogador|player data/.test(text(s.detail,'pt')+text(s.detail,'en'))));
  // cada número e cada ferramenta dizem o que foi dele: o jogo é do cliente, a colocação é dele, o código do site é da IA
- assert.match(text(PROFILE.proofs[3].label,'pt'),/jogo de um cliente.*eu fiz o mapa/);assert.match(text(PROFILE.proofs[3].label,'en'),/client's.*I built the map/);
+ assert.match(text(PROFILE.proofs[3].label,'pt'),/jogo de um cliente em que fiz o mapa/);assert.match(text(PROFILE.proofs[3].label,'en'),/client's.*map I built/);
  assert.match(text(PROFILE.featured[1].result,'pt'),/^Fiquei em 2º lugar/);assert.match(text(PROFILE.featured[1].result,'en'),/^I placed 2nd/);
- {const site=PROFILE.skills[4].detail;assert.match(text(site,'pt'),/design e o conteúdo são meus.*assistente de IA/);assert.match(text(site,'en'),/design and content are mine.*AI assistant/);}
+ {const site=PROFILE.skills[4].detail;assert.match(text(site,'pt'),/design e conteúdo meus.*assistente de IA/);assert.match(text(site,'en'),/my design and content.*AI assistant/);}
  assert.doesNotMatch(JSON.stringify(PROFILE.skills),/python|sql\b|linux|\bword\b|javascript|typescript|next\.?js|avançad|domínio/i);
  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}|\b1\d anos\b|E\.E\.E\.M|Escola Estadual/i.test(JSON.stringify(PROFILE)));
 
@@ -83,7 +84,8 @@ function load(file,mocks={}){
  // galeria
  const {galleryItems,cleanDescription,extraMedia,visibleGames,cardHighlight,isLeadWorld}=load('lib/pageContent.ts');
  // a função dele se repete em todos os mapas: não é destaque de nenhum
- for(const role of ['Builder',' builder ',{pt:'Programação',en:'Programming'}])assert.equal(cardHighlight(role,'pt'),'');
+ for(const role of ['Builder',' builder ',{pt:'Programação',en:'Programming'},{pt:'Build',en:''},{pt:'Script',en:''}])assert.equal(cardHighlight(role,'pt'),'');
+ assert.equal(cardHighlight({pt:'Builder',en:'Builder showcase'},'en'),'','a função dele não é destaque do mapa');
  assert.equal(cardHighlight({pt:'Mais jogado',en:'Most played'},'en'),'Most played');assert.equal(cardHighlight(undefined,'pt'),'');
  assert.equal(isLeadWorld({title:{pt:'Build a Bunker  — 27/07/2025',en:''}}),true);assert.equal(isLeadWorld({title:'Lobby Hospital'}),false);
  const gal={builderProjects:[{title:'2022'},{title:'Lobby Hospital'}],programmerProjects:[{title:{pt:'Menu Inicial',en:''}},{title:{pt:'',en:''}}],media:[{type:'image',url:'/m.png',title:''},{type:'image',url:'  ',title:'x'},{type:'video',url:'https://youtu.be/x',title:''}],games:[{label:'vazio',url:'#'},{label:'com id',universeId:'12'}]};
@@ -94,6 +96,13 @@ function load(file,mocks={}){
  assert.equal(cleanDescription('Descreva este projeto.','pt'),'');assert.equal(cleanDescription({pt:'Descreva este projeto.',en:'Describe this project.'},'en'),'');
  assert.equal(cleanDescription({pt:'Low Poly',en:''},'pt'),'Low Poly');
  assert.deepEqual(extraMedia(gal).map(m=>m.url),['/m.png','https://youtu.be/x']);
+ // fotos do painel que repetem um mapa da galeria não voltam a aparecer; foto nova aparece
+ {const old='https://loja.supabase.co/storage/v1/object/public/portfolio-media/admin/media-1/1790030592034-3d76043d-d8de-4f69-87f1-f137a03dc961.png';assert.deepEqual(extraMedia({...gal,media:[{type:'image',url:old,title:''},{type:'image',url:'/nova.png',title:''}]}).map(m=>m.url),['/nova.png']);}
+ // o estilo tem um nome só, o mesmo da lista de preços; outro destaque fica como foi escrito
+ for(const [label,pt,en] of [['Stud Style','Stud-Style','Stud-Style'],['Semi-Realism','Semi-Realismo','Semi-Realism'],['Low Poly Stylized','Low Poly','Low Poly'],['Low Poly\n','Low Poly','Low Poly'],['Realismo','Realismo','Realism']]){assert.equal(cleanDescription(label,'pt'),pt);assert.equal(cleanDescription(label,'en'),en);}
+ for(const label of ['Stud-Style com loja','Visitas reais'])assert.equal(cleanDescription(label,'pt'),label);
+ // frases que diminuem o trabalho saem ou ficam neutras, nos dois idiomas; se o painel mudar, vale o painel
+ for(const [value,pt,en] of [[{pt:'Uma construção antiga minha que ficou aceitável...',en:'An old build of mine that turned out okay...'},'',''],[{pt:'Menu e tela de carregamento decentes.',en:'Decent menu and loading screen.'},'Menu e tela de carregamento.','Menu and loading screen.'],[{pt:'Organização básica de código',en:'• Basic code organization'},'',''],[{pt:'Uma construção antiga minha.',en:''},'Uma construção antiga minha.','Uma construção antiga minha.']]){assert.equal(cleanDescription(value,'pt'),pt);assert.equal(cleanDescription(value,'en'),en);}
  assert.deepEqual(visibleGames(gal).map(g=>g.label),['com id']);
  // intro
  const {INTRO_SCRIPT}=load('lib/intro.ts');
@@ -115,7 +124,7 @@ function load(file,mocks={}){
  {const {defaultPortfolio}=load('config/portfolio.ts');const stored=structuredClone(defaultPortfolio);
  stored.links.email='mailto:antigo@example.com';stored.owner.displayName='Dono de Teste';
  const route=load('app/api/content/route.ts',{'@/lib/contentStore':{getPublicPortfolioContent:async()=>({content:stored,source:'saved'})}});
- const body=await (await route.GET()).json();
+ const body=await (await route.GET(new Request('http://localhost:3100/api/content'))).json();
  assert.ok(!/antigo@|Dono de Teste|ezequielbrfilho/.test(JSON.stringify(body)),'rota pública expõe e-mail ou dono');
  assert.equal(body.source,'saved');assert.ok(load('lib/contentValidation.ts').isPortfolioContent(body.content));assert.equal(stored.owner.displayName,'Dono de Teste');
  const {cleanDescription}=load('lib/pageContent.ts');
@@ -123,16 +132,17 @@ function load(file,mocks={}){
  // verificação: idioma com texto de preenchimento usa o outro; marcador digitado não duplica
  {const {cleanDescription,featureLabel}=load('lib/pageContent.ts');
  assert.equal(cleanDescription({en:'Included item',pt:'Stud-Style'},'en'),'Stud-Style');
- assert.equal(cleanDescription({en:'Stud Style',pt:'Descreva este projeto.'},'pt'),'Stud Style');
+ assert.equal(cleanDescription({en:'Stud Style',pt:'Descreva este projeto.'},'pt'),'Stud-Style');
  assert.equal(cleanDescription({en:'Description',pt:'Descrição'},'pt'),'');
  assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
  assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
  assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
- // campos que o painel tem só em português: quem lê em inglês não encontra português no nível nem no exemplo de preço
- {const {cleanDescription,levelLabel,plainTitle}=load('lib/pageContent.ts');
- for(const [en,pt,want] of [['','Intermediário','Intermediate'],['Mid','Intermediário','Intermediate'],['High','Avançado','Advanced'],['','Básico','Basic'],['Studs','Blocos','Studs']]){assert.equal(levelLabel({en,pt},'en'),want);assert.equal(levelLabel({en,pt},'pt'),pt);}
- assert.equal(levelLabel('Antigo','en'),'Antigo');
- for(const [pt,want] of [['Ex: Lobby.','E.g. a lobby.'],['Ex: Lobby + Fases.','E.g. a lobby plus stages.'],['Ex: Cidades, lobby + muitas fases, etc.','E.g. cities, or a lobby plus many stages.']]){assert.equal(cleanDescription({en:' ',pt},'en'),want);assert.equal(cleanDescription({en:' ',pt},'pt'),pt);}
+ // o nível do mapa não aparece: quem contrata escolhe pela foto. Etiqueta que não é nível continua
+ {const {cleanDescription,cardTags,plainTitle}=load('lib/pageContent.ts');
+ assert.deepEqual(cardTags([{pt:'Básico',en:'Basic'},{pt:'Intermediário',en:''},{pt:'Avançado',en:'High'},{pt:'Blocos',en:'Studs'},{pt:'',en:''}],'en'),['Studs']);assert.deepEqual(cardTags(undefined,'pt'),[]);
+ // campos que o painel tem só em português: quem lê em inglês não encontra português no exemplo de preço
+ for(const [pt,want,shown] of [['Ex: Lobby.','E.g. a lobby.','Ex.: lobby.'],['Ex: Lobby + Fases.','E.g. a lobby plus stages.','Ex.: lobby + fases.'],['Ex: Cidades, lobby + muitas fases, etc.','E.g. cities, or a lobby plus many stages.','Ex.: cidades, lobby + muitas fases.']]){assert.equal(cleanDescription({en:' ',pt},'en'),want);assert.equal(cleanDescription({en:' ',pt},'pt'),shown);}
+ assert.equal(cleanDescription({pt:'Sistemas',en:'System'},'en'),'Systems');
  assert.equal(cleanDescription({en:'',pt:'Outro texto'},'en'),'Outro texto');assert.equal(cleanDescription({en:'Lobby only',pt:'Ex: Lobby.'},'en'),'Lobby only');
  assert.equal(plainTitle('Mapas pequenos.'),'Mapas pequenos');assert.equal(plainTitle(' R$ 80 ou 2500 Robux. '),'R$ 80 ou 2500 Robux');}
  // 3D: cena parada só nos testes, estilo e tema da maquete por pacote
@@ -184,7 +194,9 @@ function load(file,mocks={}){
  // mistura sem moeda em comum não cobra duas vezes; faixa conta o menor valor nas duas moedas
  // a estimativa soma o preço que a pessoa está lendo: em inglês, só Robux
  {const {sumPrices,totalText}=load('lib/estimate.ts'),{priceLabel}=load('lib/pageContent.ts');const small={en:' 2500 Robux',pt:' R$ 80 ou 2500 Robux.'},total=language=>totalText(language,sumPrices([priceLabel(small,language)]));
- assert.equal(total('pt'),'R$ 80 ou 2.500 Robux');assert.equal(total('en'),'2,500 Robux');assert.equal(priceLabel({en:' ',pt:'R$ 80.'},'en'),'R$ 80');}
+ assert.equal(total('pt'),'R$ 80 ou 2.500 Robux');assert.equal(total('en'),'2,500 Robux');assert.equal(priceLabel({en:' ',pt:'R$ 80.'},'en'),'R$ 80');
+ // número grande com separador, como na estimativa; o que o painel já escreveu separado não muda
+ const big={en:'10000+ Robux',pt:'R$ 250+ ou 10000+ Robux.'};assert.equal(priceLabel(big,'pt'),'R$ 250+ ou 10.000+ Robux');assert.equal(priceLabel(big,'en'),'10,000+ Robux');assert.equal(totalText('pt',sumPrices([priceLabel(big,'pt')])),'a partir de R$ 250 ou 10.000 Robux');assert.equal(priceLabel('R$ 1.500 ou 40.000 Robux','pt'),'R$ 1.500 ou 40.000 Robux');}
  {const {parsePrice,sumPrices,totalText}=load('lib/estimate.ts');
  assert.equal(totalText('pt',sumPrices(['R$ 80','R$ 250+ ou 10000+ Robux.','500 Robux'])),'a partir de R$ 330 + 500 Robux');
  assert.deepEqual(parsePrice('1000 a 2000 Robux'),{brl:null,robux:1000,from:true});
@@ -238,7 +250,9 @@ function load(file,mocks={}){
   assert.equal(new Set(all.map(p=>p.layer)).size,count,'duas camadas iguais');assert.ok(all.some(p=>p.layer<0)&&all.some(p=>p.layer>0),'uns passam atrás do centro e outros na frente')}
  // uma volta inteira devolve ao mesmo lugar
  const a=orbitAt(2,7,1),b=orbitAt(2,7,1+Math.PI*2);assert.ok(Math.abs(a.x-b.x)<1e-9&&Math.abs(a.y-b.y)<1e-9);
- const {worldName}=load('lib/pageContent.ts');
+ const {worldName,worldDate}=load('lib/pageContent.ts');
+ // a data digitada só no título em português vale também na página em inglês
+ assert.equal(worldDate({pt:'Ilha — 09/09/2025',en:'Island'},'en'),'September 2025');assert.equal(worldDate({pt:'Ilha',en:'Island — 09/09/2025'},'pt'),'setembro de 2025');assert.equal(worldDate({pt:'2022',en:''},'en'),'');
  assert.deepEqual(worldName('99 noites na Lua — 31/07/2025','pt'),{name:'99 noites na Lua',date:'julho de 2025'});
  assert.deepEqual(worldName('Build a Bunker  — 27/07/2025','en'),{name:'Build a Bunker',date:'July 2025'});
  assert.deepEqual(worldName('2022','pt'),{name:'Construção de 2022',date:''});assert.deepEqual(worldName('2022','en'),{name:'2022 build',date:''});

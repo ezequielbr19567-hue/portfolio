@@ -121,19 +121,19 @@ await section('no theme or sound controls, Risco and rift keep the reality, 3D i
  {const c=await browser.newContext({locale:'pt-BR'});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{};const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)}});const p=await c.newPage();await p.goto(base);await hydrated(p);
  await p.locator('.island3d[data-state="fallback"]').waitFor();assert.ok(await p.locator('.island-art .poster-ceu').evaluate(e=>e.complete&&e.naturalWidth>0),'sem WebGL a imagem some');await c.close();}
  const blocked=await browser.newContext({locale:'pt-BR'});await blocked.addInitScript(()=>{for(const k of ['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new Error('blocked')}});Object.defineProperty(document,'cookie',{get:()=>'',set(){throw new Error('blocked')}})});
- const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await settled(bp,'ceu');await bp.mouse.click(5,400);await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar ao pedido').first().check();assert.deepEqual(be,[]);await blocked.close();
+ const bp=await blocked.newPage();const be=[];bp.on('pageerror',e=>be.push(e.message));await bp.goto(base);await hydrated(bp);await settled(bp,'ceu');await bp.mouse.click(5,400);await bp.goto(base+'/servicos');await hydrated(bp);await bp.getByLabel('Adicionar').first().check();assert.deepEqual(be,[]);await blocked.close();
  });
 
  // provas, projetos, contato
 await section('proofs, projects, contact, fold, no-JS, skip link',async()=>{
  await page.goto(base);await hydrated(page);
- for(const [v,l] of [['3,6 mi','Build a Bunker'],['16','vendedores'],['2º','Power Automate'],['Bronze','OBMEP']])await page.locator('.proof',{hasText:v}).filter({hasText:l}).waitFor();
+ for(const [v,l] of [['3,6 mi','Build a Bunker'],['16','vendedores'],['2º','aprendizes'],['Bronze','OBMEP']])await page.locator('.proof',{hasText:v}).filter({hasText:l}).waitFor();
  assert.equal(await page.locator('.featured').count(),3);
  assert.equal(await page.locator('#contato a[href^="mailto:"]').first().getAttribute('href'),'mailto:ezequielbrfilho@hotmail.com');
  // o desenho do Zefim cabe no lugar dele: maior que isso, abre um vão antes do contato no celular
  for(const [width,height] of [[1366,768],[390,844]]){await page.setViewportSize({width,height});await page.goto(base);const sizes=await page.locator('.zefim').evaluateAll(all=>all.map(e=>{const a=e.getBoundingClientRect(),b=e.querySelector('.zefim-art').getBoundingClientRect();return {inside:b.width<=a.width+1&&b.height<=a.height+1,ratio:a.width/a.height}}));assert.ok(sizes.length&&sizes.every(z=>z.inside&&Math.abs(z.ratio-380/240)<.05),`Zefim fora do lugar em ${width}: ${JSON.stringify(sizes)}`);}
- // quem contrata pede o currículo num clique e já diz a empresa e a vaga: é o que decide qual das versões mandar
- {const ask=new URL(await page.getByRole('link',{name:'Pedir currículo em PDF'}).getAttribute('href'));assert.equal(ask.protocol+ask.pathname,'mailto:ezequielbrfilho@hotmail.com');assert.match(ask.searchParams.get('subject'),/^Currículo/);assert.match(ask.searchParams.get('body'),/Empresa:[^]*Vaga:/);const weights=await page.locator('#contato .btn').evaluateAll(l=>l.map(e=>getComputedStyle(e).fontWeight));assert.ok(weights.length>1&&new Set(weights).size===1,'botões com pesos diferentes: '+weights);}
+ // no contato, só o e-mail e os perfis: o dono tirou o pedido de currículo, e os mapas têm a porta deles
+ assert.deepEqual(await page.locator('#contato .btn').allInnerTexts(),['Copiar e-mail']);assert.equal(await page.locator('#contato a[href*="subject="],#contato a[href="/servicos"]').count(),0);
  const html=await page.content();for(const bad of ['YOUR NAME','antigo@example.com','discord.com','Dono de Teste'])assert.ok(!html.includes(bad),bad);
  for(const [width,height] of [[1366,768],[390,844]]){await page.setViewportSize({width,height});await page.goto(base);
   for(const el of [page.locator('#titulo'),page.locator('.tagline'),page.getByRole('link',{name:'Ver projetos'}),page.getByRole('link',{name:'Falar comigo'})]){const b=await el.boundingBox();assert.ok(b.y+b.height<=height,`dobra ${width}`);}
@@ -147,11 +147,13 @@ await section('proofs, projects, contact, fold, no-JS, skip link',async()=>{
  // galeria e falha do banco
 await section('gallery, extra media, games hidden, database failure',async()=>{
  await page.goto(base);await hydrated(page);
- assert.equal(await page.locator('#mundos,#precos').count(),0);assert.equal(await page.getByRole('link',{name:'Entrar na área de jogos'}).getAttribute('href'),'/servicos');
+ assert.equal(await page.locator('#mundos,#precos').count(),0);assert.equal(await page.getByRole('link',{name:'Ver os mapas'}).getAttribute('href'),'/servicos');
  await page.goto(base+'/servicos');await hydrated(page);
  assert.deepEqual(await page.locator('#mundos h3').allInnerTexts(),['Build a Bunker','Disaster Map','99 noites na Lua','Construção de 2022','Menu Inicial']);
  assert.ok(!(await page.content()).includes('Descreva este projeto.'));
  assert.equal(await page.locator('#jogos').count(),0);assert.equal(await page.locator('#mais').count(),1);
+ // sem explicações sobre o próprio site, sem nível e sem aviso de pedido vazio
+ {const seen=await page.locator('main').innerText();for(const bad of ['Maquete feita','foto é o mapa','ilustrativa','Básico','Intermediário','Avançado','Nenhum pacote','Marque o que','Conte sua experiência'])assert.ok(!seen.includes(bad),bad);}
  const empty=serve(port+1,{PORTFOLIO_FIXTURE_FILE:''});process.on('exit',()=>empty.kill());await ready(`http://127.0.0.1:${port+1}`);
  await page.goto(`http://127.0.0.1:${port+1}`);await page.getByText('As fotos dos mapas não carregaram agora.').waitFor();
  await page.getByRole('button',{name:'Tentar novamente'}).waitFor();assert.equal(await page.locator('.proof').count(),4);
@@ -230,24 +232,25 @@ await section('island pins',async()=>{
  await p.locator('.reviewSubmit').click();await p.locator('.reviewNotice.success').waitFor();
  await p.setViewportSize({width:320,height:700});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=320),'sem rolagem lateral');
  await p.setViewportSize({width:1280,height:800});
- await p.getByLabel('Adicionar ao pedido').nth(0).check();await p.getByLabel('Adicionar ao pedido').nth(2).check();
+ await p.getByLabel('Adicionar').nth(0).check();await p.getByLabel('Adicionar').nth(2).check();
  assert.match(await p.locator('.builder-total').innerText(),/a partir de R\$ 330$/);
  await p.reload();await hydrated(p);await p.locator('.builder-total strong').waitFor();assert.equal(await p.locator('.price.chosen').count(),2);
  await p.locator('.builder .maquette').scrollIntoViewIfNeeded();await p.locator('.builder .maquette[data-state="ready"]').waitFor({timeout:20000});
  assert.equal(await p.getByText(/Arraste para girar|Drag to turn/).count(),0,'dica de arrastar');for(const name of ['Girar para a esquerda','Girar para a direita'])assert.ok(await p.locator('.builder').getByRole('button',{name}).isVisible());
  await c.grantPermissions(['clipboard-read','clipboard-write']);await p.getByRole('button',{name:'Copiar pedido'}).click();await p.getByText('Pedido copiado.').waitFor();
  assert.match(await p.evaluate(()=>navigator.clipboard.readText()),/Mapas pequenos.*Estimativa/);
- {await p.setViewportSize({width:390,height:844});const tops=await p.locator('.builder-actions .btn').evaluateAll(l=>l.map(e=>Math.round(e.getBoundingClientRect().top)));assert.ok(tops.length===2&&tops[0]===tops[1],'copiar e abrir o Discord em linhas diferentes no celular: '+tops);await p.setViewportSize({width:1280,height:800});
+ {await p.setViewportSize({width:390,height:844});const tops=await p.locator('.builder-actions .btn').evaluateAll(l=>l.map(e=>e.offsetTop));assert.ok(tops.length===2&&tops[0]===tops[1],'copiar e abrir o Discord em linhas diferentes no celular: '+tops);await p.setViewportSize({width:1280,height:800});
   const discord=await p.getByRole('link',{name:'Chamar no Discord'}).getAttribute('href');assert.equal(await p.getByRole('link',{name:'Abrir o Discord'}).getAttribute('href'),discord);assert.equal(await p.locator('main > section').last().getByRole('link',{name:'Pedir orçamento no Discord'}).getAttribute('href'),discord);}
  // sem avaliação publicada a página convida, em vez de anunciar uma lista vazia
  assert.equal(await p.locator('#avaliacoes h2').innerText(),'Já trabalhamos juntos?');
- {const q=await c.newPage();await q.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:[{id:'1',rating:5,title:'Mapa da vila',description:'Entregou no prazo.',display_name:'Ana',identity_type:'discord',created_at:'2026-01-10T00:00:00Z'}],average:5,count:1}}));await q.goto(base+'/servicos');await q.getByRole('heading',{name:'Mapa da vila'}).waitFor();assert.equal(await q.locator('#avaliacoes h2').innerText(),'Avaliações');await q.close();}
+ {const q=await c.newPage();await q.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:[{id:'1',rating:5,title:'Mapa da vila',description:'Entregou no prazo.',display_name:'Ana',identity_type:'discord',created_at:'2026-01-10T00:00:00Z'}],average:5,count:1}}));await q.goto(base+'/servicos');await q.getByRole('heading',{name:'Mapa da vila'}).waitFor();assert.equal(await q.locator('#avaliacoes h2').innerText(),'Avaliações');assert.equal(await q.locator('.reviewScore').count(),0,'média de uma avaliação só');
+  await q.unroute('**/api/reviews');const three=['1','2','3'].map(id=>({id,rating:5,title:'Mapa '+id,description:'Bom.',display_name:'Ana',identity_type:'discord',created_at:'2026-01-10T00:00:00Z'}));await q.route('**/api/reviews',r=>r.fulfill({json:{configured:true,reviews:three,average:4.7,count:3}}));await q.reload();await q.locator('.reviewScore').waitFor();assert.match((await q.locator('.reviewScore').innerText()).replace(/\s+/g,' '),/4\.7.*3 avaliações$/);await q.close();}
  // pacote sem estilo de mapa não tem maquete, e marcá-lo não troca a que está à vista
- {const systems=p.locator('.price',{has:p.getByRole('heading',{name:'Sistemas',exact:true})});assert.equal(await p.locator('.price').count(),4);assert.equal(await p.getByRole('button',{name:'Ver maquete'}).count(),3);assert.equal(await systems.getByRole('button',{name:'Ver maquete'}).count(),0,'Sistemas tem maquete');
- await p.getByRole('button',{name:'Ver maquete'}).nth(1).click();const label=await p.locator('.builder .maquette canvas').getAttribute('aria-label');await systems.getByLabel('Adicionar ao pedido').check();
+ {const systems=p.locator('.price',{has:p.getByRole('heading',{name:'Sistemas',exact:true})});assert.equal(await p.locator('.price').count(),4);assert.equal(await p.getByRole('button',{name:'Ver exemplo 3D'}).count(),3);assert.equal(await systems.getByRole('button',{name:'Ver exemplo 3D'}).count(),0,'Sistemas tem maquete');
+ await p.getByRole('button',{name:'Ver exemplo 3D'}).nth(1).click();const label=await p.locator('.builder .maquette canvas').getAttribute('aria-label');await systems.getByLabel('Adicionar').check();
  assert.match(label,/Mapas médios/);assert.equal(await p.locator('.builder .maquette canvas').getAttribute('aria-label'),label);assert.equal(await p.locator('.price.chosen').count(),3);}
  // sombras reais só na maquete, com a câmera de sombra acompanhando o raio de cada cena
- {const extent=async i=>{await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();await built(p);return Number(await p.locator('.builder .maquette canvas').evaluate(e=>e.dataset.shadows||0))};
+ {const extent=async i=>{await p.getByRole('button',{name:'Ver exemplo 3D'}).nth(i).click();await built(p);return Number(await p.locator('.builder .maquette canvas').evaluate(e=>e.dataset.shadows||0))};
  const small=await extent(0),big=await extent(2);assert.ok(small>0&&big>0,'maquete sem sombras');assert.ok(big>small,`câmera de sombra não acompanha o raio (${small} e ${big})`);
  assert.equal(await p.locator('.character3d canvas').evaluate(e=>e.dataset.shadows||''),'');}
  await c.close();
@@ -256,7 +259,7 @@ await section('island pins',async()=>{
  // maquete: a anterior continua girando até a nova ficar pronta, e cada uma abre pelo seu lado
  await section('maquette swap: old one keeps turning, each opens at its own front',async()=>{
  const c=await browser.newContext({locale:'pt-BR'});const p=await c.newPage();await p.goto(base+'/servicos');await hydrated(p);await p.locator('.builder .maquette').scrollIntoViewIfNeeded();await p.locator('.builder .maquette[data-state="ready"]').waitFor({timeout:20000});
- const canvas=p.locator('.builder .maquette canvas'),turn=()=>canvas.evaluate(e=>Number(e.dataset.turn));await p.getByRole('button',{name:'Ver maquete'}).nth(2).click();await built(p);
+ const canvas=p.locator('.builder .maquette canvas'),turn=()=>canvas.evaluate(e=>Number(e.dataset.turn));await p.getByRole('button',{name:'Ver exemplo 3D'}).nth(2).click();await built(p);
  await p.evaluate(()=>{const e=document.querySelector('.builder .maquette canvas');window.waits=[];let frames=0,shown=e.dataset.shown,last=e.dataset.frames;const look=()=>{if(e.dataset.frames!==last){last=e.dataset.frames;if(document.querySelector('.builder .maquette').dataset.busy)frames++}if(e.dataset.shown!==shown){window.waits.push([shown=e.dataset.shown,frames,Number(e.dataset.turn),document.querySelector('.builder .maquette-wait').textContent]);frames=0}requestAnimationFrame(look)};look()});
  const opens={};for(const [name,style] of [['Realismo','realista'],['Semi-Realismo','semi'],['Low Poly','lowpoly'],['Stud-Style','studs']]){await p.locator('.builder').getByRole('button',{name:'Girar para a direita'}).click();await p.waitForTimeout(400);await p.getByRole('button',{name,exact:true}).click();await built(p);opens[style]=await turn();assert.equal(await canvas.getAttribute('data-shown'),style);}
  const waits=await p.evaluate(()=>window.waits);assert.ok(waits.find(w=>w[0]==='realista')[1]>=3,'a maquete anterior parou enquanto a nova montava: '+JSON.stringify(waits));
@@ -268,7 +271,7 @@ await section('island pins',async()=>{
  await section('every package and map style builds its own model, day and night',async()=>{
  for(const hour of [12,22]){const c=await browser.newContext({locale:'pt-BR',hour,still:true});const p=await c.newPage();const bad=[];p.on('pageerror',e=>bad.push(e.message));p.on('console',m=>{if(m.type()==='error'||/THREE\./.test(m.text()))bad.push(m.text())});
  await p.goto(base+'/servicos');await hydrated(p);await p.locator('.builder .maquette').scrollIntoViewIfNeeded();await p.locator('.builder .maquette[data-state="ready"]').waitFor({timeout:20000});
- const seen=new Set();let total=0;for(let i=0;i<await p.getByRole('button',{name:'Ver maquete'}).count();i++){await p.getByRole('button',{name:'Ver maquete'}).nth(i).click();
+ const seen=new Set();let total=0;for(let i=0;i<await p.getByRole('button',{name:'Ver exemplo 3D'}).count();i++){await p.getByRole('button',{name:'Ver exemplo 3D'}).nth(i).click();
   const styles=p.locator('.builder-styles button');for(let j=0;j<Math.max(1,await styles.count());j++){if(await styles.count())await styles.nth(j).click();await built(p);
   seen.add((await p.locator('.builder .maquette canvas').screenshot()).toString('base64'));total++;}}
  assert.deepEqual(bad,[]);assert.equal(seen.size,total,'duas maquetes iguais');await c.close();}
@@ -285,7 +288,6 @@ await section('island pins',async()=>{
  // acessibilidade e peso
  await section('axe by day and night, scene weight, keyboard start, 200% zoom',async()=>{
  const {default:AxeBuilder}=require('@axe-core/playwright');
- await page.evaluate(()=>sessionStorage.setItem('intro-seen','1'));
  for(const [r,hour] of [['ceu',12],['vazio',22]])for(const url of ['/','/servicos']){
   const c=await browser.newContext({locale:'pt-BR',hour});await c.addInitScript(()=>{try{sessionStorage.setItem('intro-seen','1')}catch{}});const page=await c.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(base+url);await hydrated(page);await page.waitForLoadState('networkidle');assert.equal(await page.locator('html').getAttribute('data-reality'),url==='/'?r:'vazio');
   assert.deepEqual((await new AxeBuilder({page}).analyze()).violations.map(v=>v.id+' '+v.nodes.slice(0,3).map(n=>n.target.join(' ')).join(' | ')),[],`${r} ${url}`);await c.close();}
@@ -327,6 +329,16 @@ await section('island pins',async()=>{
  const spill=()=>p.locator('.world-media .videoPlayer > *').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().right>e.closest('.world-media').getBoundingClientRect().right+0.5).length);
  assert.ok(await p.locator('.videoFacade').count()>0);if(await spill())fails.push(`vídeo fechado sai do cartão em ${width}px`);
  await p.locator('.videoFacade').first().click();await p.locator('.world-media iframe').waitFor();if(await spill())fails.push(`vídeo aberto sai do cartão em ${width}px`);await p.context().close();}
+ // vídeo do Drive: um clique e ele toca pelo próprio site; se o arquivo falhar, entra o player do Google
+ for(const works of [true,false]){const p=await fresh({viewport:{width:390,height:844}},'/servicos');const outside=[];p.on('request',r=>{if(/google/.test(new URL(r.url()).host))outside.push(r.url())});await p.route(/google\.com/,r=>r.abort());
+ const clip=works&&Buffer.from(await p.evaluate(async()=>{const c=Object.assign(document.createElement('canvas'),{width:32,height:18}),x=c.getContext('2d'),m=new MediaRecorder(c.captureStream(20),{mimeType:'video/webm'}),parts=[];let size=0;m.ondataavailable=e=>{parts.push(e.data);size+=e.data.size};m.start(50);
+  for(let i=0;size<900&&i<400;i++){x.fillStyle=`hsl(${i*36} 90% 50%)`;x.fillRect(0,0,32,18);await new Promise(r=>setTimeout(r,50));}await new Promise(r=>{m.onstop=r;m.stop();});return btoa(String.fromCharCode(...new Uint8Array(await new Blob(parts).arrayBuffer())));}),'base64');
+ await p.route('**/api/video/**',r=>works?r.fulfill({status:200,contentType:'video/webm',body:clip}):r.fulfill({status:502,json:{error:'x'}}));
+ const box=()=>p.locator('.world-media',{has:p.locator('.world-play,.videoPlayer video')}).first().evaluate(e=>Math.round(e.getBoundingClientRect().height)),photo=await box();
+ await p.getByRole('button',{name:/^Ver o vídeo: Build a Bunker/}).click();
+ if(works){await p.waitForFunction(()=>{const v=document.querySelector('.world-media video');return v&&v.videoWidth===32&&v.controls&&v.currentTime>0;},null,{timeout:20000}).catch(async()=>{throw new Error('vídeo não tocou: '+await p.evaluate(()=>{const v=document.querySelector('.world-media video');return v?[v.videoWidth,v.currentTime,v.paused,v.readyState,v.error&&v.error.message].join(' '):'sem <video> na página'})+`, clipe de ${clip.length} bytes`)});assert.match(await p.locator('.world-media video').getAttribute('src'),/^\/api\/video\/1VideoDeTeste/);assert.deepEqual(outside,[],'o vídeo ainda passa pelo Google');assert.ok(Math.abs(await box()-photo)<2,'o cartão muda de altura ao abrir o vídeo');}
+ else await p.locator('.world-media iframe[src="https://drive.google.com/file/d/1VideoDeTeste_abc-DEF012345678/preview"]').waitFor();
+ if(await spill())fails.push('vídeo do Drive sai do cartão');await p.context().close();function spill(){return p.locator('.world-media .videoPlayer > *').evaluateAll(list=>list.filter(e=>e.getBoundingClientRect().right>e.closest('.world-media').getBoundingClientRect().right+0.5).length)}}
  {const p=await fresh({viewport:{width:320,height:700},hasTouch:true,isMobile:true});await island(p);await p.locator('.island-stage').scrollIntoViewIfNeeded();
  const covered=await p.locator('.pin-label').evaluateAll(list=>list.filter(e=>{const r=e.getBoundingClientRect();const hit=document.elementFromPoint(r.right-8,r.top+3);return !hit||!hit.closest('.pin')}).length);
  if(covered)fails.push('puxador cobre o nome de um atalho');await p.context().close();}
@@ -345,9 +357,9 @@ await section('island pins',async()=>{
  p=await open();await p.goto(base);await hydrated(p);await island(p);await p.evaluate(()=>window.scrollTo(0,500));await p.waitForTimeout(400);
  if(Number(await p.getByLabel('Fenda',{exact:true}).inputValue())<=20)fails.push('o controle não acompanha a abertura pela rolagem');await p.context().close();
  p=await open({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await p.goto(base+'/servicos');await hydrated(p);
- await p.getByRole('button',{name:'Ver maquete'}).nth(2).click();await p.waitForTimeout(900);
+ await p.getByRole('button',{name:'Ver exemplo 3D'}).nth(2).click();await p.waitForTimeout(900);
  const view=await p.locator('.builder .maquette canvas').boundingBox();if(!view||view.y+view.height<120||view.y>724)fails.push('ver maquete não mostra a maquete no celular');
- await p.getByLabel('Adicionar ao pedido').nth(3).check();await p.getByLabel('Adicionar ao pedido').nth(3).scrollIntoViewIfNeeded();await p.waitForTimeout(400);
+ await p.getByLabel('Adicionar').nth(3).check();await p.getByLabel('Adicionar').nth(3).scrollIntoViewIfNeeded();await p.waitForTimeout(400);
  const sum=await p.locator('.builder-total').boundingBox();if(!sum||sum.y>844||sum.y+sum.height<0)fails.push('total fora da tela ao marcar no celular');await p.context().close();
  p=await open();await p.goto(base);await hydrated(p);await island(p);
  const lose=type=>p.locator('.island-stage canvas').evaluate((e,type)=>{window.lost??=(e.getContext('webgl2')||e.getContext('webgl')).getExtension('WEBGL_lose_context');window.lost[type]()},type);
@@ -359,7 +371,7 @@ await section('island pins',async()=>{
  // no celular, o resumo preso embaixo não esconde o que recebe o foco pelo teclado
  await section('mobile order summary: keyboard focus stays visible',async()=>{
  for(const [width,height] of [[320,640],[390,740]]){const c=await browser.newContext({locale:'pt-BR',viewport:{width,height}});const p=await c.newPage();await p.goto(base+'/servicos');await hydrated(p);
- const picks=p.getByLabel('Adicionar ao pedido');await picks.nth(0).check();await picks.nth(3).check();await picks.nth(0).focus();const hidden=[];
+ const picks=p.getByLabel('Adicionar');await picks.nth(0).check();await picks.nth(3).check();await picks.nth(0).focus();const hidden=[];
  for(let i=0;i<10;i++){await p.keyboard.press('Tab');await p.waitForTimeout(350);const bad=await p.evaluate(()=>{const e=document.activeElement;if(!e.closest('.builder > .prices'))return null;const r=e.getBoundingClientRect(),s=document.querySelector('.builder-summary').getBoundingClientRect();return r.bottom>s.top+2&&r.top<s.bottom?e.textContent.trim()||'caixa':null});if(bad)hidden.push(bad)}
  assert.deepEqual(hidden,[],width+'px');await c.close();}
  });
@@ -538,7 +550,7 @@ await section('island pins',async()=>{
   const before=await where(p);await jump(p,await p.evaluate(()=>scrollY+300));await p.waitForTimeout(300);const now=await where(p);assert.notEqual(now.state,'sleep');assert.ok(Math.hypot(now.x-before.x,now.y-before.y)>8,'não deixou a vaga');
   assert.ok((await p.evaluate(()=>window.acts.map(a=>a[0]))).includes('encarada'),'não olhou para a pessoa');await p.context().close();}
  // com texto selecionado ele não chama atenção
- {const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,900);await p.waitForTimeout(700);await p.locator('.featured dd').first().click({clickCount:3});const text=await p.evaluate(()=>getSelection().toString().trim());assert.ok(text.length>20,'não selecionou o parágrafo');await p.waitForTimeout(4000);
+ {const p=await start('',{viewport:{width:1440,height:900}},spy);await jump(p,900);await p.waitForTimeout(700);await p.locator('.featured p').first().click({clickCount:3});const text=await p.evaluate(()=>getSelection().toString().trim());assert.ok(text.length>20,'não selecionou o parágrafo');await p.waitForTimeout(4000);
   const own=await p.evaluate(()=>window.acts.map(a=>a[0]).filter(a=>['encarada','juba','fita','caco'].includes(a)));assert.deepEqual(own,[],'gesto com texto selecionado');await p.context().close();}
  });
 
@@ -674,7 +686,7 @@ await section('island pins',async()=>{
  await section('space trip: tears open, lands on the games, comes back, each shard goes to its map',async()=>{
   for(const opts of [{viewport:{width:1280,height:800}},{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]){const c=await browser.newContext({locale:'pt-BR',...opts});await seen(c);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));
    await p.goto(base);await hydrated(p);await p.evaluate(()=>{window.same=1});assert.equal((await place(p)).area,'pessoal');
-   await p.getByRole('link',{name:'Entrar na área de jogos'}).scrollIntoViewIfNeeded();await p.waitForTimeout(400);await p.getByRole('link',{name:'Entrar na área de jogos'}).click();await p.locator('.viagem[data-on="dobra"]').waitFor({timeout:4000});
+   await p.getByRole('link',{name:'Ver os mapas'}).scrollIntoViewIfNeeded();await p.waitForTimeout(400);await p.getByRole('link',{name:'Ver os mapas'}).click();await p.locator('.viagem[data-on="dobra"]').waitFor({timeout:4000});
    assert.ok(await p.evaluate(()=>Boolean(document.elementFromPoint(innerWidth/2,innerHeight/2).closest('.viagem'))),'o espaço não cobre a tela');
    await arrived(p,'/servicos');assert.deepEqual(await place(p),{area:'jogos',reality:'vazio',focus:'H1',trips:1,same:true});assert.equal(await p.evaluate(()=>scrollY),0);assert.equal(await p.title(),'Mapas para Roblox | Ezequiel');
    await p.getByRole('link',{name:'Voltar ao portfólio'}).click();await arrived(p,'/');assert.deepEqual(await place(p),{area:'pessoal',reality:'ceu',focus:'titulo',trips:2,same:true});assert.equal(await p.locator('#intro').isVisible(),false,'a abertura voltou');
@@ -686,7 +698,7 @@ await section('island pins',async()=>{
    assert.ok(await p.locator('#mundo-1').evaluate(e=>{const r=e.getBoundingClientRect();return r.top<innerHeight*.6&&r.bottom>0}),'o mapa ficou fora da vista');await c.close();}
  });
  await section('space trip: Esc hurries it, ctrl-click, still scenes and no WebGL go without it',async()=>{
-  const enter=async(opts={},init)=>{const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800},...opts});await seen(c);if(init)await c.addInitScript(init);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);const go=p.getByRole('link',{name:'Entrar na área de jogos'});await go.scrollIntoViewIfNeeded();await p.waitForTimeout(300);return [p,go]};
+  const enter=async(opts={},init)=>{const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800},...opts});await seen(c);if(init)await c.addInitScript(init);const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);const go=p.getByRole('link',{name:'Ver os mapas'});await go.scrollIntoViewIfNeeded();await p.waitForTimeout(300);return [p,go]};
   {const [p,go]=await enter();const [tab]=await Promise.all([p.context().waitForEvent('page'),go.click({modifiers:['Control']})]);await tab.waitForURL(base+'/servicos');await p.waitForTimeout(500);assert.equal(p.url(),base+'/');assert.equal((await place(p)).trips,0);
    await go.click();await p.waitForTimeout(350);const t=Date.now();await p.keyboard.press('Escape');await arrived(p,'/servicos');const ms=Date.now()-t;assert.ok(ms<2600,'Esc não apressa: '+ms+' ms');await p.context().close();}
   for(const [opts,init] of [[{still:true}],[{},()=>{const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:get.call(this,type,...rest)};if('OffscreenCanvas' in window){const off=OffscreenCanvas.prototype.getContext;OffscreenCanvas.prototype.getContext=function(type,...rest){return /webgl/.test(type)?null:off.call(this,type,...rest)}}delete HTMLCanvasElement.prototype.transferControlToOffscreen}]]){
@@ -698,7 +710,7 @@ await section('island pins',async()=>{
   const c=await browser.newContext({locale:'pt-BR',viewport:{width:1280,height:800}});await seen(c);
   await c.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window),now=performance.now.bind(performance);let away=false,ahead=0,queue=[];performance.now=()=>now()+ahead;
    window.requestAnimationFrame=run=>away?queue.push(run):raf(()=>run(performance.now()));window.leaveTab=()=>{away=true};window.backAfter=ms=>{ahead+=ms;away=false;raf(()=>{const waiting=queue;queue=[];for(const run of waiting)run(performance.now())})}});
-  const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);const go=p.getByRole('link',{name:'Entrar na área de jogos'});await go.scrollIntoViewIfNeeded();await p.waitForTimeout(300);
+  const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base);await hydrated(p);const go=p.getByRole('link',{name:'Ver os mapas'});await go.scrollIntoViewIfNeeded();await p.waitForTimeout(300);
   await p.evaluate(()=>{window.kept=true});await p.evaluate(()=>{const layer=document.querySelector('.viagem');new MutationObserver((_,o)=>{if(layer.dataset.on==='dobra'){o.disconnect();window.leaveTab()}}).observe(layer,{attributes:true})});await go.click();await p.waitForURL(base+'/servicos');await p.waitForTimeout(2600);await p.evaluate(()=>window.backAfter(10000));await arrived(p,'/servicos');await p.waitForTimeout(300);
   assert.equal(await p.evaluate(()=>window.kept),true,'a página recarregou');assert.equal((await place(p)).focus,'H1');await c.close();
  });
@@ -718,6 +730,23 @@ await section('island pins',async()=>{
   // quem chega direto pelo endereço pessoal segue para o dos jogos; quem vem da página pessoal continua onde está
   const direct=await fetch(home+'/servicos',{redirect:'manual'});assert.equal(direct.status,307);assert.equal(direct.headers.get('location'),`https://jogos.localhost:${at}/`);
   assert.equal((await fetch(home+'/servicos',{redirect:'manual',headers:{'sec-fetch-site':'same-origin'}})).status,200);await c.close();two.kill();
+ });
+
+ // o endereço dos mapas publicado é outro projeto, sem banco: tudo o que é público vem do site principal, e a página não diz de onde
+ await section('two areas: the maps address borrows the public data',async()=>{const at=port+3,from=port+4,maps=`http://jogos.localhost:${at}`,asked=[];let down=false;
+  const review={id:'1',rating:5,title:'Mapa da vila',description:'Entregou no prazo.',display_name:'Ana',identity_type:'discord',created_at:'2026-01-10T00:00:00Z'};
+  const main=require('node:http').createServer((q,r)=>{asked.push(q.method+' '+q.url);if(down)return q.socket.destroy();q.resume();q.on('end',()=>{const json={'/api/content':{content,source:'saved'},'/api/reviews':q.method==='POST'?{ok:true,pending:true}:{configured:true,reviews:[review],average:5,count:1},'/api/visit':{visits:1234,configured:true}}[q.url];r.writeHead(json?200:404,{'Content-Type':'application/json'});r.end(JSON.stringify(json??{}))})});
+  await new Promise(done=>main.listen(from,'localhost',done));
+  const alone=serve(at,{GAMES_HOST:`jogos.localhost:${at}`,HOME_ORIGIN:`http://localhost:${from}`,PORTFOLIO_FIXTURE_FILE:''},'localhost');process.on('exit',()=>alone.kill());await ready(`http://localhost:${at}`);
+  const c=await plainContext({locale:'pt-BR'}),p=await c.newPage(),bodies=[];p.on('pageerror',e=>errors.push(e.message));p.on('response',r=>{if(['script','document','fetch','stylesheet'].includes(r.request().resourceType()))bodies.push(r.text().catch(()=>'').then(body=>[r.url(),body]))});
+  await p.goto(maps);await hydrated(p);assert.ok((await p.locator('#mundos h3').allInnerTexts()).includes('Build a Bunker'));assert.equal(await p.locator('.price').count(),4);
+  await p.getByRole('heading',{name:'Mapa da vila'}).waitFor();await p.getByText('1.234 visitas',{exact:true}).waitFor();
+  await p.getByText('Deixar uma avaliação').click();await p.getByLabel('Nick / nome').fill('Bia');await p.getByLabel('5/5').click();await p.getByLabel('Título do projeto').fill('Lobby');await p.locator('.reviewForm textarea').fill('Ficou bom.');await p.getByRole('button',{name:'Enviar para aprovação'}).click();await p.getByText('aguardando aprovação').waitFor();
+  assert.deepEqual([...new Set(asked)].sort(),['GET /api/content','GET /api/reviews','POST /api/reviews','POST /api/visit']);
+  for(const [url,body] of await Promise.all(bodies))assert.ok(!body.includes(`localhost:${from}`),url+' diz de onde vêm os dados');
+  const before=asked.length;assert.equal((await c.request.post(maps+'/api/visit',{headers:{Origin:'https://attacker.example'}})).status(),403);assert.equal(asked.length,before);
+  // com o site principal fora do ar, os mapas já vistos continuam na página
+  down=true;await p.reload();await hydrated(p);assert.equal(await p.locator('.price').count(),4);await c.close();alone.kill();main.closeAllConnections();main.close();
  });
 
  // foto que não vem: tenta a inteira e, se nem ela abrir, só o caco dela sai da volta

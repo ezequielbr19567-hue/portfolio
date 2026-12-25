@@ -20,5 +20,5 @@ export default function VisitCounter({ language }: { language: Language }) {
 
   if (!visits) return null;
   const number = new Intl.NumberFormat(language === "pt" ? "pt-BR" : "en-US").format(visits);
-  return <span>{number} {language === "pt" ? "visitas a este site" : "visits to this site"}</span>;
+  return <span>{number} {language === "pt" ? "visitas" : "visits"}</span>;
 }

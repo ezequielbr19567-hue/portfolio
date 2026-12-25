@@ -28,8 +28,8 @@ function load(file,mocks={}) {
  result={data:{content:defaultPortfolio},error:null};assert.equal((await store.getPublicPortfolioContent()).source,'saved');
  result={data:null,error:{message:'offline'}};console.error=()=>{};await assert.rejects(()=>store.getPublicPortfolioContent());console.error=original;
  const route=load('app/api/content/route.ts',{'@/lib/contentStore':{getPublicPortfolioContent:async()=>{throw Error('offline')}}});
- const response=await route.GET();assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store, max-age=0');assert.equal((await response.json()).content,undefined);
- const okRoute=load('app/api/content/route.ts',{'@/lib/contentStore':{getPublicPortfolioContent:async()=>({content:good,source:'saved'})}});assert.equal((await (await okRoute.GET()).json()).source,'saved');
+ const asked=new Request('http://localhost:3100/api/content');const response=await route.GET(asked);assert.equal(response.status,503);assert.equal(response.headers.get('cache-control'),'no-store, max-age=0');assert.equal((await response.json()).content,undefined);
+ const okRoute=load('app/api/content/route.ts',{'@/lib/contentStore':{getPublicPortfolioContent:async()=>({content:good,source:'saved'})}});assert.equal((await (await okRoute.GET(asked)).json()).source,'saved');
  const validation=load('lib/contentValidation.ts');assert.equal(validation.isPortfolioContent(good),true);assert.equal(validation.isPortfolioContent({...good,builderProjects:[null]}),false);
  let stored=null;global.localStorage={getItem:()=>stored,setItem:(k,v)=>{stored=v}};
  const client=load('lib/contentClient.ts');client.rememberContent(good);assert.equal(client.readConfirmedContent().owner.username,'@saved_owner');stored='{broken';assert.equal(client.readConfirmedContent(),null);

@@ -20,14 +20,9 @@ export default function Experience({ language }: { language: Language }) {
             <h3>{t(`${text(job.role, "pt")} na ${job.org}`, `${text(job.role, "en")} at ${job.org}`)}</h3>
             <p className="period">{text(job.period, language)}</p>
             <ul>
-              {job.bullets.map((bullet) => {
-                const [label, ...rest] = text(bullet, language).split(": ");
-                return (
-                  <li key={label}>
-                    <strong>{label}:</strong> {rest.join(": ")}
-                  </li>
-                );
-              })}
+              {job.bullets.map((bullet) => (
+                <li key={text(bullet, "pt")}>{text(bullet, language)}</li>
+              ))}
             </ul>
           </div>
         ))}
