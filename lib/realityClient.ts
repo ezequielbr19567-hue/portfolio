@@ -1,12 +1,15 @@
 import { emit, EVENTS } from "./events";
 import { isStill } from "./motion";
-import { realityForHour, type Reality } from "./reality";
+import { realityFor, type Reality } from "./reality";
 
 type StartViewTransition = (update: () => void) => { finished: Promise<void> };
 let latest = 0;
 
-/** Troca a realidade da página inteira. */
-function applyReality(next: Reality) {
+/** A realidade que vale agora: a da área aberta e, na pessoal, a da hora. */
+const current = () => realityFor(new Date().getHours(), document.documentElement.dataset.area === "jogos" ? "jogos" : "pessoal");
+
+/** Troca a realidade da página inteira; `quiet` troca sem o rasgo, para quem está passando de uma área a outra. */
+function applyReality(next: Reality, quiet = false) {
   const html = document.documentElement;
   if (html.dataset.reality === next) return;
   const swap = () => {
@@ -15,7 +18,7 @@ function applyReality(next: Reality) {
   };
   const still = isStill();
   const start = (document as unknown as { startViewTransition?: StartViewTransition }).startViewTransition;
-  if (still || !start) {
+  if (quiet || still || !start) {
     swap();
     return;
   }
@@ -33,7 +36,7 @@ export const TYPING = "textarea, select, [contenteditable], input:not([type=radi
 export function watchClock() {
   const check = () => {
     if (document.hidden || document.activeElement?.matches(TYPING)) return;
-    applyReality(realityForHour(new Date().getHours()));
+    applyReality(current());
   };
   // A hora pode ter virado entre o script da página e a montagem.
   check();
@@ -42,5 +45,16 @@ export function watchClock() {
   return () => {
     window.clearInterval(timer);
     document.removeEventListener("visibilitychange", check);
+  };
+}
+
+/** A página é dos jogos enquanto estiver montada; ao sair, volta a valer a hora. */
+export function enterGames() {
+  const html = document.documentElement;
+  html.dataset.area = "jogos";
+  applyReality(current(), true);
+  return () => {
+    delete html.dataset.area;
+    applyReality(current(), true);
   };
 }

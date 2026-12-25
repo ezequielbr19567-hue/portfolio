@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Contact from "@/components/fenda/Contact";
 import Experience from "@/components/fenda/Experience";
 import Footer from "@/components/fenda/Footer";
-import GalleryRetry from "@/components/fenda/GalleryRetry";
+import HomeMark from "@/components/fenda/HomeMark";
 import Intro from "@/components/fenda/Intro";
+import Portal from "@/components/fenda/Portal";
 import Projects from "@/components/fenda/Projects";
 import Proofs from "@/components/fenda/Proofs";
 import RiscoEdge from "@/components/fenda/RiscoEdge";
@@ -20,14 +21,14 @@ import { requestLanguage } from "@/lib/requestLanguage";
 
 export const dynamic = "force-dynamic";
 
-const TITLE = "Ezequiel Brasil Pothin Filho: mapas, sistemas e automações";
-const DESCRIPTION = "Mapas no Roblox, automações e planilhas: projetos, resultados e contato.";
-
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { type: "website", title: TITLE, description: DESCRIPTION },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const pt = (await requestLanguage()) === "pt";
+  const title = `Ezequiel Brasil Pothin Filho: ${pt ? "estágio em TI ou administrativo" : "internship in IT or administration"}`;
+  const description = pt
+    ? "Planilhas no Excel, automação no Power Automate e programação em Luau: projetos, experiência como aprendiz e contato."
+    : "Excel spreadsheets, Power Automate automation and Luau programming: projects, experience as an apprentice and contact.";
+  return { title, description, openGraph: { type: "website", title, description } };
+}
 
 export default async function Home() {
   const [language, page] = await Promise.all([requestLanguage(), loadPageContent(pageFetcher())]);
@@ -39,6 +40,7 @@ export default async function Home() {
       <Intro language={language}>
         <img src="/art/zefim.webp" alt="" width={555} height={363} />
       </Intro>
+      <HomeMark />
       <TopBar language={language} />
       <main>
         <section className="hero">
@@ -53,13 +55,8 @@ export default async function Home() {
           <Scene language={language} />
         </section>
         <Proofs language={language} />
-        <Projects language={language} page={page} />
-        {page.status !== "ok" && <GalleryRetry language={language} />}
-        <section className="section games-door">
-          <h2>{t("Os mapas moram na área de jogos", "The maps live in the games area")}</h2>
-          <p>{t("Mundos que construí, valores com maquete 3D e avaliações, num espaço separado do currículo.", "Worlds I've built, pricing with 3D models and reviews, kept apart from the resume.")}</p>
-          <a className="btn btn-primary" href="/servicos">{t("Entrar na área de jogos", "Enter the games area")}</a>
-        </section>
+        <Projects language={language} />
+        <Portal language={language} page={page} />
         <Experience language={language} />
         <Skills language={language} />
         <Contact language={language} page={page} />

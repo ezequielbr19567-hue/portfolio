@@ -175,6 +175,8 @@ function run(c,seconds){for(let i=0;i<seconds*20;i++){c.currentTime+=0.05;mock.t
  yes('risada',()=>p.emit('fenda:risada'));yes('risco',()=>p.emit('fenda:risco'));yes('zefim',()=>p.emit('fenda:zefim'));
  yes('tinido',()=>p.emit('fenda:tinido'));yes('pirueta',()=>p.emit('fenda:pirueta'));yes('corta',()=>p.emit('fenda:corta'));
  yes('estrela',()=>p.emit('fenda:estrela',{index:7}));
+ // a viagem entre as áreas soa do rasgo à chegada, sem passar do que se vê na tela
+ for(const direction of [1,-1]){yes('viagem',()=>p.emit('fenda:viagem',{direction}));const long=Math.max(...audible(c).slice(-4).map(n=>n.stopAt-c.currentTime));assert.ok(long>1.8&&long<=3.2,'viagem soa por '+long);}
  yes('voo rápido',()=>p.emit('fenda:rapido',{speed:0.9}));no('voo lento',()=>p.emit('fenda:rapido',{speed:0.2}));
  yes('solta',()=>p.emit('fenda:voo',{state:'loose'}));no('mesmo estado',()=>p.emit('fenda:voo',{state:'loose'}));
  no('segue',()=>p.emit('fenda:voo',{state:'follow'}));yes('pousa',()=>p.emit('fenda:voo',{state:'perch'}));

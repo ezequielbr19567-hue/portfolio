@@ -139,6 +139,8 @@ function load(file, mocks = {}) {
   const config = load('next.config.ts').default;
   const headers = Object.fromEntries((await config.headers())[0].headers.map(item => [item.key, item.value]));
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
+  // Nenhum arquivo do próprio site passa pelo redimensionador: por ele a prévia do currículo abriria no endereço dos jogos.
+  assert.deepEqual(config.images.localPatterns, []);
   assert.equal(headers['X-Frame-Options'], 'DENY');
   assert.match(headers['Content-Security-Policy'], /frame-ancestors 'none'/);
   assert.match(headers['Content-Security-Policy'], /https:\/\/www.youtube-nocookie.com/);

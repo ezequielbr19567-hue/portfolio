@@ -13,7 +13,7 @@ const EMPTY = { displayName: "", identityType: "roblox" as ReviewIdentityType, r
 const LABELS = {
   pt: {
     heading: "Avaliações", average: "média de avaliações", count: "avaliações aprovadas", policy: "Média das avaliações publicadas após moderação. Nomes informados pelos autores, sem verificação de identidade.",
-    leave: "Deixar uma avaliação", invite: "Já trabalhamos juntos? Conte sua experiência.", rules: "Conte o que foi entregue, como foi a comunicação e o que poderia melhorar. Nome e texto ficam públicos após moderação; não inclua dados privados.",
+    leave: "Deixar uma avaliação", worked: "Já trabalhamos juntos?", invite: "Conte sua experiência.", rules: "Conte o que foi entregue, como foi a comunicação e o que poderia melhorar. Nome e texto ficam públicos após moderação; não inclua dados privados.",
     identity: "Como seu nome deve aparecer?", roblox: "Nick do Roblox", discord: "Nick do Discord", custom: "Nome personalizado", name: "Nick / nome", stars: "Estrelas",
     title: "Título do projeto", titleHint: "Título do projeto ou comissão", description: "Descrição", descriptionHint: "Como foi sua experiência e em que eu trabalhei?",
     image: "Imagem do projeto (opcional)", imageHint: "Escolha um arquivo JPG, PNG, WEBP ou GIF de até 3 MB.", send: "Enviar para aprovação", sending: "Enviando...",
@@ -22,7 +22,7 @@ const LABELS = {
   },
   en: {
     heading: "Reviews", average: "average rating", count: "approved reviews", policy: "Average of reviews published after moderation. Names are provided by the authors and are not identity-verified.",
-    leave: "Leave a review", invite: "Have we worked together? Share your experience.", rules: "Describe the delivery, communication and what could improve. Your name and text become public after moderation; do not include private details.",
+    leave: "Leave a review", worked: "Have we worked together?", invite: "Share your experience.", rules: "Describe the delivery, communication and what could improve. Your name and text become public after moderation; do not include private details.",
     identity: "How should your name appear?", roblox: "Roblox username", discord: "Discord username", custom: "Custom name", name: "Username / name", stars: "Rating",
     title: "Project title", titleHint: "Project or commission title", description: "Description", descriptionHint: "What was your experience and what did I work on?",
     image: "Project image (optional)", imageHint: "Choose a JPG, PNG, WEBP or GIF file up to 3 MB.", send: "Send for approval", sending: "Sending...",
@@ -102,7 +102,8 @@ export default function Reviews({ language }: { language: Language }) {
 
   return (
     <section id="avaliacoes" className="section section-wide">
-      <h2>{labels.heading}</h2>
+      {/* Sem nenhuma publicada, a seção convida em vez de anunciar uma lista vazia. */}
+      <h2>{reviews.length > 0 ? labels.heading : labels.worked}</h2>
       {count > 0 && average !== null && (
         <div className="reviewScore">
           <span>{labels.average}</span>

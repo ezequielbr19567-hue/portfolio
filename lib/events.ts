@@ -16,6 +16,8 @@ export const EVENTS = {
   tinido: "fenda:tinido",
   risada: "fenda:risada",
   estrela: "fenda:estrela",
+  /** Começou a viagem entre as áreas: 1 vai para os jogos, -1 volta. */
+  viagem: "fenda:viagem",
 } as const;
 
 export type FlightState = "home" | "loose" | "follow" | "perch" | "sleep" | "return";
@@ -33,6 +35,7 @@ export type EventDetails = {
   "fenda:tinido": undefined;
   "fenda:risada": undefined;
   "fenda:estrela": { index: number };
+  "fenda:viagem": { direction: 1 | -1 };
 };
 export type EventName = keyof EventDetails;
 

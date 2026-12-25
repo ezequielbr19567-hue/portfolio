@@ -8,7 +8,7 @@ export type Page = { boxes: Box[]; ledges: Ledge[]; pinned: Pinned[] };
 /** Lugares dele, enfeites e o que só aparece com o foco. */
 const SKIP = "script, style, noscript, dialog, .voo, .sr-only, .focus-only:not(:focus-within), .zefim-pousado, .risco-edge, .risco-stars, #intro";
 /** Tapam por inteiro: não há o que procurar dentro. */
-const SOLID = "img, video, iframe, canvas, svg, input, textarea, select, button, .btn, .island-stage, .character3d";
+const SOLID = "img, video, iframe, canvas, svg, input, textarea, select, button, .btn, .island-stage, .character3d, .orbit";
 const LINK = "a, label, summary";
 /** Peça pintada mais baixa que isto (etiqueta, chave) é um botãozinho, e não um cartão com respiro. */
 const CHIP = 90;

@@ -17,12 +17,34 @@ function load(file,mocks={}){
  assert.equal(PROFILE.name,'Ezequiel Brasil Pothin Filho');
  assert.equal(PROFILE.email,'ezequielbrfilho@hotmail.com');
  assert.equal(load('config/portfolio.ts').CONTACT_EMAIL,PROFILE.email);
- assert.equal(text(PROFILE.tagline,'pt'),'Crio mapas, sistemas e automações.');
- assert.deepEqual(PROFILE.proofs.map(p=>text(p.value,'pt')),['3,6 mi','16','2º','Bronze']);
- assert.deepEqual(PROFILE.featured.map(f=>f.id),['bunker','automacao','planilha']);
+ // a página pessoal é para quem contrata estagiário: o objetivo vem primeiro e o mapa fica para o portal
+ assert.equal(text(PROFILE.tagline,'pt'),'Busco estágio em TI ou administrativo no Rio Grande do Sul, no turno da tarde.');
+ assert.deepEqual(PROFILE.proofs.map(p=>text(p.value,'pt')),['16','2º','Bronze','3,6 mi']);
+ assert.equal(text(PROFILE.visits,'pt'),'3,6 mi');
+ assert.deepEqual(PROFILE.featured.map(f=>f.id),['planilha','automacao','dados']);
+ assert.deepEqual(PROFILE.featured.filter(f=>f.link).map(f=>[f.id,f.link.url]),[['dados','https://github.com/ezequielbr19567-hue/roblox-luau']]);
+ for(const f of PROFILE.featured)for(const lang of ['pt','en'])assert.ok([f.title,f.problem,f.action,f.result,...(f.link?[f.link.label]:[])].every(x=>text(x,lang).trim()),`${f.id} sem texto em ${lang}`);
  // do trabalho na empresa só saem os números escolhidos: quem usou a planilha e a colocação na campanha
- assert.deepEqual([...new Set(JSON.stringify([PROFILE.jobs.map(j=>j.bullets),PROFILE.featured.filter(f=>f.id!=='bunker')]).match(/\d+/g))].sort(),['16','2','80']);
- assert.deepEqual(PROFILE.skills.map(s=>text(s,'pt')),['Excel','Power Automate','Lua (Luau)','Roblox Studio','Atendimento ao cliente']);
+ assert.deepEqual([...new Set(JSON.stringify([PROFILE.jobs.map(j=>j.bullets),PROFILE.featured.filter(f=>f.id!=='dados')]).match(/\d+/g))].sort(),['16','2','80']);
+ // o que se conta do trabalho é só isto: frase nova sobre a empresa passa antes pela aprovação do dono
+ assert.deepEqual(PROFILE.jobs.flatMap(j=>j.bullets).map(b=>text(b,'pt')),[
+  'Planilhas: criei planilhas no Excel para uso da equipe.',
+  'Automação: montei no Power Automate a automação de uma rotina ligada a planilhas do Excel.',
+  'Atendimento: atendi clientes na loja e pelo WhatsApp.',
+  'Compras: fiz a compra de insumos e conferi a quantidade recebida com o recibo.',
+  'Instalações: acompanhei pedidos de instalação.',
+ ]);
+ assert.deepEqual(PROFILE.featured.filter(f=>f.id!=='dados').flatMap(f=>[f.problem,f.action,f.result]).map(x=>text(x,'pt')),[
+  'A equipe de vendas precisava de uma planilha para o dia a dia','Criei a planilha no Excel','16 vendedores passaram a usá-la',
+  'Automatizar uma rotina do trabalho como aprendiz','Montei a automação no Power Automate, ligada a planilhas do Excel','Fiquei em 2º lugar entre cerca de 80 aprendizes em uma campanha interna',
+ ]);
+ assert.deepEqual(PROFILE.skills.map(s=>text(s.name,'pt')),['Excel','Power Automate','Lua (Luau)','Roblox Studio','GitHub, Vercel e Supabase','Atendimento ao cliente']);
+ assert.ok(PROFILE.skills.every(s=>text(s.detail,'pt')&&text(s.detail,'en')),'competência sem dizer onde foi usada');
+ // cada número e cada ferramenta dizem o que foi dele: o jogo é do cliente, a colocação é dele, o código do site é da IA
+ assert.match(text(PROFILE.proofs[3].label,'pt'),/jogo de um cliente.*eu fiz o mapa/);assert.match(text(PROFILE.proofs[3].label,'en'),/client's.*I built the map/);
+ assert.match(text(PROFILE.featured[1].result,'pt'),/^Fiquei em 2º lugar/);assert.match(text(PROFILE.featured[1].result,'en'),/^I placed 2nd/);
+ {const site=PROFILE.skills[4].detail;assert.match(text(site,'pt'),/design e o conteúdo são meus.*assistente de IA/);assert.match(text(site,'en'),/design and content are mine.*AI assistant/);}
+ assert.doesNotMatch(JSON.stringify(PROFILE.skills),/python|sql\b|linux|\bword\b|javascript|typescript|next\.?js|avançad|domínio/i);
  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}|\b1\d anos\b|E\.E\.E\.M|Escola Estadual/i.test(JSON.stringify(PROFILE)));
 
 
@@ -49,7 +71,7 @@ function load(file,mocks={}){
  }
 
  // conteúdo da página
- const {loadPageContent,featuredImage}=load('lib/pageContent.ts');
+ const {loadPageContent}=load('lib/pageContent.ts');
  const saved={builderProjects:[{title:{pt:'Build a Bunker  — 27/07/2025',en:''},image:'/a.png'}],programmerProjects:[]};
  assert.deepEqual(await loadPageContent(async()=>({content:saved,source:'saved'})),{status:'ok',content:saved});
  assert.deepEqual(await loadPageContent(async()=>({content:saved,source:'default'})),{status:'unavailable'});
@@ -57,12 +79,18 @@ function load(file,mocks={}){
  assert.deepEqual(await loadPageContent(async()=>{throw new Error('x')}),{status:'unavailable'});
  console.error=quiet;
  assert.deepEqual(await loadPageContent(()=>new Promise(()=>{}),20),{status:'unavailable'});
- assert.equal(featuredImage(saved,'Build a Bunker'),'/a.png');assert.equal(featuredImage(saved,'Outro'),undefined);
 
  // galeria
- const {galleryItems,cleanDescription,extraMedia,visibleGames}=load('lib/pageContent.ts');
+ const {galleryItems,cleanDescription,extraMedia,visibleGames,cardHighlight,isLeadWorld}=load('lib/pageContent.ts');
+ // a função dele se repete em todos os mapas: não é destaque de nenhum
+ for(const role of ['Builder',' builder ',{pt:'Programação',en:'Programming'}])assert.equal(cardHighlight(role,'pt'),'');
+ assert.equal(cardHighlight({pt:'Mais jogado',en:'Most played'},'en'),'Most played');assert.equal(cardHighlight(undefined,'pt'),'');
+ assert.equal(isLeadWorld({title:{pt:'Build a Bunker  — 27/07/2025',en:''}}),true);assert.equal(isLeadWorld({title:'Lobby Hospital'}),false);
  const gal={builderProjects:[{title:'2022'},{title:'Lobby Hospital'}],programmerProjects:[{title:{pt:'Menu Inicial',en:''}},{title:{pt:'',en:''}}],media:[{type:'image',url:'/m.png',title:''},{type:'image',url:'  ',title:'x'},{type:'video',url:'https://youtu.be/x',title:''}],games:[{label:'vazio',url:'#'},{label:'com id',universeId:'12'}]};
  assert.deepEqual(galleryItems(gal).map(p=>text(p.title,'pt')),['Lobby Hospital','2022','Menu Inicial']);
+ // o mapa com mais visitas abre a galeria, esteja onde estiver no painel
+ {const b={title:{pt:'Build a Bunker  — 27/07/2025',en:'Build a Bunker'}},names=g=>galleryItems({...gal,builderProjects:g}).map(p=>text(p.title,'pt').slice(0,14));
+ assert.deepEqual(names([{title:'2022'},b,{title:'Lobby Hospital'}]),['Build a Bunker','Lobby Hospital','2022','Menu Inicial']);assert.deepEqual(names([b]),['Build a Bunker','Menu Inicial']);}
  assert.equal(cleanDescription('Descreva este projeto.','pt'),'');assert.equal(cleanDescription({pt:'Descreva este projeto.',en:'Describe this project.'},'en'),'');
  assert.equal(cleanDescription({pt:'Low Poly',en:''},'pt'),'Low Poly');
  assert.deepEqual(extraMedia(gal).map(m=>m.url),['/m.png','https://youtu.be/x']);
@@ -100,6 +128,13 @@ function load(file,mocks={}){
  assert.equal(cleanDescription({en:'Hello',pt:'Olá'},'en'),'Hello');
  assert.equal(featureLabel({en:'• Gameplay logic',pt:'• Lógica'},'en'),'Gameplay logic');
  assert.equal(featureLabel('Stud-Style','pt'),'Stud-Style');}
+ // campos que o painel tem só em português: quem lê em inglês não encontra português no nível nem no exemplo de preço
+ {const {cleanDescription,levelLabel,plainTitle}=load('lib/pageContent.ts');
+ for(const [en,pt,want] of [['','Intermediário','Intermediate'],['Mid','Intermediário','Intermediate'],['High','Avançado','Advanced'],['','Básico','Basic'],['Studs','Blocos','Studs']]){assert.equal(levelLabel({en,pt},'en'),want);assert.equal(levelLabel({en,pt},'pt'),pt);}
+ assert.equal(levelLabel('Antigo','en'),'Antigo');
+ for(const [pt,want] of [['Ex: Lobby.','E.g. a lobby.'],['Ex: Lobby + Fases.','E.g. a lobby plus stages.'],['Ex: Cidades, lobby + muitas fases, etc.','E.g. cities, or a lobby plus many stages.']]){assert.equal(cleanDescription({en:' ',pt},'en'),want);assert.equal(cleanDescription({en:' ',pt},'pt'),pt);}
+ assert.equal(cleanDescription({en:'',pt:'Outro texto'},'en'),'Outro texto');assert.equal(cleanDescription({en:'Lobby only',pt:'Ex: Lobby.'},'en'),'Lobby only');
+ assert.equal(plainTitle('Mapas pequenos.'),'Mapas pequenos');assert.equal(plainTitle(' R$ 80 ou 2500 Robux. '),'R$ 80 ou 2500 Robux');}
  // 3D: cena parada só nos testes, estilo e tema da maquete por pacote
  {const {isStill}=load('lib/motion.ts');const {document:before}=globalThis;
  const still=dataset=>{globalThis.document={documentElement:{dataset}};try{return isStill()}finally{globalThis.document=before}};
@@ -147,6 +182,9 @@ function load(file,mocks={}){
  assert.deepEqual(parsePrice('a partir de R$ 100'),{brl:100,robux:null,from:true});assert.deepEqual(parsePrice('R$ 80 a 150'),{brl:80,robux:null,from:true});
  assert.equal(parsePrice('R$ 80 ou 2500 Robux.').from,false);}
  // mistura sem moeda em comum não cobra duas vezes; faixa conta o menor valor nas duas moedas
+ // a estimativa soma o preço que a pessoa está lendo: em inglês, só Robux
+ {const {sumPrices,totalText}=load('lib/estimate.ts'),{priceLabel}=load('lib/pageContent.ts');const small={en:' 2500 Robux',pt:' R$ 80 ou 2500 Robux.'},total=language=>totalText(language,sumPrices([priceLabel(small,language)]));
+ assert.equal(total('pt'),'R$ 80 ou 2.500 Robux');assert.equal(total('en'),'2,500 Robux');assert.equal(priceLabel({en:' ',pt:'R$ 80.'},'en'),'R$ 80');}
  {const {parsePrice,sumPrices,totalText}=load('lib/estimate.ts');
  assert.equal(totalText('pt',sumPrices(['R$ 80','R$ 250+ ou 10000+ Robux.','500 Robux'])),'a partir de R$ 330 + 500 Robux');
  assert.deepEqual(parsePrice('1000 a 2000 Robux'),{brl:null,robux:1000,from:true});
@@ -188,12 +226,44 @@ function load(file,mocks={}){
  log.length=0;stop();go('keydown');mock.timers.tick(5000);assert.deepEqual(log,[]);
  // eventos combinados entre Zefim, Risco e som
  const {EVENTS,emit,listen}=load('lib/events.ts');
- assert.deepEqual({...EVENTS},{reality:'fenda:reality',voo:'fenda:voo',pirueta:'fenda:pirueta',rapido:'fenda:rapido',caco:'fenda:caco',desiste:'fenda:desiste',corta:'fenda:corta',tinido:'fenda:tinido',risada:'fenda:risada',estrela:'fenda:estrela'});
+ assert.deepEqual({...EVENTS},{reality:'fenda:reality',voo:'fenda:voo',pirueta:'fenda:pirueta',rapido:'fenda:rapido',caco:'fenda:caco',desiste:'fenda:desiste',corta:'fenda:corta',tinido:'fenda:tinido',risada:'fenda:risada',estrela:'fenda:estrela',viagem:'fenda:viagem'});
  const got=[];const off=listen(EVENTS.estrela,d=>got.push(d.index));const off2=listen(EVENTS.corta,()=>got.push('corta'));
  emit(EVENTS.estrela,{index:3});emit(EVENTS.corta);off();off2();emit(EVENTS.estrela,{index:4});assert.deepEqual(got,[3,'corta']);
  mock.timers.reset();delete globalThis.window;}
+ // mapas em órbita e títulos da galeria
+ {const {orbitAt}=load('lib/orbita.ts');
+ for(const count of [3,5,7,8])for(const turn of [0,.4,1.7,3.3,6]){const all=Array.from({length:count},(_,i)=>orbitAt(i,count,turn));
+  for(const p of all){assert.ok(Math.abs(p.x)<=1.0001&&Math.abs(p.y)<=1.0001&&p.depth>=0&&p.depth<=1);assert.ok(p.scale>=.5&&p.scale<=1.05,'escala '+p.scale)}
+  const near=all.reduce((a,b)=>b.depth>a.depth?b:a),far=all.reduce((a,b)=>b.depth<a.depth?b:a);assert.ok(near.scale>far.scale,'quem está perto é maior');assert.ok(near.y>far.y,'quem está perto passa mais embaixo');
+  assert.equal(new Set(all.map(p=>p.layer)).size,count,'duas camadas iguais');assert.ok(all.some(p=>p.layer<0)&&all.some(p=>p.layer>0),'uns passam atrás do centro e outros na frente')}
+ // uma volta inteira devolve ao mesmo lugar
+ const a=orbitAt(2,7,1),b=orbitAt(2,7,1+Math.PI*2);assert.ok(Math.abs(a.x-b.x)<1e-9&&Math.abs(a.y-b.y)<1e-9);
+ const {worldName}=load('lib/pageContent.ts');
+ assert.deepEqual(worldName('99 noites na Lua — 31/07/2025','pt'),{name:'99 noites na Lua',date:'julho de 2025'});
+ assert.deepEqual(worldName('Build a Bunker  — 27/07/2025','en'),{name:'Build a Bunker',date:'July 2025'});
+ assert.deepEqual(worldName('2022','pt'),{name:'Construção de 2022',date:''});assert.deepEqual(worldName('2022','en'),{name:'2022 build',date:''});
+ for(const same of ['Anomaly Department (Meu Jogo)','Mapa - parte 2','Mapa — 99/99/2025',''])assert.deepEqual(worldName(same,'pt'),{name:same,date:''});}
+
  // a ilha e o salão saíram a pedido do dono: nada fixo na galeria
  assert.ok(!fs.existsSync(path.join(root,'config/worlds.ts')),'config/worlds.ts ainda existe');
  assert.ok(!fs.existsSync(path.join(root,'public/art/projetos')),'fotos dos projetos ainda existem');
- console.log('PASS fenda');
+ // Cacos da órbita: apontam para o mapa na galeria e guardam a foto original quando mostram a versão menor.
+{
+ const {orbitItems}=load('lib/orbitItems.ts'),photo='https://loja.supabase.co/storage/v1/object/public/fotos/a.png',worlds=[{title:'Sem foto'},{title:'Build a Bunker',image:photo},{title:{pt:'',en:'2022'},image:'https://fora.example/b.png'}],before=process.env.NEXT_PUBLIC_SUPABASE_URL;
+ process.env.NEXT_PUBLIC_SUPABASE_URL='https://loja.supabase.co';const [a,b,...rest]=orbitItems(worlds,'pt','/servicos');
+ assert.equal(rest.length,0);assert.equal(a.href,'/servicos#mundo-2');assert.equal(a.label,'Ver o mapa Build a Bunker');assert.match(a.image,/^\/_next\/image\?/);assert.equal(a.whole,photo);assert.equal(b.href,'/servicos#mundo-3');assert.equal(b.image,'https://fora.example/b.png');assert.equal(b.whole,undefined);
+ if(before===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=before;
+}
+// Imagens de compartilhamento: uma por área, para a de jogos nunca levar ao currículo.
+{
+ const jpeg=f=>{const b=fs.readFileSync(f);let i=2;while(i<b.length){const m=b[i+1],l=b.readUInt16BE(i+2);if(m>=0xc0&&m<=0xc2)return{w:b.readUInt16BE(i+7),h:b.readUInt16BE(i+5),kb:b.length/1024};i+=2+l}};
+ const site=path.join(root,'app/(site)');
+ // A do currículo mora só com a página pessoal: na pasta de fora, as páginas de jogos e as 404 a herdariam.
+ assert.deepEqual(fs.readdirSync(site).filter(f=>f.startsWith('opengraph-image')),[]);
+ const cards=[path.join(site,'(pessoal)'),path.join(site,'servicos')].map(d=>({...jpeg(path.join(d,'opengraph-image.jpg')),alt:fs.readFileSync(path.join(d,'opengraph-image.alt.txt'),'utf8')}));
+ for(const c of cards){assert.equal(c.w,1200);assert.equal(c.h,630);assert.ok(c.kb<300,`${Math.round(c.kb)} KB`);assert.equal(c.alt,c.alt.trim())}
+ assert.match(cards[0].alt,/Ezequiel Brasil Pothin Filho.*estágio em TI ou administrativo/);
+ assert.match(cards[1].alt,/^Mapas para Roblox/);assert.doesNotMatch(cards[1].alt,/Brasil|Pothin|estágio|currículo/i);
+}
+console.log('PASS fenda');
 })().catch(e=>{console.error(e);process.exitCode=1});

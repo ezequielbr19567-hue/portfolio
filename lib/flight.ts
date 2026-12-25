@@ -196,11 +196,12 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
     const half = size * 0.46 + GAP, top = size * 0.4 + GAP, bottom = view.height - size * 0.26 - GAP;
     const whole = sizes.includes(size);
     for (const ledge of whole ? ledges : []) {
-      const inset = size * 0.28;
-      if (ledge.right - ledge.left < size * 0.6) continue;
+      // No celular o cartão vai de um lado a outro: valem as pontas que ainda cabem na tela.
+      const inset = size * 0.28, first = Math.max(ledge.left + inset, half + 0.01), last = Math.min(ledge.right - inset, view.width - half - 0.01);
+      if (ledge.right - ledge.left < size * 0.6 || first > last) continue;
       for (const near of [from.x, pointer?.x ?? from.x, ledge.left, ledge.right]) {
-        const x = clamp(near, ledge.left + inset, ledge.right - inset), y = ledgeY(ledge, x) - size * FEET;
-        if (x > half && x < view.width - half && y - LIFT > top && y < bottom) offer({ x, y, size, kind: "ledge" });
+        const x = clamp(near, first, last), y = ledgeY(ledge, x) - size * FEET;
+        if (y - LIFT > top && y < bottom) offer({ x, y, size, kind: "ledge" });
       }
     }
     const rows = Array.from({ length: Math.max(0, Math.floor((bottom - top) / step) + 1) }, (_, i) => top + i * step);
@@ -224,7 +225,7 @@ export function findSpot({ from, pointer, boxes, ledges, view, sizes, current }:
  * `flow` é a velocidade da rolagem em px/s; devagar é leitura, e sobram à vista só os olhos e os chifres.
  */
 export function peekOut(flow: number) {
-  return 0.22 - 0.14 * clamp((flow - 300) / 400, 0, 1);
+  return 0.24 - 0.16 * clamp((flow - 300) / 400, 0, 1);
 }
 
 /** O maior tamanho que cabe naquela vaga, sem sair dela. */

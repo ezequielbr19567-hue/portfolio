@@ -13,6 +13,10 @@ export default function Contact({ language, page }: { language: Language; page: 
     ["GitHub", PROFILE.links.github],
     ...(roblox ? [["Roblox", roblox]] : []),
   ];
+  // A empresa e a vaga vêm no pedido: é o que decide qual currículo mandar.
+  const ask = `mailto:${PROFILE.email}?subject=${encodeURIComponent(t("Currículo para estágio", "Resume for an internship"))}&body=${encodeURIComponent(
+    t("Olá, Ezequiel. Pode me enviar o seu currículo em PDF?\r\n\r\nEmpresa:\r\nVaga:\r\n", "Hi Ezequiel, could you send me your resume as a PDF?\r\n\r\nCompany:\r\nPosition:\r\n"),
+  )}`;
   return (
     <section id="contato" className="section contact">
       <Zefim language={language} pose="pousado" />
@@ -21,6 +25,7 @@ export default function Contact({ language, page }: { language: Language; page: 
         <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
       </p>
       <p className="hero-actions">
+        <a className="btn btn-primary" href={ask}>{t("Pedir currículo em PDF", "Ask for my resume (PDF)")}</a>
         <CopyEmail email={PROFILE.email} language={language} />
       </p>
       <ul className="contact-links">

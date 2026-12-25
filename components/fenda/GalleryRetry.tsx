@@ -6,7 +6,7 @@ import type { Language } from "@/config/portfolio";
 import { requestContent } from "@/lib/contentClient";
 
 /** O banco falhou na renderização: tenta de novo no navegador e recarrega a página quando responder. */
-export default function GalleryRetry({ language, message }: { language: Language; message?: string }) {
+export default function GalleryRetry({ language, message }: { language: Language; message: string }) {
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -44,7 +44,7 @@ export default function GalleryRetry({ language, message }: { language: Language
 
   return (
     <section className="section retry">
-      <p role="status">{message ?? t("Os projetos não carregaram agora.", "The projects didn't load just now.")}</p>
+      <p role="status">{message}</p>
       <button type="button" className="btn" disabled={loading} onClick={() => setAttempt((value) => value + 1)}>
         {t("Tentar novamente", "Try again")}
       </button>

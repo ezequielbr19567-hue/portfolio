@@ -20,8 +20,22 @@ const csp = [
   ...(production ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
+// Só o armazenamento público deste projeto passa pelo otimizador de imagens.
+const storage = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  images: {
+    // Os arquivos do próprio site ficam de fora: aqui a troca de página por endereço (middleware) não vale.
+    localPatterns: [],
+    remotePatterns: storage ? [{ protocol: "https", hostname: storage.hostname, pathname: "/storage/v1/object/public/**" }] : [],
+    deviceSizes: [640, 828, 1200],
+    imageSizes: [256, 384],
+    qualities: [75],
+    formats: ["image/webp"],
+    // As fotos dos mapas não mudam no mesmo endereço.
+    minimumCacheTTL: 31 * 24 * 3600,
+  },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "Content-Security-Policy", value: csp },

@@ -8,7 +8,10 @@ export default function Skills({ language }: { language: Language }) {
       <h2>{language === "pt" ? "Habilidades" : "Skills"}</h2>
       <ul className="skills">
         {PROFILE.skills.map((skill) => (
-          <li key={text(skill, "pt")}>{text(skill, language)}</li>
+          <li key={text(skill.name, "pt")}>
+            <strong>{text(skill.name, language)}</strong>
+            <span>{text(skill.detail, language)}</span>
+          </li>
         ))}
       </ul>
     </section>

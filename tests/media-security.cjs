@@ -115,4 +115,13 @@ const image = renderToStaticMarkup(React.createElement(ImageViewer, { src: '/pro
 assert.doesNotMatch(image, /<script>/, 'React escapes content rather than interpreting markup');
 assert.match(image, /loading="lazy"/);
 
+// imagens menores: só as do armazenamento dele passam pelo otimizador; qualquer outro endereço fica como está
+{const {smallImage,imageSet}=load('lib/smallImage.ts'),mine='https://abc.supabase.co/storage/v1/object/public/fotos/a b.png',before=process.env.NEXT_PUBLIC_SUPABASE_URL;
+ process.env.NEXT_PUBLIC_SUPABASE_URL='https://abc.supabase.co';
+ assert.equal(smallImage(mine,640),'/_next/image?url='+encodeURIComponent(mine)+'&w=640&q=75');
+ assert.equal(imageSet(mine,[384,828]),`${smallImage(mine,384)} 384w, ${smallImage(mine,828)} 828w`);
+ for(const other of ['https://outro.supabase.co/storage/v1/object/public/a.png','https://abc.supabase.co/rest/v1/tabela','https://abc.supabase.co.mal.com/storage/v1/object/public/a.png','http://abc.supabase.co/storage/v1/object/public/a.png','/art/zefim.webp','lixo','']){assert.equal(smallImage(other,640),other);assert.equal(imageSet(other,[384]),undefined);}
+ delete process.env.NEXT_PUBLIC_SUPABASE_URL;assert.equal(smallImage(mine,640),mine);
+ if(before!==undefined)process.env.NEXT_PUBLIC_SUPABASE_URL=before;}
+
 console.log('PASS media security: unsafe protocols, URL confusion, header injection, provider allowlist, bounded content, bilingual fallbacks and lazy embeds');

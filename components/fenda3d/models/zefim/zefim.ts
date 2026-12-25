@@ -121,9 +121,10 @@ function material(uMode: { value: number }, map: THREE.Texture | null, rough: nu
 }
 
 function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
-  const el = document.createElement('canvas');
+  // Na viagem espacial ele nasce fora da página, onde não há `document`.
+  const el = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas');
   el.width = w; el.height = h;
-  const ctx = el.getContext('2d');
+  const ctx = el.getContext('2d') as CanvasRenderingContext2D | null;
   if (!ctx) throw new Error('sem canvas 2d');
   draw(ctx);
   const t = new THREE.CanvasTexture(el);

@@ -4,19 +4,6 @@ import type { FeaturedProject } from "@/config/profile";
 export default function ProjectArt({ id }: { id: FeaturedProject["id"] }) {
   return (
     <svg className="art project-art" viewBox="0 0 320 200" aria-hidden="true" focusable="false">
-      {id === "bunker" && (
-        <>
-          <path className="f-rock" d="M40 130h240l-60 40H100z" />
-          <path className="f-rock-d" d="M100 170h120l-60 22z" />
-          <path className="f-grass" d="M30 120q130-28 260 0l-10 14q-120 16-240 0z" />
-          <path className="f-wall" d="M92 122a68 54 0 0 1 136 0z" />
-          <path className="f-wall-d" d="M160 68a68 54 0 0 1 68 54h-68z" />
-          <circle className="f-roof" cx="160" cy="100" r="22" />
-          <circle className="f-window" cx="160" cy="100" r="13" />
-          <path className="s-line" d="M160 87v26M147 100h26" />
-          <path className="f-tree" d="M52 118l16-46 16 46zM244 118l14-38 14 38z" />
-        </>
-      )}
       {id === "automacao" && (
         <>
           <rect className="f-wall" x="24" y="52" width="86" height="100" rx="6" />
@@ -42,6 +29,27 @@ export default function ProjectArt({ id }: { id: FeaturedProject["id"] }) {
           <rect className="f-roof" x="240" y="64" width="24" height="104" />
           <path className="s-ribbon" d="M54 112l86-24 70-26 46-16" />
           <path className="f-glow" d="M262 36l6 12 13 2-10 9 3 13-12-7-12 7 3-13-10-9 13-2z" />
+        </>
+      )}
+      {id === "dados" && (
+        <>
+          {/* o jogo com a moeda do jogador */}
+          <rect className="f-wall" x="18" y="44" width="108" height="112" rx="8" />
+          <path className="f-wall-d" d="M18 52a8 8 0 0 1 8-8h92a8 8 0 0 1 8 8v14H18z" />
+          <circle className="f-glow" cx="52" cy="112" r="20" />
+          <path className="f-roof" d="M52 100l12 12-12 12-12-12z" />
+          <path className="s-line" d="M84 100h30M84 114h22M84 128h26" />
+          {/* três tentativas até gravar */}
+          <path className="s-ribbon" d="M130 108h62" />
+          <path className="f-paper-d" d="M146 97l11 11-11 11-11-11z" />
+          <path className="f-paper-d" d="M172 97l11 11-11 11-11-11z" />
+          <path className="f-ribbon" d="M196 93l15 15-15 15-15-15z" />
+          {/* onde fica guardado, mesmo com o jogo fechado */}
+          <path className="f-rock" d="M216 58v98c0 11 19 20 43 20s43-9 43-20V58z" />
+          <path className="f-rock-d" d="M259 78c24 0 43-9 43-20v98c0 11-19 20-43 20z" />
+          <ellipse className="f-grass" cx="259" cy="58" rx="43" ry="17" />
+          <path className="s-line" d="M216 92c0 11 19 20 43 20s43-9 43-20M216 125c0 11 19 20 43 20s43-9 43-20" />
+          <path className="s-ribbon" d="M242 57l12 9 22-17" />
         </>
       )}
     </svg>

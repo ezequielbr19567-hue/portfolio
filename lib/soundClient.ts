@@ -123,6 +123,7 @@ export function listenForSounds() {
     listen(EVENTS.tinido, () => engine?.play("tinido")),
     listen(EVENTS.risada, () => engine?.laugh()),
     listen(EVENTS.estrela, ({ index }) => engine?.star(index)),
+    listen(EVENTS.viagem, () => engine?.play("viagem")),
   ];
 
   return () => {

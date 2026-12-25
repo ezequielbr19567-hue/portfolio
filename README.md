@@ -1,11 +1,15 @@
-# Portfólio — Roblox Studio / Luau
+# Portfólio do Ezequiel
 
 Portfólio em duas "realidades", Céu de dia e Vazio das 19h às 6h (pela hora do aparelho), com painel de administração, avaliações de clientes e conteúdo em português e inglês (segue o idioma do aparelho; o botão PT/EN troca).
 
+O design e o conteúdo são do Ezequiel, que também configurou a Vercel e o Supabase. A programação foi feita por um assistente de IA.
+
 ## Recursos
 
-- `/`: portfólio de currículo (dados fixos em `config/profile.ts`, galeria vinda do painel)
-- `/servicos`: valores, contato e avaliações para clientes de mapas, separada do currículo
+- `/`, a área pessoal: objetivo, projetos, experiência e contato (dados fixos em `config/profile.ts`), com uma passagem para os jogos
+- `/servicos`, a área de jogos: mapas em órbita, galeria, valores, pedido e avaliações para clientes de mapas. Sempre no Vazio e sem nada do currículo; o caminho de volta só aparece para quem veio da área pessoal
+- Entre as duas, uma viagem espacial em 3D. Um toque ou uma tecla a apressa; sem WebGL ou com economia de dados, a troca de página é a comum
+- Com `GAMES_HOST`, os jogos ganham um endereço próprio em que a área pessoal não existe (veja `.env.example`)
 - Arte própria em SVG, som baixo sintetizado no navegador, que começa no primeiro clique, toque ou tecla
 - Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
 - Modo desenvolvedor para editar o conteúdo pelo próprio site
@@ -29,7 +33,7 @@ Requer Node.js 22.
 
 `npm test` e `npm run build`. O GitHub Actions executa os dois a cada push.
 
-Testes no navegador (depois do build): `PLAYWRIGHT_CHANNEL=msedge npm run test:browser`.
+Testes no navegador (depois do build): `PLAYWRIGHT_CHANNEL=msedge npm run test:browser`. Para ir mais rápido, divida em partes ao mesmo tempo, com `BROWSER_PART=1/4` a `4/4` e um `BROWSER_PORT` para cada uma, de 10 em 10. `BROWSER_ONLY="space trip|orbit"` roda só as seções com esses nomes.
 
 Sem Supabase, `PORTFOLIO_FIXTURE_FILE=tests/fixtures/content.json` mostra a página com conteúdo de teste.
 

@@ -5,7 +5,7 @@ import type { Language, PriceItem } from "@/config/portfolio";
 import { orderText, sumPrices, totalText } from "@/lib/estimate";
 import { text } from "@/lib/i18n";
 import { isStill } from "@/lib/motion";
-import { cleanDescription, featureLabel } from "@/lib/pageContent";
+import { cleanDescription, featureLabel, plainTitle, priceLabel } from "@/lib/pageContent";
 import Maquette3D from "../fenda3d/Maquette3D";
 import { planFor, styleFor, type Style } from "../fenda3d/maquetteData";
 
@@ -23,7 +23,7 @@ function stylesOf(item: PriceItem) {
 }
 
 /** Valores que viram pedido: marque os pacotes, veja a maquete no estilo escolhido e copie a mensagem. */
-export default function Prices({ language, prices }: { language: Language; prices: PriceItem[] }) {
+export default function Prices({ language, prices, discord }: { language: Language; prices: PriceItem[]; discord?: string }) {
   const t = (pt: string, en: string) => (language === "pt" ? pt : en);
   const keys = prices.map((item, index) => `${text(item.title, "pt")}-${index}`);
   const [picked, setPicked] = useState<string[]>([]);
@@ -66,17 +66,17 @@ export default function Prices({ language, prices }: { language: Language; price
   }
 
   const chosen = prices.filter((_, index) => picked.includes(keys[index]));
-  const total = sumPrices(chosen.map((item) => text(item.price, "pt")));
+  const total = sumPrices(chosen.map((item) => priceLabel(item.price, language)));
   const message = chosen.length ? orderText(language, chosen.map((item) => text(item.title, language)), total) : "";
   const current = prices[shown];
   const styles = current ? stylesOf(current) : [];
   const style = styles.includes(wanted) ? wanted : styles[0];
-  const currentName = current ? text(current.title, language).replace(/[.\s]+$/, "") : "";
+  const currentName = current ? plainTitle(text(current.title, language)) : "";
 
   return (
     <section id="precos" className="section section-wide">
       <h2>{t("Valores", "Pricing")}</h2>
-      <p className="builder-lead">{t("Marque o que você quer e veja a estimativa. Nada é enviado sozinho.", "Tick what you need and see the estimate. Nothing is sent on its own.")}</p>
+      <p className="builder-lead">{t("Marque o que você quer, veja a estimativa e copie o pedido para me mandar no Discord.", "Pick what you need, see the estimate and copy the order to send me on Discord.")}</p>
       <div className="builder">
         <ul className="prices">
           {prices.map((item, index) => {
@@ -84,9 +84,9 @@ export default function Prices({ language, prices }: { language: Language; price
             const chosenNow = picked.includes(keys[index]);
             return (
               <li key={keys[index]} className={["price", highlight ? "highlighted" : "", chosenNow ? "chosen" : ""].join(" ").trim()}>
-                <h3>{text(item.title, language)}</h3>
+                <h3>{plainTitle(text(item.title, language))}</h3>
                 {highlight && <p className="price-tag">{highlight}</p>}
-                <p className="price-value">{text(item.price, language)}</p>
+                <p className="price-value">{priceLabel(item.price, language)}</p>
                 {cleanDescription(item.description, language) && <p>{cleanDescription(item.description, language)}</p>}
                 <ul>
                   {item.features.map((feature) => featureLabel(feature, language)).filter(Boolean).map((feature, i) => (
@@ -133,22 +133,25 @@ export default function Prices({ language, prices }: { language: Language; price
           )}
           <div className="builder-summary">
             <p className="builder-total" aria-live="polite">
-              {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package ticked yet.")}
+              {chosen.length ? <>{t("Estimativa:", "Estimate:")} <strong>{totalText(language, total)}</strong></> : t("Nenhum pacote marcado ainda.", "No package selected yet.")}
             </p>
             {message && (
               <>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() =>
-                    navigator.clipboard.writeText(message).then(
-                      () => setNotice(t("Pedido copiado. Cole no Discord.", "Order copied. Paste it on Discord.")),
-                      () => setNotice(message),
-                    )
-                  }
-                >
-                  {t("Copiar pedido", "Copy order")}
-                </button>
+                <div className="builder-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() =>
+                      navigator.clipboard.writeText(message).then(
+                        () => setNotice(t("Pedido copiado. Cole no Discord.", "Order copied. Paste it on Discord.")),
+                        () => setNotice(message),
+                      )
+                    }
+                  >
+                    {t("Copiar pedido", "Copy order")}
+                  </button>
+                  {notice && discord && <a className="btn" href={discord} target="_blank" rel="noopener noreferrer">{t("Abrir o Discord", "Open Discord")}</a>}
+                </div>
                 <p role="status" className="builder-notice">{notice}</p>
               </>
             )}

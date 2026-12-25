@@ -116,6 +116,12 @@ const view={width:1440,height:900};
  console.log('PASS vagas');
 }
 
+// celular: o cartão ocupa a tela toda e o texto de cima fica à esquerda; a ponta direita que cabe na tela também vale
+{
+ const phone={width:390,height:844},card={left:16,right:374,leftY:500,rightY:500},title={left:16,top:380,right:215,bottom:460};
+ for(const x of [40,195,350]){const s=F.findSpot({from:{x,y:430},pointer:null,boxes:[title,{left:16,top:510,right:374,bottom:740}],ledges:[card],view:phone,sizes:F.SIZES.small});assert.equal(s.kind,'ledge','de x='+x);near(s.y+s.size*F.FEET,500,0.01);const w=F.wingBox(s,s.size);assert.ok(w.right<=390&&w.left>215,'fora da tela ou no texto')}
+}
+
 // beirada: patas no alto do cartão, também no torto, e quem cresce não tira as patas do lugar
 {
  const card={left:300,right:900,leftY:500,rightY:500},text={left:330,top:530,right:870,bottom:760};

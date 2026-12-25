@@ -13,7 +13,7 @@ const CROSSFADE = 1.6;
 
 export type Effect =
   | "chirp" | "pop" | "whoosh" | "tinido" | "pirueta" | "asas" | "corta"
-  | "solta" | "volta" | "pouso" | "suspiro" | "bocejo";
+  | "solta" | "volta" | "pouso" | "suspiro" | "bocejo" | "viagem";
 
 export type SoundEngine = {
   setEnabled(on: boolean): boolean;
@@ -84,6 +84,13 @@ const EFFECTS: Record<Exclude<Effect, "chirp">, (k: number, amount: number) => V
   ],
   solta: () => [noise(0, [[0, 380], [0.4, 1700]], [[0, 0], [0.18, 0.24], [0.45, 0]], "bandpass", 1.8)],
   volta: () => [noise(0, [[0, 1600], [0.55, 420]], [[0, 0], [0.22, 0.2], [0.6, 0]], "bandpass", 1.8)],
+  // Entre as áreas: o rasgo, o vento que sobe com a velocidade e o acorde da chegada. Dura o mesmo que a viagem.
+  viagem: (k) => [
+    noise(0, [[0, 260], [0.18, 1900], [0.42, 700]], [[0, 0], [0.08, 0.34], [0.42, 0]], "bandpass", 1.2),
+    noise(0.25, [[0, 240], [1.4, 1500], [2.35, 380]], [[0, 0], [1.3, 0.4], [1.75, 0.3], [2.4, 0]], "bandpass", 1.1),
+    { wave: "sine", at: 0.2, freq: [[0, 70], [1.4, 165], [2.3, 98]], env: [[0, 0], [1.2, 0.26], [2.3, 0]] },
+    ...[0, 1, 2].map((i): Voice => ({ wave: "sine", at: 1.85 + i * 0.09, freq: [[0, [1047, 1319, 1568][i] * k]], env: pluck(0.9, 0.1, 0.006) })),
+  ],
   // Duas patinhas no chão.
   pouso: (k) => [{ wave: "sine", at: 0, freq: [[0, 260 * k], [0.07, 150 * k], [0.11, 300 * k], [0.18, 170 * k]], env: pulses([[0, 0.09, 0.28], [0.11, 0.09, 0.2]]) }],
   suspiro: (k) => [{ wave: "sine", at: 0, freq: [[0, 620 * k], [0.8, 300 * k]], env: [[0, 0], [0.25, 0.09], [0.85, 0]] }],

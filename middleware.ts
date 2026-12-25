@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { originFor, routeVisit } from "@/lib/areas";
 import { createRateLimiter, getRateLimitIdentity, hasSameOrigin, MAX_UPLOAD_BODY_BYTES } from "@/lib/security";
 
 const consume = createRateLimiter();
@@ -11,6 +12,10 @@ const mutationPaths = new Set([
 export function middleware(request: NextRequest) {
   let path = request.nextUrl.pathname;
   try { path = decodeURIComponent(path).replace(/\/+$/, ""); } catch { /* Invalid URLs stay unmatched. */ }
+  const host = request.headers.get("host");
+  const route = routeVisit({ path: path || "/", host, gamesHost: process.env.GAMES_HOST, fetchSite: request.headers.get("sec-fetch-site"), referer: request.headers.get("referer") });
+  if (route.type === "rewrite") return NextResponse.rewrite(new URL(route.path, request.url));
+  if (route.type === "redirect") return NextResponse.redirect(new URL(route.url, originFor(host)), { status: 307, headers: { "Cache-Control": "no-store" } });
   const mutation = !["GET", "HEAD", "OPTIONS"].includes(request.method);
   let response = NextResponse.next();
 
@@ -46,4 +51,5 @@ export function middleware(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/api/:path*"] };
+// As APIs sempre; das páginas, tudo o que não é arquivo, mais a prévia de compartilhamento do currículo.
+export const config = { matcher: ["/api/:path*", "/((?!api/|_next/|art/|(?!opengraph-image).*\\.[a-zA-Z0-9]+$).*)"] };

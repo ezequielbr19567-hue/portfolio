@@ -40,6 +40,8 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 /** Folga entre uma estrela e o texto. */
 const GAP = 2;
+/** Quanto ela cresce ao acender, como em risco.css: a folga conta com ela acesa. */
+const LIT = 1.8;
 
 export const daySeed = (date: Date) => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 
@@ -58,7 +60,7 @@ export function starField(seed: number, width: number, height: number): Star[] {
     const u = random(), v = random();
     if (i >= 17) return { x: r + u * (width - 2 * r), y: r + v * (height * 0.25 - 2 * r), r };
     // Cabe na margem com a folga que `covered` exige.
-    const inMargin = r + u * Math.max(0, margin - 2 * r - GAP);
+    const inMargin = r + u * Math.max(0, margin - r - r * LIT - GAP);
     // Uma faixa de altura para cada estrela: não se amontoam.
     const y = r + ((i + v) / 17) * (height - 2 * r);
     return { x: i % 2 ? width - inMargin : inMargin, y, r };
@@ -67,7 +69,7 @@ export function starField(seed: number, width: number, height: number): Star[] {
 
 /** A estrela cairia em cima de alguma caixa (em coordenadas da página)? */
 export function covered(star: Star, scrollY: number, boxes: Box[], gap = GAP) {
-  const reach = star.r + gap, y = star.y + scrollY;
+  const reach = star.r * LIT + gap, y = star.y + scrollY;
   return boxes.some((b) => star.x + reach > b.left && star.x - reach < b.right && y + reach > b.top && y - reach < b.bottom);
 }
 

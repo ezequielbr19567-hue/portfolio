@@ -12,3 +12,6 @@ document.documentElement.dataset.reality=h>=${NIGHT_START}||h<${NIGHT_END}?'vazi
 try{
 ${OLD_COOKIES.map((name) => `document.cookie='${name}=; path=/; max-age=0';`).join("\n")}
 }catch(e){}})();`;
+
+/** Vem logo depois do de cima nas páginas de jogos: lá é sempre o espaço, e o relógio não mexe. */
+export const GAMES_SCRIPT = `(function(d){d.area='jogos';d.reality='vazio';})(document.documentElement.dataset);`;

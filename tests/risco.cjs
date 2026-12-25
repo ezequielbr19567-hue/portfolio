@@ -56,7 +56,11 @@ for(const [w,h] of [[390,844],[768,1024],[1440,900]]){const a=L.starField(202612
  assert.ok(a.filter(s=>s.x<=margin||s.x>=w-margin).length>=14);}
 const box={left:100,top:1000,right:200,bottom:1040};
 assert.equal(L.covered({x:150,y:20,r:3},1000,[box]),true);assert.equal(L.covered({x:150,y:20,r:3},0,[box]),false);
-assert.equal(L.covered({x:204,y:20,r:3},1000,[box]),true,'folga');assert.equal(L.covered({x:220,y:20,r:3},1000,[box]),false);
+assert.equal(L.covered({x:204,y:20,r:3},1000,[box]),true,'folga');
+// ao acender ela cresce 1,8 vez: nem assim encosta no texto, e as da margem continuam cabendo nela
+assert.equal(L.covered({x:208,y:20,r:4},1000,[box]),true,'acesa em cima do texto');assert.match(fs.readFileSync(path.join(root,'components/fenda/risco.css'),'utf8'),/\[data-lit\][^}]*scale: 1\.8;/);
+for(const w of [320,390,768,1440])for(let day=20261201;day<20261232;day++)for(const s of L.starField(day,w,850).slice(0,17))assert.ok(Math.min(s.x,w-s.x)+s.r*1.8+2<=Math.min(56,Math.max(16,w*0.04))+0.001,'fora da margem');
+assert.equal(L.covered({x:220,y:20,r:3},1000,[box]),false);
 assert.equal(L.glowAt({x:0,y:0},0,0),1);assert.equal(L.glowAt({x:0,y:0},500,0),0);assert.ok(L.glowAt({x:0,y:0},70,0)>0.3);
 // sequência de sinos: três estrelas visíveis diferentes
 for(let turn=0;turn<20;turn++){const run=L.chimeRun([2,5,9,11,17],turn);assert.equal(run.length,3);assert.equal(new Set(run).size,3);assert.ok(run.every(i=>[2,5,9,11,17].includes(i)));}
