@@ -30,6 +30,9 @@ export const STYLE_SPELLINGS: Record<string, keyof typeof STYLE_NAMES | undefine
   realism: "realista",
 };
 
+/** Nomes de mapa que o painel tem com a ordem das palavras trocada em inglês. */
+export const ENGLISH_NAMES: Record<string, string> = { "Map practice": "Practice Map", "Lobby Hospital": "Hospital Lobby" };
+
 /** Frases do painel que diminuem o trabalho ficam neutras ou somem, e as com erro de escrita saem certas. Se mudarem lá, vale o que estiver escrito no painel. */
 export const NEUTRAL: Record<string, string | undefined> = {
   "Uma construção antiga minha que ficou aceitável...": "",

@@ -1,5 +1,5 @@
 import type { Language, LocalizedText, MediaItem, PortfolioCard, PortfolioContent, RobloxGame } from "@/config/portfolio";
-import { ENGLISH, LEAD_WORLD, NEUTRAL, REPEATED_PHOTOS, STYLE_NAMES, STYLE_SPELLINGS } from "@/config/games";
+import { ENGLISH, ENGLISH_NAMES, LEAD_WORLD, NEUTRAL, REPEATED_PHOTOS, STYLE_NAMES, STYLE_SPELLINGS } from "@/config/games";
 import { text } from "./i18n";
 
 export type PageContent = { status: "ok"; content: PortfolioContent } | { status: "unavailable" };
@@ -106,10 +106,11 @@ export function visibleGames(content: PortfolioContent): RobloxGame[] {
 export function worldName(title: string, language: Language): { name: string; date: string } {
   const year = /^\s*(20\d{2})\s*$/.exec(title);
   if (year) return { name: language === "pt" ? `Construção de ${year[1]}` : `${year[1]} build`, date: "" };
+  const known = (name: string) => (language === "en" && ENGLISH_NAMES[name]) || name;
   const [, name, day, month, full] = /^(.*?)\s*[—–]\s*(\d{2})\/(\d{2})\/(\d{4})\s*$/.exec(title) ?? [];
   const date = new Date(Date.UTC(Number(full), Number(month) - 1, Number(day)));
-  if (!name || date.getUTCMonth() !== Number(month) - 1) return { name: title, date: "" };
-  return { name, date: new Intl.DateTimeFormat(language === "pt" ? "pt-BR" : "en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(date) };
+  if (!name || date.getUTCMonth() !== Number(month) - 1) return { name: known(title), date: "" };
+  return { name: known(name), date: new Intl.DateTimeFormat(language === "pt" ? "pt-BR" : "en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(date) };
 }
 
 /** A data costuma estar só no título em português; vale para as duas línguas. */

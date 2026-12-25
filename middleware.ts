@@ -13,7 +13,7 @@ export function middleware(request: NextRequest) {
   let path = request.nextUrl.pathname;
   try { path = decodeURIComponent(path).replace(/\/+$/, ""); } catch { /* Invalid URLs stay unmatched. */ }
   const host = request.headers.get("host");
-  const route = routeVisit({ path: path || "/", host, gamesHost: gamesHostFor(host, process.env.GAMES_HOST, process.env.VERCEL_PROJECT_PRODUCTION_URL), fetchSite: request.headers.get("sec-fetch-site"), referer: request.headers.get("referer") });
+  const route = routeVisit({ path: path || "/", host, gamesHost: gamesHostFor(host, process.env.GAMES_HOST), fetchSite: request.headers.get("sec-fetch-site"), referer: request.headers.get("referer") });
   if (route.type === "rewrite") return NextResponse.rewrite(new URL(route.path, request.url));
   if (route.type === "redirect") return NextResponse.redirect(new URL(route.url, originFor(host)), { status: 307, headers: { "Cache-Control": "no-store" } });
   const mutation = !["GET", "HEAD", "OPTIONS"].includes(request.method);

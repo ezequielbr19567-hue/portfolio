@@ -15,7 +15,7 @@ const FRESH = 60_000;
 let last: { origin: string; at: number; content: PortfolioContent } | null = null;
 
 function sourceFor(host: string | null) {
-  return getAdminClient() ? null : sourceOrigin(host, process.env.HOME_ORIGIN, process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  return getAdminClient() ? null : sourceOrigin(host, process.env.HOME_ORIGIN);
 }
 
 async function publishedContent(origin: string) {

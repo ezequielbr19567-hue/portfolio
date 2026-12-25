@@ -44,7 +44,7 @@ function load(file,mocks={}){
  // cada número e cada ferramenta dizem o que foi dele: o jogo é do cliente, a colocação é dele, o código do site é da IA
  assert.match(text(PROFILE.proofs[3].label,'pt'),/jogo de um cliente em que fiz o mapa/);assert.match(text(PROFILE.proofs[3].label,'en'),/client's.*map I built/);
  assert.match(text(PROFILE.featured[1].result,'pt'),/^Fiquei em 2º lugar/);assert.match(text(PROFILE.featured[1].result,'en'),/^I placed 2nd/);
- {const site=PROFILE.skills[4].detail;assert.match(text(site,'pt'),/design e conteúdo meus.*assistente de IA/);assert.match(text(site,'en'),/my design and content.*AI assistant/);}
+ {const site=PROFILE.skills[4].detail;assert.match(text(site,'pt'),/com design e conteúdo meus e programação feita por um assistente de IA/);assert.match(text(site,'en'),/my design and content.*AI assistant/);}
  assert.doesNotMatch(JSON.stringify(PROFILE.skills),/python|sql\b|linux|\bword\b|javascript|typescript|next\.?js|avançad|domínio/i);
  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}|\b1\d anos\b|E\.E\.E\.M|Escola Estadual/i.test(JSON.stringify(PROFILE)));
 
@@ -255,6 +255,7 @@ function load(file,mocks={}){
  assert.equal(worldDate({pt:'Ilha — 09/09/2025',en:'Island'},'en'),'September 2025');assert.equal(worldDate({pt:'Ilha',en:'Island — 09/09/2025'},'pt'),'setembro de 2025');assert.equal(worldDate({pt:'2022',en:''},'en'),'');
  assert.deepEqual(worldName('99 noites na Lua — 31/07/2025','pt'),{name:'99 noites na Lua',date:'julho de 2025'});
  assert.deepEqual(worldName('Build a Bunker  — 27/07/2025','en'),{name:'Build a Bunker',date:'July 2025'});
+ assert.deepEqual(worldName('Map practice','en'),{name:'Practice Map',date:''});assert.deepEqual(worldName('Lobby Hospital','en'),{name:'Hospital Lobby',date:''});assert.deepEqual(worldName('Lobby Hospital','pt'),{name:'Lobby Hospital',date:''});
  assert.deepEqual(worldName('2022','pt'),{name:'Construção de 2022',date:''});assert.deepEqual(worldName('2022','en'),{name:'2022 build',date:''});
  for(const same of ['Anomaly Department (Meu Jogo)','Mapa - parte 2','Mapa — 99/99/2025',''])assert.deepEqual(worldName(same,'pt'),{name:same,date:''});}
 

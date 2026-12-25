@@ -78,7 +78,9 @@ await section('top bar: language at the right edge, on the name row',async()=>{
  // endereço que não existe: 404 no idioma da pessoa e com a cara do site
 await section('not found page: device language and site look',async()=>{
  for(const [locale,lang,title] of [['pt-BR','pt-BR','Esta página não existe'],['en-US','en',"This page doesn't exist"]])for(const path of ['/nada','/servicos/nada','/dev/nada']){const c=await browser.newContext({locale});const p=await c.newPage();
-  const r=await p.goto(base+path);assert.equal(r.status(),404,path);assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.locator('h1').innerText(),title);
+  const r=await p.goto(base+path);assert.equal(r.status(),404,path);
+  // na 404 o Next entrega o <html> sem idioma, que só entra quando a página monta
+  await p.waitForFunction(lang=>document.documentElement.lang===lang,lang,{timeout:15000}).catch(()=>{});assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.locator('h1').innerText(),title);
   assert.equal(await p.locator('.contentRecovery a.btn').getAttribute('href'),path.startsWith('/servicos')?'/servicos':'/','botão da 404 em '+path);
   assert.ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.site')).getPropertyValue('--accent').trim()!==''),'404 sem o visual do site');await c.close();}
  });

@@ -130,7 +130,7 @@ export const PROFILE: Profile = {
     {
       name: t("GitHub, Vercel e Supabase", "GitHub, Vercel and Supabase"),
       detail: t(
-        "Usei para publicar este site: design e conteúdo meus, programação de um assistente de IA",
+        "Usei para publicar este site, com design e conteúdo meus e programação feita por um assistente de IA",
         "I used them to publish this site: my design and content, code by an AI assistant",
       ),
     },

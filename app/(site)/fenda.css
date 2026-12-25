@@ -152,7 +152,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .skills li { padding: 13px 20px 15px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 3px 18px 3px 18px; }
 .skills strong { display: block; font-size: 1.08rem; }
-.skills span { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; }
+.skills span { display: block; margin-top: 2px; color: var(--muted); line-height: 1.4; text-wrap: balance; }
 .contact { position: relative; padding-bottom: 40px; }
 .contact-email { margin: 0; font-size: clamp(1.15rem, 4.2vw, 2rem); font-family: var(--font-display), system-ui, sans-serif; font-weight: 700; overflow-wrap: anywhere; }
 .copy-status { align-self: center; color: var(--muted); }

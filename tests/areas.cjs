@@ -41,25 +41,29 @@ assert.deepEqual(visit('/servicos/opengraph-image-1ab'),next);assert.deepEqual(v
 for(const path of ['/','/servicos','/dev'])assert.deepEqual(visit(path,{gamesHost:undefined,fetchSite:'none'}),next,path);
 assert.deepEqual(visit('/servicos',{gamesHost:HOME,fetchSite:'none'}),{type:'redirect',url:'/'},'o mesmo endereço nos dois papéis não pode girar em círculo');
 
-// os dois endereços publicados já nascem separados, sem variável: o do currículo e o só dos mapas; qualquer outro (local, prévia) continua um site só
+// os dois endereços publicados já nascem separados, sem variável: o do currículo e o só dos mapas; o que não é da Vercel (local, testes) continua um site só
 const MAIN='ezequielbr-portfolio.vercel.app',MAPS='port-ezequiel.vercel.app';
 for(const host of [MAIN,MAPS,'Port-Ezequiel.vercel.app',`${MAPS}.`,`${MAPS}:443`])assert.equal(gamesHostFor(host,undefined),MAPS,host);
-for(const host of ['localhost:3100','127.0.0.1:3101','port-ezequiel-git-x.vercel.app',`${MAPS}.ladrao.com`,`x${MAIN}`,'',null])assert.equal(gamesHostFor(host,''),undefined,String(host));
+for(const host of ['localhost:3100','127.0.0.1:3101',`${MAPS}.ladrao.com`,'vercel.app','',null])assert.equal(gamesHostFor(host,''),undefined,String(host));
 for(const host of [MAIN,MAPS,'localhost:3100'])assert.equal(gamesHostFor(host,GAMES),GAMES,'a variável vale mais que os endereços de sempre');
 const live=(host,path,over={})=>visit(path,{host,gamesHost:gamesHostFor(host,undefined),fetchSite:'none',...over});
 assert.deepEqual(live(MAPS,'/'),{type:'rewrite',path:'/servicos'});for(const path of ['/dev','/curriculo','/opengraph-image-12o0cb.jpg','/api/admin/login'])assert.deepEqual(live(MAPS,path),lost,path);
 assert.deepEqual(live(MAIN,'/'),next);assert.deepEqual(live(MAIN,'/servicos'),{type:'redirect',url:`https://${MAPS}/`});assert.deepEqual(live(MAIN,'/servicos',{fetchSite:'same-origin'}),next);
 assert.deepEqual(live('localhost:3100','/servicos'),next);
-// a Vercel dá outros endereços a cada versão do projeto dos mapas: neles também só existem os mapas
-const extra='port-ezequiel-abc123-time.vercel.app';
-for(const host of [extra,MAPS])assert.deepEqual(visit('/',{host,gamesHost:gamesHostFor(host,undefined,MAPS)}),{type:'rewrite',path:'/servicos'},host);
-assert.deepEqual(visit('/dev',{host:extra,gamesHost:gamesHostFor(extra,'',MAPS)}),lost);
-for(const project of [undefined,'',MAIN])assert.equal(gamesHostFor(extra,undefined,project),undefined,String(project));assert.equal(gamesHostFor(MAIN,undefined,MAIN),MAPS);
+// na Vercel o currículo só existe no site principal: cópias antigas do projeto e endereços de cada versão dos mapas mostram só os mapas
+const COPIES=['meuport-tau.vercel.app','Meuport-Tau.vercel.app.','luau-portfolio-base.vercel.app','luau-portfolio-base-gsxo.vercel.app','port-ezequiel-abc123-time.vercel.app',`x${MAIN}`];
+for(const host of COPIES){assert.deepEqual(live(host,'/'),{type:'rewrite',path:'/servicos'},host);for(const path of ['/dev','/curriculo','/opengraph-image-12o0cb.jpg','/api/admin/login'])assert.deepEqual(live(host,path),lost,host+path);assert.equal(sourceOrigin(host,undefined),`https://${MAIN}`,host);}
+// os endereços de teste do próprio site principal continuam mostrando tudo
+for(const host of ['luau-portfolio-basev2.vercel.app','luau-portfolio-basev2-git-x-time.vercel.app']){assert.equal(gamesHostFor(host,undefined),undefined,host);assert.deepEqual(live(host,'/'),next);assert.equal(sourceOrigin(host,undefined),null,host);}
+
+// duas cópias antigas na Vercel publicam só a pasta luau-portfolio-base: ela leva aos mapas, sem montar nada e sem dado do dono
+{const folder=path.join(root,'luau-portfolio-base'),old=JSON.parse(fs.readFileSync(path.join(folder,'vercel.json'),'utf8'));
+ assert.deepEqual(old.redirects,[{source:'/(.*)',destination:`https://${MAPS}/`,permanent:false}]);assert.deepEqual([old.framework,old.installCommand,old.buildCommand],[null,'','']);
+ assert.deepEqual(fs.readdirSync(folder).sort(),['index.html','vercel.json']);const page=fs.readFileSync(path.join(folder,'index.html'),'utf8');assert.match(page,new RegExp(`url=https://${MAPS}/`));assert.doesNotMatch(page,/@|Pothin|curr[íi]culo/i);}
 
 // o endereço dos mapas não tem banco: busca no do currículo, e nunca nele mesmo
 assert.equal(sourceOrigin(MAPS,undefined),`https://${MAIN}`);
 for(const host of [MAIN,'localhost:3100',`${MAPS}.ladrao.com`,'',null])assert.equal(sourceOrigin(host,undefined),null,String(host));
-assert.equal(sourceOrigin('port-ezequiel-abc123-time.vercel.app',undefined,MAPS),`https://${MAIN}`);assert.equal(sourceOrigin(MAIN,undefined,MAIN),null);
 assert.equal(sourceOrigin('jogos.localhost:3103','http://localhost:3199/x'),'http://localhost:3199');
 for(const [host,value] of [['localhost:3199','http://localhost:3199'],['site.app','https://SITE.app/'],[MAPS,`https://${MAPS}`],['jogos.app','lixo'],['jogos.app','ftp://outro.app']])assert.equal(sourceOrigin(host,value),null,value);
 

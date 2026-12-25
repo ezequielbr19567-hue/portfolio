@@ -9,7 +9,7 @@ O design e o conteúdo são do Ezequiel, que também configurou a Vercel e o Sup
 - `/`, a área pessoal: objetivo, projetos, experiência e contato (dados fixos em `config/profile.ts`), com uma passagem para os jogos
 - `/servicos`, a área de jogos: mapas em órbita, galeria, valores, pedido e avaliações para clientes de mapas. Sempre no Vazio e sem nada do currículo; o caminho de volta só aparece para quem veio da área pessoal
 - Entre as duas, uma viagem espacial em 3D. Um toque ou uma tecla a apressa; sem WebGL ou com economia de dados, a troca de página é a comum
-- Os mapas têm um endereço só deles, em que a área pessoal não existe; é outro projeto na Vercel, sem banco, que pega do site principal o que já é público (veja `lib/areas.ts` e `.env.example`)
+- Os mapas têm um endereço só deles, em que a área pessoal não existe; é outro projeto na Vercel, sem banco, que pega do site principal o que já é público (veja `lib/areas.ts` e `.env.example`). Na Vercel, só o endereço principal mostra o currículo: qualquer outro, mesmo de um projeto antigo, mostra só os mapas. A pasta `luau-portfolio-base/` existe para duas cópias antigas que ainda publicam por ela: leva aos mapas
 - Arte própria em SVG, som baixo sintetizado no navegador, que começa no primeiro clique, toque ou tecla
 - Projetos, mídia (imagens e vídeos) e jogos com dados dinâmicos
 - Modo desenvolvedor para editar o conteúdo pelo próprio site
