@@ -1,7 +1,8 @@
 import type { LocalizedText } from "./portfolio";
 
 // Dados do currículo mostrados no site. Mudam por código.
-// Nunca colocar aqui telefone, idade, data de nascimento, endereço ou escola.
+// Nunca colocar aqui telefone, idade, data de nascimento, endereço ou escola,
+// nem números, processos ou resultados internos de empresa (só o resultado próprio já escolhido abaixo).
 
 export type FeaturedProject = {
   id: "bunker" | "automacao" | "planilha";
@@ -42,11 +43,14 @@ export const PROFILE: Profile = {
     },
     {
       value: "16",
-      label: t("vendedores passaram a usar a planilha de metas que criei", "salespeople adopted the sales target spreadsheet I built"),
+      label: t("vendedores passaram a usar a planilha que criei", "salespeople adopted the spreadsheet I built"),
     },
     {
       value: t("2º", "2nd"),
-      label: t("lugar entre cerca de 80 aprendizes, com uma automação no Power Automate", "place among about 80 apprentices, with a Power Automate automation"),
+      label: t(
+        "lugar entre cerca de 80 aprendizes em uma campanha interna, com uma automação no Power Automate",
+        "place among about 80 apprentices in an internal campaign, with a Power Automate automation",
+      ),
     },
     {
       value: "Bronze",
@@ -70,26 +74,23 @@ export const PROFILE: Profile = {
     },
     {
       id: "automacao",
-      title: t("Mensagens automáticas (Power Automate)", "Automated messages (Power Automate)"),
-      problem: t(
-        "Campanha da Vero: ensinar cerca de 2.000 funcionários a instalar um app novo e pedir indicação",
-        "A Vero campaign: show about 2,000 employees how to install a new app and ask for a referral",
-      ),
+      title: t("Automação de rotina (Power Automate)", "Routine automation (Power Automate)"),
+      problem: t("Automatizar uma rotina do trabalho como aprendiz", "Automate a work routine during my apprenticeship"),
       action: t(
-        "Aprendi com um colega, montei a minha automação ligada a uma planilha e adaptei para enviar por e-mail",
-        "I learned from a coworker, built my own automation linked to a spreadsheet and adapted it to send e-mail",
+        "Montei a automação no Power Automate, ligada a planilhas do Excel",
+        "I built the automation in Power Automate, linked to Excel spreadsheets",
       ),
-      result: t("2º entre cerca de 80 aprendizes, 106 votos, R$\u00a0300", "2nd of about 80 apprentices, 106 votes, R$\u00a0300 prize"),
+      result: t(
+        "2º lugar entre cerca de 80 aprendizes em uma campanha interna",
+        "2nd place among about 80 apprentices in an internal campaign",
+      ),
     },
     {
       id: "planilha",
-      title: t("Planilha de metas", "Sales target spreadsheet"),
-      problem: t(
-        "Cada vendedor precisava calcular a própria meta (quatro pilares)",
-        "Each salesperson had to calculate their own target (four pillars)",
-      ),
-      action: t("Criei a planilha seguindo o cálculo da gestora", "I built the spreadsheet following the manager's calculation"),
-      result: t("Os 16 vendedores do litoral norte passaram a usá-la", "All 16 salespeople on the north coast adopted it"),
+      title: t("Planilha para a equipe (Excel)", "Team spreadsheet (Excel)"),
+      problem: t("A equipe precisava de uma planilha para o trabalho", "The team needed a spreadsheet for its work"),
+      action: t("Criei a planilha no Excel", "I built the spreadsheet in Excel"),
+      result: t("16 vendedores passaram a usá-la", "16 salespeople adopted it"),
     },
   ],
   jobs: [
@@ -99,17 +100,16 @@ export const PROFILE: Profile = {
       period: t("set. 2024 – set. 2026", "Sep 2024 – Sep 2026"),
       bullets: [
         t(
-          "Planilha de metas: criei a planilha em que cada vendedor calcula a própria meta; os 16 vendedores do litoral norte passaram a usá-la.",
-          "Sales targets: I built the spreadsheet where each salesperson calculates their own target; all 16 salespeople on the north coast adopted it.",
+          "Automação: montei no Power Automate a automação de uma rotina ligada a planilhas do Excel.",
+          "Automation: I built a Power Automate flow for a routine linked to Excel spreadsheets.",
         ),
+        t("Planilhas: criei planilhas no Excel para uso da equipe.", "Spreadsheets: I built Excel spreadsheets for the team."),
+        t("Atendimento: atendi clientes na loja e pelo WhatsApp.", "Customer service: I helped customers in the store and on WhatsApp."),
         t(
-          "Controle de ofertas: dividia no Excel a lista de clientes que cancelaram entre os colegas e criei um controle diário de quantas ofertas cada um fez.",
-          "Offer tracking: I split the list of cancelled customers among coworkers in Excel and built a daily check of how many offers each one made.",
+          "Compras: fiz a compra de insumos e conferi a quantidade recebida com o recibo.",
+          "Purchasing: I bought supplies and checked the quantity received against the receipt.",
         ),
-        t(
-          "Instalações em condomínios: verificava a disponibilidade, abria o processo e contatava o síndico; das cerca de 40 instalações, 38 foram aprovadas.",
-          "Condominium installations: I checked availability, opened the request and contacted the building manager; 38 of about 40 installations were approved.",
-        ),
+        t("Instalações: acompanhei pedidos de instalação.", "Installations: I followed up on installation requests."),
       ],
     },
   ],

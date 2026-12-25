@@ -8,7 +8,7 @@
 - Removidos do hero os contadores de visitas, faixas de preço e espaços sem avaliações. A contagem de visitas continua no rodapé quando disponível.
 - Seções vazias e seus links deixam de aparecer. Jogos sem destino válido são cartões sem link.
 - Formulário de avaliação recolhido em um controle acessível. Vídeos continuam carregando apenas após interação.
-- E-mail visível e copiável: **Simohayha931@hotmail.com**. Também aparece na recuperação de falha e no aviso sem JavaScript. E-mail vazio ou de exemplo em configurações antigas é atualizado na leitura; endereços personalizados válidos continuam editáveis no painel.
+- E-mail visível e copiável. Também aparece na recuperação de falha e no aviso sem JavaScript. E-mail vazio ou de exemplo em configurações antigas é atualizado na leitura; endereços personalizados válidos continuam editáveis no painel.
 - Discord permanece visível quando configurado. Ações de serviço levam ao contato.
 - A recuperação do carregamento continua funcionando com conteúdo padrão, salvo, cache ou falha. O limite de espera é reiniciado ao reconectar.
 - O painel não entra no índice dos mecanismos de busca. Foram melhorados título e descrição de compartilhamento.

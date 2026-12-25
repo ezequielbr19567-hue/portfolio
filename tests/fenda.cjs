@@ -20,6 +20,8 @@ function load(file,mocks={}){
  assert.equal(text(PROFILE.tagline,'pt'),'Crio mapas, sistemas e automações.');
  assert.deepEqual(PROFILE.proofs.map(p=>text(p.value,'pt')),['3,6 mi','16','2º','Bronze']);
  assert.deepEqual(PROFILE.featured.map(f=>f.id),['bunker','automacao','planilha']);
+ // do trabalho na empresa só saem os números escolhidos: quem usou a planilha e a colocação na campanha
+ assert.deepEqual([...new Set(JSON.stringify([PROFILE.jobs.map(j=>j.bullets),PROFILE.featured.filter(f=>f.id!=='bunker')]).match(/\d+/g))].sort(),['16','2','80']);
  assert.deepEqual(PROFILE.skills.map(s=>text(s,'pt')),['Excel','Power Automate','Lua (Luau)','Roblox Studio','Atendimento ao cliente']);
  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}|\b1\d anos\b|E\.E\.E\.M|Escola Estadual/i.test(JSON.stringify(PROFILE)));
 
@@ -80,7 +82,7 @@ function load(file,mocks={}){
  // marca
  assert.ok(!fs.existsSync(path.join(root,'public/brand.png')),'brand.png ainda existe');
  const walk=d=>fs.readdirSync(path.join(root,d),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+'/'+e.name):[d+'/'+e.name]);
- for(const f of ['app','components','config','lib','public'].flatMap(walk))assert.ok(!/brand\.png|Simohayha931/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
+ for(const f of ['app','components','config','lib','public'].flatMap(walk))assert.ok(!/brand\.png|(?<!ezequielbrfilho)@hotmail\.com/.test(fs.readFileSync(path.join(root,f),'utf8')),f);
  // revisão final: rota pública sem dados do dono e textos de preenchimento
  {const {defaultPortfolio}=load('config/portfolio.ts');const stored=structuredClone(defaultPortfolio);
  stored.links.email='mailto:antigo@example.com';stored.owner.displayName='Dono de Teste';

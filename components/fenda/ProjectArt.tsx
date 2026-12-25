@@ -25,11 +25,10 @@ export default function ProjectArt({ id }: { id: FeaturedProject["id"] }) {
           {[30, 84, 138].map((y) => (
             <g key={y}>
               <rect className="f-paper" x="190" y={y} width="62" height="40" rx="4" />
-              <path className="s-line" d={`M192 ${y + 4}l29 20 29-20`} />
+              <path className="s-line" d={`M200 ${y + 14}h42M200 ${y + 26}h26`} />
             </g>
           ))}
-          <path className="f-ribbon" d="M262 96l44-16-18 40-8-16z" />
-          <path className="f-glow" d="M280 104l26-24-26 8z" />
+          <path className="s-ribbon" d="M268 104l10 10 22-26" />
         </>
       )}
       {id === "planilha" && (

@@ -49,7 +49,7 @@ assert.equal(safeMediaUrl('/projects/demo.mp4?version=2#t=3'), '/projects/demo.m
 assert.equal(safeMediaUrl('https://project.supabase.co/storage/v1/object/public/media/map.webp'), 'https://project.supabase.co/storage/v1/object/public/media/map.webp');
 assert.equal(safeMediaUrl('https://example.com/' + 'a'.repeat(4096)), '');
 
-for (const address of ['Simohayha931@hotmail.com', 'simoh+portfolio@example.com', 'mailto:simoh@example.com']) {
+for (const address of ['Contato931@example.com', 'simoh+portfolio@example.com', 'mailto:simoh@example.com']) {
   assert.equal(safeEmailHref(address), address.startsWith('mailto:') ? address : `mailto:${address}`);
 }
 for (const address of ['mailto:simoh@example.com?bcc=other@example.com', 'simoh@example.com%0aBCC:x@y.com',
@@ -71,7 +71,7 @@ const legacyDefaults = structuredClone(defaultPortfolio);
 legacyDefaults.links.email = 'mailto:seuemail@exemplo.com';
 assert.equal(isPortfolioContent(legacyDefaults), true, 'the previous email placeholder remains valid during an upgrade');
 const valid = structuredClone(defaultPortfolio);
-valid.links.email = 'Simohayha931@hotmail.com';
+valid.links.email = 'Contato931@example.com';
 valid.builderProjects[0].image = '/projects/map.webp';
 valid.builderProjects[0].video = 'https://youtu.be/dQw4w9WgXcQ';
 valid.games[0].manualVisits = 123;
